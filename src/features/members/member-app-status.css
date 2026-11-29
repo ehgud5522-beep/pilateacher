@@ -47,5 +47,17 @@
 .mas-teacher>summary::-webkit-details-marker{display:none}
 .mas-teacher>summary small{font-weight:400;color:var(--sub)}
 .mas-teacher .mas-list{border:0;border-top:1px solid var(--line);border-radius:0}
+/* 캡처용 한 장 -- 접는 것 없이 강사 → 회원 이름을 촘촘히. 스크린샷 한 장에 많이 들어가게 줄 간격을 줄였다. */
+.mas-capture{display:grid;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+.mas-capture-head{display:grid;gap:2px;margin:0;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.mas-capture-head strong{font-size:var(--t-body,15px);font-weight:800}
+.mas-capture-head small{font-size:12px;color:var(--sub)}
+.mas-cap-place{display:grid;gap:6px}
+.mas-cap-place>h3{margin:0;font-size:14px;font-weight:800;color:var(--brand,var(--ink))}
+.mas-cap-place>h3 small,.mas-cap-teacher h4 b{font-weight:600;color:var(--sub);font-size:12px}
+.mas-cap-teacher{display:grid;gap:2px}
+.mas-cap-teacher h4{margin:0;font-size:13px;font-weight:800;line-height:1.4}
+.mas-cap-names{display:flex;flex-wrap:wrap;gap:0 10px;margin:0;padding:0 0 0 8px;list-style:none;font-size:13px;line-height:1.5}
+.mas-cap-names li{white-space:nowrap}
 .mas-note{margin:0;font-size:12px;line-height:1.55;color:var(--sub)}
 @media(max-width:359px){.mas-count span{font-size:11px}}

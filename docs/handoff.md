@@ -1,3 +1,12 @@
+## 2026-11-29 — 강제 업데이트: 강사 96 / 254 · 보니따 23 / 28 (대표 지시)
+
+- 강사 앱: 대표가 더보기 → 앱 업데이트 · 운영 스위치에서 최신 = 최소 = 확정 차단 = **Android 96 · iOS 254** 로 저장(웹 칸 비움)
+- 보니따: Play 1.1.7 = versionCode **23** (프로덕션 100%), iOS 1.1.7 = 빌드 **28**(TestFlight "제출 준비 완료" -- App Store 출시 전).
+  Remote Config `member_android_min/latest_build` 21 → 23, `member_ios_min/latest_build` 26 → 28, `member_force_update_enabled` true 그대로.
+  CLI 로 게시 -- 템플릿 버전 3(2026-11-29 11:03). 되돌리기: `npx firebase remoteconfig:rollback -v 2 --project pilateacher`
+- iOS 는 App Store 에 1.1.7 이 나오기 전까지 막지 않는다(app-update.js: 스토어 버전 이름이 같으면 store_has_no_update). App Store 심사 제출은 대표
+- 앱은 Remote Config 를 10분 간격으로 읽는다 -- 다음에 열 때부터 적용
+
 ## 2026-11-28 — #311 · #312 병합 · 배포 · release/1-1-64 (대표 지시)
 
 - **#311** 강사 더보기 → 알림 설정(기본 켜짐) 병합 `f3b27ab`, **#312** 더보기 첫 진입 렉(레이더 미리 읽기 하나씩 · 쉬며) 병합 `7a0faa1`

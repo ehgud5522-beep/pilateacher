@@ -530,7 +530,7 @@ import {
   instructorMonthReport, previousMonthOf,
 } from "./features/members/instructor-month.js";
 import { EXPIRY_REASON_LABELS } from "./data/schema/instructor-scope.js";
-import { holdBlocksLesson, isPassHeld } from "../functions/shared/pass-hold.mjs";
+import { holdBlocksLesson, holdThrough, isPassHeld } from "../functions/shared/pass-hold.mjs";
 import { BranchMemberOverview } from "./features/members/BranchMemberOverview.jsx";
 import { passBelongsTo, passClientIds } from "./data/schema/pass-clients.js";
 import { recentPtIssueMessage, recentPtIssues } from "./features/passes/recent-issue.js";
@@ -21450,7 +21450,7 @@ function PassEditSheet({
   const [sign, setSign] = useState(initialSign);
   const [delta, setDelta] = useState(String(initialDelta).trim().replace(/^[+-]/, ""));
   const [mode, setMode] = useState(initialMode);
-  const [days, setDays] = useState(initialDays);
+  const [holdEnd, setHoldEnd] = useState(initialDays);
   const [date, setDate] = useState(initialDate);
   const [reason, setReason] = useState(initialReason);
 
@@ -21468,12 +21468,19 @@ function PassEditSheet({
   const increaseBlocked = adjust && !canIncrease && Number.isInteger(deltaNumber) && deltaNumber > 0;
 
   const currentExpiry = pass?.expiresAt ? toDate(pass.expiresAt) : null;
-  const heldDays = Number(String(days).trim());
+  /* 홀딩은 "이 날까지" 로 받는다 (2026-11-30 대표: 회원이 원하는 날짜가 있다).
+     오늘부터 고른 날까지 멈추고, 그 날수만큼 만료일이 뒤로 간다. 서버와 같은
+     함수(holdThrough)로 센다. */
+  const holdNow = Date.now();
+  const holdToday = new Date(holdNow + 9 * 3600000).toISOString().slice(0, 10);
+  const holdLast = new Date(holdNow + 9 * 3600000 + (HOLD_MAX_DAYS - 1) * 86400000).toISOString().slice(0, 10);
+  const through = mode === "hold" && !held ? holdThrough(holdEnd, holdNow) : null;
+  const heldDays = through?.days ?? NaN;
+  const holdEndInvalid = mode === "hold" && !held && Boolean(holdEnd) && !through;
   let nextExpiry = null;
   if (!adjust) {
     if (mode === "hold") {
-      nextExpiry = Number.isInteger(heldDays) && heldDays > 0 && heldDays <= HOLD_MAX_DAYS
-        ? new Date((currentExpiry?.getTime() || 0) + heldDays * 86400000) : null;
+      nextExpiry = through ? new Date((currentExpiry?.getTime() || 0) + through.days * 86400000) : null;
       if (held) nextExpiry = new Date(currentExpiry.getTime() - (toDate(pass.holdUntil).getTime() - Date.now()));
     } else if (date) {
       const parsed = new Date(`${date}T23:59:59`);
@@ -21550,11 +21557,18 @@ function PassEditSheet({
             ))}
           </div>
           {mode === "hold" && held ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>홀딩을 지금 해제합니다. 아직 쓰지 않은 홀딩 날수만큼 만료일이 앞으로 돌아오고, 바로 이용할 수 있어요.</p> : mode === "hold" ? (
-            <div className="mt-2 flex items-center gap-2">
-              <input inputMode="numeric" value={days} placeholder="30"
-                onChange={(event) => setDays(event.target.value)} className={inputCls}
-                style={{ maxWidth: 110 }} />
-              <p style={{ fontSize: TYPE.caption, color: SUB }}>일 동안 회원권을 멈춥니다 (지금부터)</p>
+            <div className="mt-2" data-hold-until>
+              <div className="flex items-center gap-2">
+                <input type="date" value={holdEnd} min={holdToday} max={holdLast} aria-label="홀딩 끝나는 날"
+                  onChange={(event) => setHoldEnd(event.target.value)} className={inputCls}
+                  style={{ maxWidth: 180 }} />
+                <p style={{ fontSize: TYPE.caption, color: SUB }}>까지 회원권을 멈춥니다</p>
+              </div>
+              <p className="mt-1 tabular-nums" style={{ fontSize: TYPE.caption, color: holdEndInvalid ? BAD : SUB }}>
+                {through
+                  ? `오늘부터 ${dayLabel(new Date(`${holdEnd}T00:00:00`))}까지 ${through.days}일 · ${dayLabel(through.holdUntil)}부터 다시 이용`
+                  : holdEndInvalid ? "오늘부터 1년 안의 날짜로 골라 주세요." : "회원이 원하는 마지막 날을 고르세요 (오늘부터 멈춤)"}
+              </p>
             </div>
           ) : (
             <input type="date" value={date} onChange={(event) => setDate(event.target.value)}
@@ -21591,7 +21605,8 @@ function PassEditSheet({
         <button type="button" disabled={!ready || busy}
           onClick={() => onConfirm?.({
             kind, delta: deltaNumber, reason: reason.trim(),
-            days: mode === "hold" ? heldDays : null,
+            days: mode === "hold" && !held ? heldDays : null,
+            until: mode === "hold" && !held ? holdEnd : undefined,
             action: mode === "hold" ? (held ? "release" : "hold") : undefined,
             expiresAt: nextExpiry,
           })}
@@ -22565,7 +22580,7 @@ function ClientDetail({
     }
   };
 
-  const runPassEdit = async ({ kind, delta, reason, days, expiresAt, action }) => {
+  const runPassEdit = async ({ kind, delta, reason, days, until, expiresAt, action }) => {
     if (!passEdit || busy) return;
     setBusy(true);
     setPassEditError("");
@@ -22577,9 +22592,9 @@ function ClientDetail({
         onToast?.({ ok: true, msg: `잔여를 ${result.remainingCount}회로 맞췄습니다.` });
       } else if (action === "hold" || action === "release") {
         const result = await holdPass(organizationId, passEdit.pass, {
-          days, reason, action, createdBy: currentUserId,
+          days, until, reason, action, createdBy: currentUserId,
         }, { manage: fbManagePassHold });
-        onToast?.({ ok: true, msg: action === "release" ? "홀딩을 해제했습니다. 바로 이용할 수 있어요." : `${days}일 홀딩했습니다. ${dayTimeLabel(result.holdUntil)}부터 다시 이용할 수 있어요.` });
+        onToast?.({ ok: true, msg: action === "release" ? "홀딩을 해제했습니다. 바로 이용할 수 있어요." : `${days}일 홀딩했습니다. ${dayLabel(result.holdUntil)}부터 다시 이용할 수 있어요.` });
       } else {
         const result = await changePassExpiry(organizationId, passEdit.pass, {
           expiresAt, reason, createdBy: currentUserId,
@@ -22597,7 +22612,7 @@ function ClientDetail({
          increase_owner_only)과 규칙이 막은 것(permission-denied)은 계층이 다르다. */
       const refusedByApp = thrown?.name === "PassAdjustError" || thrown?.name === "PassExpiryError";
       deviceLog("pass_edit_failed", {
-        feature: kind === "adjust" ? "pass_adjust" : (days ? "pass_hold" : "pass_expiry"),
+        feature: kind === "adjust" ? "pass_adjust" : (action ? "pass_hold" : "pass_expiry"),
         stage: refusedByApp ? "precheck" : "commit",
         errorDomain: refusedByApp ? "pass_repository" : (thrown?.code ? "firestore" : "app"),
         errorCode: String(thrown?.code || thrown?.name || "unknown"),

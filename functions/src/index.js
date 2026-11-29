@@ -57,6 +57,7 @@ const { manageGroupPayroll } = require("./group-payroll");
 const { handleNoticeRequest } = require("./notice-admin");
 const { grantMemberCancel, memberCancelLesson, memberCancelStatus } = require("./member-cancel");
 const { sendMemberRequest } = require("./member-request");
+const { reopenRejectedLinks } = require("./member-relink");
 const { lessonConditionStatus, saveLessonCondition } = require("./lesson-condition");
 const { pushToTeacher } = require("./teacher-push");
 const teacherMessaging = () => require("firebase-admin/messaging").getMessaging();
@@ -711,10 +712,16 @@ exports.rebuildMemberViewOnClientWrite = onDocumentWritten({
     buildJourney: await loadBuildJourney(),
     log: logger,
   });
+  /* 그 번호로 막혀 있던 회원 앱 연결을 다시 묻게 한다 (2026-11-29, member-relink.js). 이름 · 번호는 남기지 않는다. */
+  const after = event.data?.after?.exists ? event.data.after.data() || {} : null;
+  const reopened = after
+    ? await reopenRejectedLinks(firestore, { phone: after.phone, clientUserId: after.userId, at: new Date(event.time) }, { log: logger })
+    : { reopened: 0 };
   logger.info("member_view_rebuilt", {
     feature: "member_view", stage: "client_write",
     organizationId: event.params.organizationId,
     counts: results.reduce((tally, item) => ({ ...tally, [item.outcome]: (tally[item.outcome] || 0) + 1 }), {}),
+    reopenedLinks: reopened.reopened,
   });
 });
 

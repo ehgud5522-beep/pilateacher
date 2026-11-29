@@ -64,6 +64,15 @@ function createFirestoreMemberLinkPorts(dependencies) {
     return snapshot.exists ? { userId: snapshot.id, ...snapshot.data() } : null;
   }
 
+  /** 대표가 이 계정에서 직접 끊은 회원 문서 id (감사 기록, 2026-11-29 이전 것까지). */
+  async function listOwnerUnlinkedClientIds(userId) {
+    const page = await firestore.collection("auditLogs").where("targetId", "==", text(userId)).get();
+    return page.docs.map((snapshot) => snapshot.data() || {})
+      /* 회원 본인의 계정 삭제(actorRole member)도 같은 기록을 남긴다 -- 그것은 대표가 끊은 것이 아니다. */
+      .filter((entry) => entry.action === AUDIT_ACTION_LINK_REMOVED && text(entry.actorRole) !== "member")
+      .map((entry) => text(entry.clientId)).filter(Boolean);
+  }
+
   async function listLinksByStatus(status) {
     const page = await firestore.collection("memberLinks").where("status", "==", status).get();
     return page.docs.map((snapshot) => ({ userId: snapshot.id, ...snapshot.data() }));
@@ -162,6 +171,9 @@ function createFirestoreMemberLinkPorts(dependencies) {
       updatedAt: at,
       unlinkedAt: at,
       unlinkedBy: text(input?.audit?.actorId),
+      /* 대표가 직접 끊은 회원 문서 (2026-11-29). 회원 앱이 다시 물어도 이 문서는 다시 잇지 않는다.
+         지우기 · 번호 바꾸기로 끊긴 것은 넣지 않는다 -- 그 문서는 이 번호로 다시 잡히지 않는다. */
+      ...(text(input?.reason) === "owner_unlink" ? { ownerUnlinkedClientIds: FieldValue.arrayUnion(clientId) } : {}),
     }, { merge: true });
 
     if (input?.audit) batch.set(auditRef(), auditEntry(input.audit, AUDIT_ACTION_LINK_REMOVED, at));
@@ -229,6 +241,7 @@ function createFirestoreMemberLinkPorts(dependencies) {
 
   return {
     findClientsByPhone,
+    listOwnerUnlinkedClientIds,
     listLinksByStatus,
     listOrganizationIds,
     purgeMemberAccount,

@@ -1,3 +1,21 @@
+## 2026-11-29 — 보니따 로그인 막힘: 지운 회원 쪽에 이어져 있던 계정이 영영 rejected (PR, 병합 · 배포 전)
+
+- 장유 팀장 카톡 → 대표 "이유 확인해 줘": 회원이 보니따에 로그인이 안 되고 "연결하지 못했어요"류 화면, "필라티쳐에서 삭제된 회원 · 앞전에 수정 요청 했던 분"
+- 서버 로그: linkMemberAccount 가 11-25 이후 한 번도 불리지 않음 -- 앱이 연결을 다시 묻지도 않고 멈춤
+- **원인**: 11-19 같은 회원이 두 벌(client-delete.js 머리말의 그 회원) -- 보니따 계정은 빈 보관 회원에 이어져 있었고, 그것을 지우고 번호를
+  쓰는 쪽 회원으로 옮겼다. 지울 때 removeLink 가 memberLinks 를 **rejected** 로 남겼는데, 보니따는 not_found · taken 만 다시 묻고 rejected 는
+  다시 묻지 않는다(link-result.js RECHECK) → "연결하지 못했어요 (코드 rejected)" + [다시 시도] 를 맴돔. client-delete 주석의 "다시 로그인하면
+  쓰는 쪽 회원을 찾는다" 는 사실이 아니었다. 회원권(10회)은 쓰는 쪽 회원에 그대로
+- 고침:
+  - 보니따 `RECHECK` 에 rejected (새 보니따 빌드부터)
+  - 서버 `eligibleAfterUnlink`: 다시 물을 때 **대표가 직접 끊은(unlink) 회원 문서만** 빼고 잇는다. 이 뒤로는 연결 문서 `ownerUnlinkedClientIds`,
+    그 전 것은 감사 기록(member_link_removed · targetId = 이 계정 · actorRole ≠ member). 지운 회원은 명부에 없고 번호를 바꾼 회원은 이 번호로 안 잡힘
+  - **깔린 보니따(1.1.7)도 풀리게** `member-relink.js` `reopenRejectedLinks`: 회원 문서가 써질 때(rebuildMemberViewOnClientWrite) 그 번호의
+    rejected 연결을 not_found 로 → 깔린 앱이 열 때 다시 묻는다(not_found 는 원래 다시 묻는 상태)
+- **이 회원을 지금 푸는 법(배포 뒤)**: 대표 · FC 가 그 회원 정보를 한 번 저장(아무 칸이나) → 회원이 보니따를 다시 열면 이어짐
+- 확인: test:node 4080 · Functions 491 · eslint. 실계정 못 봄
+- 배포: Functions linkMemberAccount · unlinkMemberAccount · rebuildMemberViewOnClientWrite → 회원 웹 → 보니따 다음 빌드
+
 ## 2026-11-28 — 더보기 처음 들어갈 때 렉: 레이더 미리 읽기를 하나씩 · 쉬며 (PR, 병합 · 배포 전)
 
 - 대표: "더보기 들어가면 렉 · 버벅임이 심해짐" → 폰 · PC 둘 다, **앱을 켜고 처음 들어갈 때**

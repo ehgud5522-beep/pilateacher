@@ -75,7 +75,9 @@ test("명부가 바뀌면 답이 달라지는 상태는 앱을 열 때마다 서
   assert.equal(needsLinkCall(null), true, "처음 로그인");
   assert.equal(needsLinkCall({ status: "not_found" }), true);
   assert.equal(needsLinkCall({ status: "taken" }), true, "먼저 이은 계정이 풀렸을 수 있다");
-  for (const status of ["linked", "ended", "multi_location", "ambiguous", "rejected"]) {
+  // 2026-11-29: 지운 회원을 다시 등록해도 영영 못 들어가던 것 -- rejected 도 다시 묻는다.
+  assert.equal(needsLinkCall({ status: "rejected" }), true, "센터가 지우거나 끊은 뒤 다시 등록했을 수 있다");
+  for (const status of ["linked", "ended", "multi_location", "ambiguous"]) {
     assert.equal(needsLinkCall({ status }), false, status);
   }
   assert.match(linkResultScreen("not_found").body, /앱을 다시 열 때 연결/);

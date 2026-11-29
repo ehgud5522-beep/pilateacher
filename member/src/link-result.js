@@ -35,7 +35,10 @@ export const OPENS_HOME = Object.freeze([
    등록한 일이 실제로 있었다 -- 저장된 not_found 만 읽으면 그 회원은 로그아웃해도
    영영 "등록된 번호를 찾지 못했어요" 에 머문다.
    ambiguous 는 대표가 골라 잇는 순간 서버가 문서를 바꾸므로 넣지 않는다. */
-const RECHECK = Object.freeze([LINK_RESULT.NOT_FOUND, LINK_RESULT.TAKEN]);
+/* rejected (2026-11-29): 센터가 회원을 지우거나 대표가 끊으면 남는다. 예전에는 다시 묻지 않아서, 센터가 같은 번호로
+   다시 등록해도 회원은 "연결하지 못했어요 (코드 rejected)" 와 [다시 시도] 사이를 맴돌았다. 서버가 대표가 직접 끊은
+   문서는 다시 잇지 않는다 (functions/src/member-link.js eligibleAfterUnlink). */
+const RECHECK = Object.freeze([LINK_RESULT.NOT_FOUND, LINK_RESULT.TAKEN, LINK_RESULT.REJECTED]);
 
 /**
  * 서버에 연결을 (다시) 물어야 하는가. 연결 문서가 없거나, 명부가 바뀌면 답이

@@ -1801,6 +1801,6 @@ export async function holdPass(organizationId, pass, input, options = {}) {
   const manage = options.manage;
   if (typeof manage !== "function") throw Object.assign(new Error("hold_service_required"), { code: "hold_service_required" });
   const result = await manage({ organizationId, passId: pass?.id || pass?.passId,
-    action: input?.action || "hold", days: input?.days, reason: input?.reason });
+    action: input?.action || "hold", days: input?.days, ...(input?.until ? { until: input.until } : {}), reason: input?.reason });
   return { ...result, expiresAt: new Date(result.expiresAt), holdUntil: new Date(result.holdUntil) };
 }

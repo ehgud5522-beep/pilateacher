@@ -222,3 +222,11 @@ test("홀딩 기간은 하루 이상 1년 이하다", () => {
   assert.throws(() => heldExpiry(EXPIRES, -5), /Invalid days/);
   assert.equal(heldExpiry(null, 30), null, "만료일이 없으면 밀 자리가 없다");
 });
+
+test("날짜로 고른 홀딩은 끝나는 날을 서버에 함께 보낸다 (2026-11-30)", async () => {
+  let payload;
+  await holdPass(ORG, pass(), { days: 92, until: "2027-02-28", reason: "임신", createdBy: "owner-1" }, {
+    manage: async (value) => { payload = value; return { expiresAt: EXPIRES.toISOString(), holdUntil: EXPIRES.toISOString() }; },
+  });
+  assert.deepEqual(payload, { organizationId: ORG, passId: "pass-1", action: "hold", days: 92, until: "2027-02-28", reason: "임신" });
+});

@@ -1328,7 +1328,7 @@ exports.managePassHold = onCall({
     return await require("./pass-hold").runPassHold(firestore, {
       organizationId: String(request?.data?.organizationId || ""),
       passId: String(request?.data?.passId || ""), actorId,
-      action: request?.data?.action, days: request?.data?.days, reason: request?.data?.reason,
+      action: request?.data?.action, days: request?.data?.days, until: request?.data?.until, reason: request?.data?.reason,
     });
   } catch (error) {
     const reason = String(error?.message || "hold_failed");

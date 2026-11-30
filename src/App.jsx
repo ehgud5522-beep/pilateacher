@@ -476,6 +476,7 @@ import { writeMemberCareNotes, writeMemberDataConsent } from "./data/repositorie
 import { MEMBER_AI_CONSENT_VERSION, MEMBER_DATA_CONSENT_CONFIRM, MEMBER_DATA_CONSENT_SECTIONS, MEMBER_DATA_CONSENT_TITLE, memberDataConsentGranted, memberDataConsentState } from "./features/consent/member-data-consent.js";
 import { compareRecordSets, parityState } from "./features/lesson-record/record-parity.js";
 import { mergeServerNotes } from "./features/lesson-record/server-notes.js";
+import DeductionCalendar, { MemberDeductionBoard } from "./features/members/DeductionCalendar.jsx";
 import { buildRemoteDiagnosticReport } from "./features/diagnostics/remote-diagnostics.js";
 import { aiRecordingAvailable, AI_RECORDING_STATUS, readAIRecordingStatus, writeAIRecordingStatus } from "./features/lesson-record/ai-recording-status.js";
 import { runLessonRecordRetryCycle, scheduleLessonRecordRetry } from "./features/lesson-record/retry-queue.js";
@@ -8011,7 +8012,7 @@ function MemberDataConsentCard({ member, sectionStyle, embedded = false }) {
   );
 }
 
-function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultIntent, member: deviceMember, schedule, photos, settings, canViewSettlement = true, organizationMode = false, journey = null, passCards = null, centrePasses = null, centreLessons = null, viewerRole = "", onHandoverPass, onBack, onPatch, onSaveNote, onSchedule, onOpenLesson, onAssess, onToast, onDelete, onDeactivate, onReactivate, onHide, cancelGrant = null }) {
+function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultIntent, member: deviceMember, schedule, photos, settings, canViewSettlement = true, organizationMode = false, journey = null, passCards = null, centrePasses = null, centreLessons = null, loadDeductions = null, viewerId = "", viewerRole = "", onHandoverPass, onBack, onPatch, onSaveNote, onSchedule, onOpenLesson, onAssess, onToast, onDelete, onDeactivate, onReactivate, onHide, cancelGrant = null }) {
   /* 1단계-5: 서버 기록을 화면에만 더한 회원 (스위치 꺼짐이면 그대로). */
   const member = useServerMergedMember(deviceMember);
   /* 세션업 기간은 **회원권 문서에서** 센다. 카드(passCards)는 회원 앱과 함께
@@ -8110,6 +8111,7 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
   const pendingByLesson = useMemo(() => new Map(pendingLessonSummary.sessions.map((item) => [String(item.lessonId || item.session?.key || ""), item])), [pendingLessonSummary]);
   const unresolvedLessonRows = useMemo(() => selectUnresolvedLessonRows({ pendingSessions: pendingLessonSummary.sessions }), [pendingLessonSummary]);
   const historySessions = meaningfulLessonSessions;
+  const historyRecordedDates = useMemo(() => historySessions.map((session) => String(session.date || "").slice(0, 10)).filter(Boolean), [historySessions]);
   const historyVisibility = useMemo(() => selectMemberHistoryRows({ sessions: historySessions, expanded: historyExpanded }), [historySessions, historyExpanded]);
   const lessonCounts = useMemo(() => selectMemberLessonCounts({ member, schedule }), [member, schedule]);
   const memoryBriefing = useMemo(() => createMemberBriefing({ member, schedule }), [member, schedule]);
@@ -8302,6 +8304,8 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
             <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] gap-x-2 gap-y-2"><span className="text-caption font-bold" style={{ color: SUB }}>지난 수업</span><span className="min-w-0 break-words text-xs font-bold" style={{ color: INK2 }}>{latestLessonSession ? `${formatMemberLessonDate(latestLessonSession.date)} · ${latestLessonRepresentative.display}` : "기록 없음"}</span><span className="text-caption font-bold" style={{ color: SUB }}>다음 확인</span><span className="min-w-0 break-words text-xs font-bold" style={{ color: BRAND_D }}>{preparation.next}</span></div>
             {hasMemoryOverview && <details className="mt-2 min-w-0 border-t pt-2" style={{ borderColor: LINE }}><summary className="cursor-pointer list-none text-caption font-bold" style={{ color: SUB }}>변화·회원 반응 자세히 보기</summary><div className="mt-2 grid min-w-0 grid-cols-[72px_minmax(0,1fr)] gap-2"><span className="text-caption font-bold" style={{ color: SUB }}>변화</span><span className="break-words text-xs" style={{ color: INK2 }}>{preparation.change}</span><span className="text-caption font-bold" style={{ color: SUB }}>회원 반응</span><span className="break-words text-xs" style={{ color: INK2 }}>{preparation.reaction}</span></div></details>}
           </section>
+          {/* 차감 달력 (2026-11-30): 아래 "수업 기록" 은 이 기기에서 쓴 기록이라 기기마다 다르다 -- 달력은 센터 원장이라 어디서나 같다. */}
+          {loadDeductions ? <DeductionCalendar load={() => loadDeductions(member)} loadKey={String(member?.orgClientId || member?.id || "")} viewerId={viewerId} recordedDates={historyRecordedDates} /> : null}
           <section data-member-section="lesson-history" style={sectionStyle}>
             <div className="mb-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><h2 className="min-w-0 flex-1 text-sm font-extrabold" style={{ color: INK }}>수업 기록</h2><span className="shrink-0 text-caption tabular-nums" style={{ color: SUB }}>수업 {historySessions.length}건{pendingSessionCount ? ` · 확인 필요 ${pendingSessionCount}` : ""}{lessonCounts.reserved ? ` · 예약 ${lessonCounts.reserved}` : ""}</span>{pendingSessionCount > 0 && <button type="button" disabled={Boolean(saving)} onClick={async () => { for (const session of lessonSessions.filter((item) => item.confirmationState !== "confirmed")) await confirmSessionRecords(session); }} className="shrink-0 text-caption font-extrabold" style={{ color: BRAND_D }}>모두 확인</button>}</div>
             {historySessions.length === 0 ? <div className="py-2"><p className="text-xs font-extrabold" style={{ color: INK }}>아직 수업 기록이 없습니다</p><p className="mt-1 text-xs leading-relaxed" style={{ color: SUB }}>수업이 끝나면 기록하기를 눌러<br />10초만 말해보세요.</p><p className="mb-2 mt-4 text-caption font-bold" style={{ color: SUB }}>이렇게 정리됩니다</p><LessonHistorySessionRow session={ONBOARD_SAMPLE_SESSION} variant="preview" /></div> : <div className="min-w-0 space-y-2">{historyVisibility.rows.map((session) => {
@@ -18219,6 +18223,8 @@ function InstructorPayDetail({
             ) : null}
             <PayExtrasSection extras={extras} lessonConfirmed={statement ? null : confirmed} />
 
+            {/* 회원별 차감 (2026-11-30 대표: "누가 몇 번 했는지 한눈에, 회원별로 눌러서 확인"). 아래 급여와 같은 원장이다. */}
+            <div className="mt-3"><MemberDeductionBoard entries={pay?.entries || []} month={month} nameOf={clientNameOf} loading={loading && !pay} error={error ? String(error) : ""} /></div>
             {/* ② 단가별 계산 내역 -- 누르면 그 수업 */}
             <h3 className="mt-5 mb-2 px-1" style={{ fontSize: TYPE.body, fontWeight: 800, color: INK }}>급여 계산 내역</h3>
             <section data-pay-unit-summary style={{ padding: "4px 16px", borderRadius: 16, backgroundColor: CARD, border: `1px solid ${LINE}` }}>
@@ -35478,6 +35484,21 @@ export default function App() {
 
      강사에게는 주지 않는다. 강사 간 규칙은 그대로 두기로 했고, 규칙이 읽기를
      허용한다는 것과 화면이 그것을 내는 것은 다른 결정이다. */
+  /* 차감 달력 (2026-11-30 대표). 회원권 원장은 센터 직원이면 읽는다(규칙 passes/ledger read: isCentreStaff) --
+     강사 · 대표 모두. 이름은 곁들이라 못 읽어도 달력은 선다. */
+  const loadMemberDeductions = useCallback(async (member) => {
+    const organizationId = organizationContext.organizationId;
+    const [history, teachers] = await Promise.all([
+      loadClientPassHistory(organizationId, String(member?.orgClientId || "")).catch((error) => {
+        deviceLog("deduction_calendar_failed", { feature: "deduction_calendar", stage: "pass_read", errorDomain: "firestore", errorCode: String(error?.code || error?.cause?.code || "unknown"), message: String(error?.message || "").slice(0, 200), correlationId: String(member?.orgClientId || "").slice(-8), appBuild: APP_BUILD_LABEL });
+        throw error;
+      }),
+      listInstructors(organizationId).catch(() => []),
+    ]);
+    const names = Object.fromEntries((teachers || []).map((item) => [String(item?.userId || item?.id || ""), String(item?.displayName || item?.name || "")]));
+    if (history.failedPassIds?.length) deviceLog("deduction_calendar_partial", { feature: "deduction_calendar", stage: "ledger_read", errorDomain: "firestore", errorCode: "pass_ledger_partial", correlationId: String(member?.orgClientId || "").slice(-8), appBuild: APP_BUILD_LABEL });
+    return { entries: history.entries, failedPassIds: history.failedPassIds || [], names };
+  }, [organizationContext.organizationId]);
   const centreLessonsFor = useCallback(async (memberId) => {
     const clientId = String(rosterMembers.find(
       (item) => String(item?.id || "") === String(memberId || ""),
@@ -38103,8 +38124,8 @@ export default function App() {
       organizationId: organizationContext.organizationId, uid: account?.id || "", appBuild: APP_BUILD_LABEL,
       /* 기기 회원 -> 센터 회원 id (명부의 orgClientId). 이어지지 않은 기기 전용 회원은 빈 값 = 보내지 않음. */
       resolveClientId: (memberId) => findRosterMemberRef.current(memberId)?.orgClientId || "",
-      /* 결정 4: 회원 단위 동의가 있는 회원만 서버로. */
-      consentFor: (memberId) => memberDataConsentGranted(findRosterMemberRef.current(memberId)),
+      /* 결정 4(회원 단위 동의가 있는 회원만 서버로)는 2026-11-30 대표 결정으로 뺐다: "회원동의는 필요없이 그냥 진행".
+         동의를 받은 회원이 거의 없어 폰 · PC 의 수업 기록이 갈렸다(양산 신수진 강사). 동의는 AI 요약 · 상담 소재에만 남는다. */
     }),
   }), [lessonRecordOutbox, organizationContext.organizationId, account?.id]);
   /* 보낼 줄 비우기: 켜질 때(멈춘 것도 한 번 더), 다시 연결될 때, 앱이 앞으로 올 때, 1분마다. */
@@ -38128,7 +38149,8 @@ export default function App() {
     if (!lessonRecordServerOn || !lessonRecordOutbox || !account?.id || !organizationContext.organizationId) return undefined;
     /* 명부(rosterMembers)는 기기 기록(notes)과 센터 회원 id(orgClientId)를 함께 들고 있다. */
     if (!(rosterMembers || []).some((member) => member?.orgClientId)) return undefined;
-    const stateKey = `pilateacher_lesson_record_migration_v1_${account.id}`;
+    /* v2 (2026-11-30): 동의 조건을 뺀 뒤 한 번 더 돈다 -- v1 에서 동의가 없어 건너뛴 기록을 올린다. 기록ID 가 내용 지문이라 이미 간 것은 서버에 한 줄. */
+    const stateKey = `pilateacher_lesson_record_migration_v2_${account.id}`;
     const readState = () => { try { return JSON.parse(globalThis.localStorage?.getItem(stateKey) || "{}") || {}; } catch (_error) { return {}; } };
     const step = () => {
       const state = readState();
@@ -38136,7 +38158,7 @@ export default function App() {
       const room = Math.min(200, lessonRecordOutbox.room());
       if (room <= 0) return;
       const doneIds = new Set(Array.isArray(state.doneIds) ? state.doneIds : []);
-      const batch = migrationRecordsFor({ members: rosterMembers, consentOf: memberDataConsentGranted, schedule: db.schedule, organizationId: organizationContext.organizationId, uid: account.id, appBuild: APP_BUILD_LABEL, doneIds, limit: room });
+      const batch = migrationRecordsFor({ members: rosterMembers, schedule: db.schedule, organizationId: organizationContext.organizationId, uid: account.id, appBuild: APP_BUILD_LABEL, doneIds, limit: room });
       let queued = 0;
       for (const record of batch.records) {
         if (!lessonRecordOutbox.enqueue({ ...record, organizationId: organizationContext.organizationId })) break;
@@ -38161,7 +38183,7 @@ export default function App() {
     const run = async () => {
       const last = Number(globalThis.localStorage?.getItem(lastKey) || 0);
       if (Date.now() - last < 6 * 60 * 60e3) return;
-      const all = migrationRecordsFor({ members: rosterMembers, consentOf: memberDataConsentGranted, schedule: db.schedule, organizationId: organizationContext.organizationId, uid: account.id, appBuild: APP_BUILD_LABEL, limit: Number.MAX_SAFE_INTEGER });
+      const all = migrationRecordsFor({ members: rosterMembers, schedule: db.schedule, organizationId: organizationContext.organizationId, uid: account.id, appBuild: APP_BUILD_LABEL, limit: Number.MAX_SAFE_INTEGER });
       if (!all.records.length) return;
       const store = createFirestoreLessonRecordStore();
       const clientIds = [...new Set(all.records.map((record) => record.data.clientId))];
@@ -40054,6 +40076,8 @@ export default function App() {
                     setHandoverPass(rosterPasses.find((item) => String(item?.id || "") === String(passId)) || null);
                   } : undefined}
                   centreLessons={centreLessonsFor}
+                  viewerId={account?.id || ""}
+                  loadDeductions={organizationRoster && isRosterMember(member) && member.orgClientId && organizationContext.organizationId ? loadMemberDeductions : null}
                   cancelGrant={organizationRoster && isRosterMember(member) && member.orgClientId ? (
                     <MemberCancelGrant organization={organizationContext} client={{ id: member.orgClientId, instructorIds: member.instructorIds }}
                       passes={centrePassesFor(member.id) || []} currentUserId={account?.id || ""} config={scheduleSyncConfig} onToast={setToast} />

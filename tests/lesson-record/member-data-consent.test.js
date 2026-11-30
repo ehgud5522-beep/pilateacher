@@ -60,7 +60,18 @@ test("동의 카드는 서버 저장 · AI 요약 스위치가 켜진 계정에�
   assert.match(app, /const memberConsentOn = Boolean\(organizationRoster\) && \(lessonRecordServerOn \|\| scheduleSyncEnabledFor\(scheduleSyncConfig\?\.memberSummary, account\?\.id\)\);/);
   assert.match(app, /if \(!context\.consentOn \|\| !clientId\) return null;/);
   assert.match(app, /기록하지 못했어요\. 연결을 확인하고 다시 눌러 주세요 \(코드 /);
-  assert.match(app, /consentFor: \(memberId\) => memberDataConsentGranted\(findRosterMemberRef\.current\(memberId\)\)/);
+});
+
+/* 2026-11-30 대표: "회원동의는 필요없이 그냥 진행" -- 양산 신수진 강사의 폰 · PC 수업 기록이 갈렸다. 수업기록 서버 저장 ·
+   이관 · 비교는 동의를 보지 않는다. 동의는 AI 요약 · 상담 소재(서버가 OpenAI 로 보내는 쪽)에만 남는다. */
+test("수업기록 서버 저장 · 이관 · 비교는 회원 동의 없이 -- 동의 없어 건너뛴 기록은 이관 v2 가 한 번 더 올린다", () => {
+  const app = readFileSync(new URL("../../src/App.jsx", import.meta.url), "utf8");
+  assert.doesNotMatch(app, /consentFor: \(memberId\) => memberDataConsentGranted/);
+  assert.doesNotMatch(app, /migrationRecordsFor\(\{[^}]*consentOf/);
+  assert.match(app, /pilateacher_lesson_record_migration_v2_\$\{account\.id\}/);
+  // 동의 없는 회원도 이관 후보가 된다 (consentOf 기본값).
+  const members = [{ id: "b", orgClientId: "c2", orgAiConsent: null, notes: [note] }];
+  assert.deepEqual(migrationRecordsFor({ members, organizationId: "o1", uid: "t1" }).records.map((record) => record.data.clientId), ["c2"]);
 });
 
 test("결정 2: 목표 · 주의사항 서버 사본 -- 동의 문구에 적고, 명부가 싣고, 기기 값이 없을 때만 쓴다", () => {

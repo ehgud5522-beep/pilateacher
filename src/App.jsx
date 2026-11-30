@@ -2082,7 +2082,9 @@ function Sheet({ title, sub, subtitle, onClose, children, wide = false, safeTop 
  */
 function AppOverlay({ layer, name, children, fill = false }) {
   return (
-    <div data-overlay={name} className={`teacher-page-in ${fill ? "absolute inset-0 overflow-hidden" : "absolute inset-0 overflow-y-auto"}`}
+    /* fill 이 없으면 이 겹이 스크롤한다. 안에 .pt-scroll 이 있어도 손가락 움직임이 이 겹으로 넘어오게 app-overlay-flow 를 단다
+       (아래 전역 스타일) -- 안 그러면 안드로이드에서 가운데를 밀어도 안 내려간다 (2026-11-30 갤럭시 급여 화면). */
+    <div data-overlay={name} className={`teacher-page-in ${fill ? "absolute inset-0 overflow-hidden" : "app-overlay-flow absolute inset-0 overflow-y-auto"}`}
       style={{ zIndex: overlayZ(layer), backgroundColor: PAGE }}>
       <div className={fill ? "mx-auto h-full min-h-0 w-full max-w-md overflow-hidden" : "mx-auto w-full max-w-md p-3"} style={fill ? undefined : { paddingTop: "max(env(safe-area-inset-top, 0px), 12px)" }}>
         {children}
@@ -39926,6 +39928,8 @@ export default function App() {
       /* 49px 하단 탭바와 홈 인디케이터에 본문이 가려지지 않도록 여백 확보 */
       .safe-scroll { padding-bottom: calc(69px + max(env(safe-area-inset-bottom, 0px), 12px)); }
       .pt-scroll { -webkit-overflow-scrolling: touch; overscroll-behavior: contain; scrollbar-width: thin; }
+      /* 스스로 스크롤하지 않는 겹 안의 .pt-scroll 은 움직임을 바깥으로 넘긴다 (AppOverlay 주석). */
+      .app-overlay-flow .pt-scroll { overscroll-behavior: auto; }
       .pt-app-shell, .pt-header-inner { width: 100%; max-width: 420px; }
       .pt-generic-sheet, .pt-schedule-sheet { max-width: 420px; }
       .pt-member-detail-pane { display: none; }
@@ -40227,7 +40231,11 @@ export default function App() {
           </AppOverlay>
         ) : null}
         {payOpen && canSeeOwnPay ? (
-          <AppOverlay layer="PAGE" name="이달 예상 급여">
+          /* fill 이 있어야 한다 (2026-11-30, 갤럭시 "급여계산내역 밑으로 스크롤이 안 내려감 -- 화면 가장자리만 됨").
+             fill 이 없으면 바깥 겹(overflow-y-auto)이 스크롤하고, 안쪽 .pt-scroll 은 높이가 내용만큼 늘어나 스스로는
+             못 움직이는데 overscroll-behavior: contain 이라 손가락 움직임을 바깥으로 넘기지도 않는다. 안드로이드 크롬은
+             여기서 멈추고(아이폰은 넘겨서 됐다), 가장자리(안쪽 상자 밖 여백)만 스크롤됐다. 미리보기 화면은 이미 fill 이었다. */
+          <AppOverlay layer="PAGE" name="이달 예상 급여" fill>
             <InstructorPayDetail organization={organizationContext} currentUserId={account?.id || ""} pay={instructorPay}
               loading={payLoading} error={payError} month={payMonth} upcoming={upcomingPay} pending={pendingPayRows} extras={payExtras} statement={myStatement} statementNote={myStatementNote} payStatus={payStatus}
               memberNameOf={(memberId) => db.members.find((member) => member.id === memberId)?.name || ""}

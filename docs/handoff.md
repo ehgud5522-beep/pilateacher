@@ -1,3 +1,13 @@
+## 2026-11-30 — release/1-1-66 (강사 1.1.66 · versionCode 89 · 보니따 1.1.9) — Codemagic · 스토어는 대표
+
+- 대표: "1.1.66 으로 다시". release/1-1-65(만들기만 하고 Codemagic 안 누름) + main 29b8f2c(#322 보니따 카카오톡 문의 · #323 FC 장부 직접 입력 ·
+  #324 매출 인센 입력칸). 커밋 24ed610. **1.1.65 는 건너뛴다** -- 1.1.66 이 전부 담는다
+- **이 빌드가 꼭 필요한 이유**: 수업기록 동의 조건 제거(#318)가 웹에만 있어, 지금 폰(1.1.64)에서 쓴 기록은 서버로 안 올라간다 --
+  신수진 강사 "폰에서는 PC 것도 다 보이는데 PC 에서는 PC 것만". 새 앱이 깔리면 이관 v2 가 폰에만 있던 지난 기록도 올린다
+- 확인: test:android-release · build · build:member · cap sync android/ios · validate_release_source.py · gradlew assembleDebug. 실기기 못 봄.
+  cap sync 가 바꾼 생성 파일 3개(node_modules 연결 경로)는 되돌림
+- Codemagic(대표): ios-testflight · instructor-android-production · member-ios-testflight · member-android, 브랜치 release/1-1-66
+
 ## 2026-11-30 — 강사 매출 인센 입력칸: 폰에서 누르면 화면이 확대되던 것 (PR, 병합 · 배포)
 
 - 대표: "강사가 매출 인센 입력하는 칸이 불편하다, PC 로 하는 게 편하다고 함 -- 실제로 불편한지 확인" (월말)

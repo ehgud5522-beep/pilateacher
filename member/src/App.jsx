@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TYPE } from "../../src/features/ui/type-scale.js";
 import { BRAND_MARK } from "./brand.js";
 import { classifyPhoneAuthError } from "./auth-errors.js";
+import { LOGIN_HELP_COPY, LOGIN_HELP_KAKAO_URL, loginHelpCode, loginHelpReason } from "./login-help.js";
 import {
   callMemberCancel, callMemberLessonCondition, callMemberRating, callMemberRequest, deleteMemberAccount, linkMemberAccount, memberPushSettings, resetRecaptcha, signOutMember, startPhoneSignIn,
   watchAuth, db,
@@ -206,6 +207,7 @@ function SignIn({ signedIn, deletion = false }) {
   /* 무엇을 하는 중인가 -- "send" · "confirm" · null. 보내는 중에 "확인" 이
      "보내는 중…" 이라고 말하지 않게 둘을 가른다. */
   const [busy, setBusy] = useState(null);
+  const [busySince, setBusySince] = useState(0);
   const [failure, setFailure] = useState(null);
   /* 요청 중 두 번 누르기를 막는 것은 state 가 아니라 ref 다. setBusy 가 화면에
      반영되기 전에 두 번째 탭이 들어오면 disabled 는 아직 false 다. */
@@ -221,6 +223,17 @@ function SignIn({ signedIn, deletion = false }) {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [waiting]);
+  /* 로그인 도움 (login-help.js). 보내는 중 · 문자를 기다리는 중에는 시계를 돌려 멈춤을 알아챈다. */
+  useEffect(() => {
+    if (busy !== "send" && !pending) return undefined;
+    const timer = window.setInterval(() => setNow(Date.now()), 2000);
+    return () => window.clearInterval(timer);
+  }, [busy, pending]);
+  const help = loginHelpReason({ busy, busySince, pending: Boolean(pending), sentAt, now, failure });
+  const helpReason = help?.reason || "";
+  useEffect(() => {
+    if (helpReason) recordDiagnostic({ feature: MEMBER_FEATURE.PHONE_SIGN_IN, stage: MEMBER_STAGE.LOGIN_HELP_SHOWN, errorCode: help.code });
+  }, [helpReason]); // 띄울 때 한 번 (이유가 바뀔 때만)
 
   /* 실패는 원본 코드를 남기고 종류별로 말한다 (auth-errors.js). 번호는 남기지
      않는다 -- 진단에 전화번호를 적지 않는다. */
@@ -250,6 +263,7 @@ function SignIn({ signedIn, deletion = false }) {
     if (inFlight.current || resendSecondsLeft(sentAt, Date.now()) > 0) return;
     inFlight.current = true;
     setBusy("send");
+    setBusySince(Date.now());
     setFailure(null);
     try {
       /* 다시 받기다. 앞 시도의 네이티브 리스너를 걷고, 웹이면 이미 소모된
@@ -355,6 +369,20 @@ function SignIn({ signedIn, deletion = false }) {
           </p>
         ) : null}
       </section>
+      {/* 로그인 도움 -- 문자가 안 오거나 다음 화면으로 못 넘어가면 저절로 뜬다 (login-help.js). */}
+      {help ? (
+        <section className="card mt" data-login-help={help.reason} aria-live="polite">
+          <p style={{ fontSize: TYPE.body, fontWeight: 700 }}>{LOGIN_HELP_COPY[help.reason].title}</p>
+          <p className="muted mt" style={{ fontSize: TYPE.caption }}>{LOGIN_HELP_COPY[help.reason].body}</p>
+          <a className="btn primary mt" href={LOGIN_HELP_KAKAO_URL} target="_blank" rel="noopener noreferrer"
+            onClick={() => recordDiagnostic({ feature: MEMBER_FEATURE.PHONE_SIGN_IN, stage: MEMBER_STAGE.LOGIN_HELP_OPENED, errorCode: help.code })}>
+            카카오톡으로 문의하기 <span aria-hidden="true">→</span>
+          </a>
+          <p className="muted mt" style={{ fontSize: TYPE.caption }}>
+            문의 코드 {loginHelpCode(help, { appVersion: typeof __MEMBER_BUILD__ === "undefined" ? "" : String(__MEMBER_BUILD__.version || ""), platform: platformOf() })} -- 이 화면을 캡처해 함께 보내 주세요.
+          </p>
+        </section>
+      ) : null}
     </Shell>
   );
 }

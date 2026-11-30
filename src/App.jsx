@@ -29650,8 +29650,6 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
     finally { setBusy(false); }
   };
   const detail = (row) => {
-    const office = officeOf(row);
-    const suggestions = suggestionsFor({ instructorId: row.instructorId, records: data.records, claims: office });
     return (
       <div className="space-y-2" data-sales-detail={row.instructorId}>
         <div className="flex flex-wrap items-center gap-2">
@@ -29707,16 +29705,12 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
           preview={(candidate) => entryPreview({ entries: data.entriesByInstructor.get(row.instructorId) || [], priorEntries: priorFor(row.instructorId)?.entries || [], month, draft: candidate })} /> : null}
         {!row.confirmed && !draft && !row.ownSales ? (
           <div className="space-y-1.5">
-            {suggestions.length ? <p className="font-bold" style={{ fontSize: TYPE.caption, color: INK }}>앱 기록에서 사무실 장부로 넣기</p> : null}
-            {suggestions.map((item) => (
-              <div key={item.recordId} className="flex items-center justify-between gap-2 px-3 py-2" style={{ borderRadius: 10, border: `1px dashed ${LINE}` }}>
-                <span className="min-w-0 flex-1 truncate tabular-nums" style={{ fontSize: TYPE.caption, color: INK }}>{nameOf(item)} · {salesWon(item.amount)} · {kstDate(item.occurredAt)}</span>
-                <button type="button" onClick={() => setDraft(entryFromSuggestion(item, { side: "office", instructorId: row.instructorId, month }))} className="shrink-0 font-bold" style={{ fontSize: TYPE.caption, color: BRAND_D }}>넣기</button>
-              </div>
-            ))}
+            {/* 사무실 장부는 FC 가 **직접 친다** (2026-11-30 대표: "앱에서 가지고 오면 안 되고 강사가 입력한 걸 FC 도 똑같이 입력하게끔").
+                예전에는 "앱 기록에서 사무실 장부로 넣기" 가 결제일 · 금액을 채워 줬다 -- 그러면 두 장부가 서로를 확인하지 못한다.
+                강사와 같은 칸(SalesEntryEditor)을 같은 빈칸에서 시작한다. 앱 기록은 각 줄 아래 "앱 기록:" 한 줄로만 참고한다. */}
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => setDraft(blankEntry({ side: "office", instructorId: row.instructorId, month }))} className="h-9 px-3 font-bold" style={{ borderRadius: 8, backgroundColor: CANVAS, color: INK2, fontSize: TYPE.caption }}>+ 직접 추가</button>
-              <button type="button" onClick={() => setDraft(blankEntry({ side: "office", instructorId: row.instructorId, month, kind: "group" }))} className="h-9 px-3 font-bold" style={{ borderRadius: 8, backgroundColor: CANVAS, color: INK2, fontSize: TYPE.caption }}>+ 그룹 회원</button>
+              <button type="button" onClick={() => setDraft(blankEntry({ side: "office", instructorId: row.instructorId, month }))} className="h-9 px-3 font-bold" style={{ borderRadius: 8, backgroundColor: CANVAS, color: INK2, fontSize: TYPE.caption }}>+ 개인 매출 추가</button>
+              <button type="button" onClick={() => setDraft(blankEntry({ side: "office", instructorId: row.instructorId, month, kind: "group" }))} className="h-9 px-3 font-bold" style={{ borderRadius: 8, backgroundColor: CANVAS, color: INK2, fontSize: TYPE.caption }}>+ 그룹 회원 매출 추가</button>
             </div>
           </div>
         ) : null}

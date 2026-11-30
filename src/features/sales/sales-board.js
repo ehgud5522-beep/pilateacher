@@ -272,3 +272,49 @@ export function entryLine(entry, kindLabels) {
   if (isRefund(entry) && text(entry.refundOfMonth)) bits.push(`${Number(text(entry.refundOfMonth).slice(5, 7))}월 결제 환불`);
   return bits.join(" · ");
 }
+
+/* ── 회원 고르기 · 동명이인 (2026-11-30 대표) ──────────────────────────────────────────
+   두 장부는 회원 이름이 아니라 회원 번호(clientId)로 짝을 맞춘다. 강사는 자기 담당 회원만 보지만 FC 는 센터 전체를 본다 --
+   김민서가 3명이면 이름으로 고른 줄이 늘 목록의 첫 김민서로 붙어서, 결제일 · 금액이 다 같아도 "강사만 / FC 만 넣음" 으로 갈렸다.
+   같은 이름이 둘 이상이면 담당 강사 · 전화 뒷자리를 붙여 따로 보이고, 이 강사 담당 회원을 앞에 둔다. */
+
+const phoneTail = (value) => String(value ?? "").replace(/\D/g, "").slice(-4);
+
+/**
+ * @param {any[]} clients  명부
+ * @param {{ instructorId?: string, nameOfInstructor?: (id: string) => string }} [options]
+ * @returns {Array<{ id: string, name: string, label: string, mine: boolean }>}
+ */
+export function clientChoicesFor(clients, { instructorId = "", nameOfInstructor = () => "" } = {}) {
+  const list = (Array.isArray(clients) ? clients : []).filter((item) => item && text(item.id) && text(item.name));
+  const count = new Map();
+  for (const item of list) count.set(text(item.name), (count.get(text(item.name)) || 0) + 1);
+  const owner = text(instructorId);
+  const choices = list.map((item) => {
+    const name = text(item.name);
+    const ids = Array.isArray(item.instructorIds) ? item.instructorIds.map(text).filter(Boolean) : [];
+    const mine = Boolean(owner) && ids.includes(owner);
+    if (count.get(name) < 2) return { id: text(item.id), name, label: name, mine };
+    const teachers = ids.map((id) => text(nameOfInstructor(id))).filter(Boolean).join(", ");
+    const tail = phoneTail(item.phone);
+    const who = teachers ? `${teachers} 담당` : ids.length ? "" : "담당 없음";
+    return { id: text(item.id), name, label: [name, who, tail ? `뒷자리 ${tail}` : `번호 ${text(item.id).slice(-4)}`].filter(Boolean).join(" · "), mine };
+  });
+  return [...choices.filter((item) => item.mine), ...choices.filter((item) => !item.mine)];
+}
+
+/**
+ * 칸에 쓴 글자 → 회원. 붙인 이름(label)이 맞으면 그 사람, 이름만 맞으면 하나일 때 · 같은 이름 중 이 강사 담당이 하나일 때만.
+ * @returns {{ clientId: string, ambiguous: number }}  ambiguous = 이름만으로는 못 고르는 같은 이름 수 (0 이면 문제 없음)
+ */
+export function resolveClientChoice(choices, value) {
+  const typed = text(value);
+  if (!typed) return { clientId: "", ambiguous: 0 };
+  const byLabel = (choices || []).find((item) => item.label === typed);
+  if (byLabel) return { clientId: byLabel.id, ambiguous: 0 };
+  const same = (choices || []).filter((item) => item.name === typed);
+  if (same.length === 1) return { clientId: same[0].id, ambiguous: 0 };
+  const mine = same.filter((item) => item.mine);
+  if (mine.length === 1) return { clientId: mine[0].id, ambiguous: 0 };
+  return { clientId: "", ambiguous: same.length };
+}

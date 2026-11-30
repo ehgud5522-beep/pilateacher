@@ -38122,8 +38122,8 @@ export default function App() {
       organizationId: organizationContext.organizationId, uid: account?.id || "", appBuild: APP_BUILD_LABEL,
       /* 기기 회원 -> 센터 회원 id (명부의 orgClientId). 이어지지 않은 기기 전용 회원은 빈 값 = 보내지 않음. */
       resolveClientId: (memberId) => findRosterMemberRef.current(memberId)?.orgClientId || "",
-      /* 결정 4: 회원 단위 동의가 있는 회원만 서버로. */
-      consentFor: (memberId) => memberDataConsentGranted(findRosterMemberRef.current(memberId)),
+      /* 결정 4(회원 단위 동의가 있는 회원만 서버로)는 2026-11-30 대표 결정으로 뺐다: "회원동의는 필요없이 그냥 진행".
+         동의를 받은 회원이 거의 없어 폰 · PC 의 수업 기록이 갈렸다(양산 신수진 강사). 동의는 AI 요약 · 상담 소재에만 남는다. */
     }),
   }), [lessonRecordOutbox, organizationContext.organizationId, account?.id]);
   /* 보낼 줄 비우기: 켜질 때(멈춘 것도 한 번 더), 다시 연결될 때, 앱이 앞으로 올 때, 1분마다. */
@@ -38147,7 +38147,8 @@ export default function App() {
     if (!lessonRecordServerOn || !lessonRecordOutbox || !account?.id || !organizationContext.organizationId) return undefined;
     /* 명부(rosterMembers)는 기기 기록(notes)과 센터 회원 id(orgClientId)를 함께 들고 있다. */
     if (!(rosterMembers || []).some((member) => member?.orgClientId)) return undefined;
-    const stateKey = `pilateacher_lesson_record_migration_v1_${account.id}`;
+    /* v2 (2026-11-30): 동의 조건을 뺀 뒤 한 번 더 돈다 -- v1 에서 동의가 없어 건너뛴 기록을 올린다. 기록ID 가 내용 지문이라 이미 간 것은 서버에 한 줄. */
+    const stateKey = `pilateacher_lesson_record_migration_v2_${account.id}`;
     const readState = () => { try { return JSON.parse(globalThis.localStorage?.getItem(stateKey) || "{}") || {}; } catch (_error) { return {}; } };
     const step = () => {
       const state = readState();
@@ -38155,7 +38156,7 @@ export default function App() {
       const room = Math.min(200, lessonRecordOutbox.room());
       if (room <= 0) return;
       const doneIds = new Set(Array.isArray(state.doneIds) ? state.doneIds : []);
-      const batch = migrationRecordsFor({ members: rosterMembers, consentOf: memberDataConsentGranted, schedule: db.schedule, organizationId: organizationContext.organizationId, uid: account.id, appBuild: APP_BUILD_LABEL, doneIds, limit: room });
+      const batch = migrationRecordsFor({ members: rosterMembers, schedule: db.schedule, organizationId: organizationContext.organizationId, uid: account.id, appBuild: APP_BUILD_LABEL, doneIds, limit: room });
       let queued = 0;
       for (const record of batch.records) {
         if (!lessonRecordOutbox.enqueue({ ...record, organizationId: organizationContext.organizationId })) break;
@@ -38180,7 +38181,7 @@ export default function App() {
     const run = async () => {
       const last = Number(globalThis.localStorage?.getItem(lastKey) || 0);
       if (Date.now() - last < 6 * 60 * 60e3) return;
-      const all = migrationRecordsFor({ members: rosterMembers, consentOf: memberDataConsentGranted, schedule: db.schedule, organizationId: organizationContext.organizationId, uid: account.id, appBuild: APP_BUILD_LABEL, limit: Number.MAX_SAFE_INTEGER });
+      const all = migrationRecordsFor({ members: rosterMembers, schedule: db.schedule, organizationId: organizationContext.organizationId, uid: account.id, appBuild: APP_BUILD_LABEL, limit: Number.MAX_SAFE_INTEGER });
       if (!all.records.length) return;
       const store = createFirestoreLessonRecordStore();
       const clientIds = [...new Set(all.records.map((record) => record.data.clientId))];

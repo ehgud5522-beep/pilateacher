@@ -27,6 +27,37 @@ export function holdBlocksLesson(pass, lessonAt, now = new Date()) {
 
 const fail = (code) => { throw Object.assign(new Error(code), { code }); };
 
+const DAY_MS = 86400000;
+const KST_MS = 9 * 3600000;
+export const HOLD_MAX_DAYS = 365;
+
+/**
+ * "이 날까지 멈춤" (2026-11-30 대표: 회원이 원하는 날짜가 있다 -- "27년 2월까지 홀딩").
+ *
+ * until 은 멈추는 **마지막 날** (한국 날짜 "YYYY-MM-DD"). 오늘부터 그 날까지가
+ * 홀딩이고, 다음 날 0시(한국)에 다시 쓸 수 있다. 오늘도 멈춘 날로 센다 --
+ * 만료일은 그 날수만큼 뒤로 간다.
+ *
+ * 맞지 않으면 null. 화면과 서버가 같은 함수로 센다.
+ *
+ * @param {string} until @param {Date|number} now
+ * @returns {{ days: number, holdUntil: Date } | null}
+ */
+export function holdThrough(until, now = new Date()) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(until || "").trim());
+  if (!match) return null;
+  const [, y, m, d] = match.map(Number);
+  const untilUtc = Date.UTC(y, m - 1, d);
+  const check = new Date(untilUtc);
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== d) return null;
+  const at = holdTime(now);
+  if (!Number.isFinite(at)) return null;
+  const today = Math.floor((at + KST_MS) / DAY_MS);
+  const days = untilUtc / DAY_MS - today + 1;
+  if (!Number.isInteger(days) || days < 1 || days > HOLD_MAX_DAYS) return null;
+  return { days, holdUntil: new Date(untilUtc + DAY_MS - KST_MS) };
+}
+
 export function planPassHold(pass, input, now = new Date()) {
   const at = holdTime(now);
   const expiry = holdTime(pass?.expiresAt);
@@ -46,6 +77,17 @@ export function planPassHold(pass, input, now = new Date()) {
   }
   if (input.action !== "hold") fail("hold_action_invalid");
   if (isPassHeld(pass, now)) fail("hold_already_active");
+  /* 날짜로 받은 홀딩. 그 날 다음 0시에 풀린다. 날수(days)만 보내는 옛 앱은
+     아래 길로 간다. */
+  if (input.until !== undefined && input.until !== null && input.until !== "") {
+    const through = holdThrough(input.until, now);
+    if (!through) fail("hold_until_invalid");
+    return {
+      holdFrom: new Date(at), holdUntil: through.holdUntil,
+      expiresAt: new Date(expiry + through.days * DAY_MS),
+      reason: `홀딩 ${through.days}일 (${String(input.until).trim()}까지) · ${reason}`.slice(0, 200),
+    };
+  }
   const days = Number(input.days);
   if (!Number.isInteger(days) || days < 1 || days > 365) fail("hold_days_invalid");
   return {

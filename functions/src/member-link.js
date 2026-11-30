@@ -127,6 +127,26 @@ function normalizeCandidate(candidate) {
   };
 }
 
+/**
+ * 다시 이어도 되는 후보만 남긴다 (2026-11-29, 대표: "회원 로그인이 안 됨 -- 필라티쳐에서 삭제된 회원, 수정 요청 했던 분").
+ * **순수 함수.**
+ *
+ * 회원을 지우거나(client-delete) · 번호를 바꾸거나(client-phone) · 대표가 끊으면(unlink) 연결 문서가 rejected 로 남는다.
+ * 예전 보니따는 rejected 를 다시 묻지 않아서, 센터가 번호를 맞는 회원에게 옮겨도 회원은 영영 들어오지 못했다
+ * (11-19 같은 사람이 두 벌 -- 빈 보관 회원을 지우고 번호를 쓰는 쪽으로 옮긴 경우가 정확히 이것).
+ * 이제 보니따가 다시 묻는다. 그때 **대표가 직접 끊은 회원 문서만은 다시 잇지 않는다** -- 잘못 이어서 끊은 것을 앱을 열
+ * 때마다 서버가 되돌리면 끊기가 소용없다. 지운 회원은 이미 명부에 없고, 번호를 바꾼 회원은 이 번호로 잡히지 않는다.
+ *
+ * @param {Array<any>} candidates 번호로 찾은 회원 문서들
+ * @param {string[]} ownerUnlinkedClientIds 대표가 이 계정에서 끊은 회원 문서 id
+ */
+function eligibleAfterUnlink(candidates, ownerUnlinkedClientIds) {
+  const list = Array.isArray(candidates) ? candidates : [];
+  const blocked = new Set((Array.isArray(ownerUnlinkedClientIds) ? ownerUnlinkedClientIds : []).map(text).filter(Boolean));
+  if (!blocked.size) return list;
+  return list.filter((candidate) => !blocked.has(text(candidate?.clientId || candidate?.id)));
+}
+
 /* 같은 사람이 두 번 잡힌 것인지, 두 지점에 각각 있는 것인지를 가르는 열쇠.
    센터가 다르면 지점도 다르므로 센터를 앞에 둔다. */
 const placeKey = (candidate) => `${candidate.organizationId}/${candidate.locationId}`;
@@ -202,6 +222,7 @@ function createMemberLinkService(dependencies) {
     findClientsByPhone,
     readClient,
     readLink,
+    listOwnerUnlinkedClientIds,
     readMembership,
     writeLink,
     removeLink,
@@ -298,7 +319,19 @@ function createMemberLinkService(dependencies) {
     const phone = toRosterPhone(request?.auth?.token?.phone_number);
     if (!phone) throw new MemberLinkError("phone_not_verified", { stage: STAGES.AUTHORIZE });
 
-    const decision = decideLink(await findCandidates(phone), userId);
+    /* 대표가 이 계정에서 직접 끊은 회원 문서는 다시 잇지 않는다 (eligibleAfterUnlink). 이 고침 뒤에 끊긴 것은 연결 문서의
+       ownerUnlinkedClientIds 에, 그 전 것은 감사 기록(member_link_removed · targetId = 이 계정)에 있다. */
+    let blocked = [];
+    try {
+      const existing = typeof readLink === "function" ? await readLink(userId) : null;
+      blocked = Array.isArray(existing?.ownerUnlinkedClientIds) ? existing.ownerUnlinkedClientIds : [];
+      if (existing?.unlinkedAt && typeof listOwnerUnlinkedClientIds === "function") {
+        blocked = [...blocked, ...await listOwnerUnlinkedClientIds(userId)];
+      }
+    } catch (error) {
+      throw new MemberLinkError("link_unavailable", { stage: STAGES.FIND_CANDIDATES, cause: error });
+    }
+    const decision = decideLink(eligibleAfterUnlink(await findCandidates(phone), blocked), userId);
     const at = now();
 
     try {
@@ -407,7 +440,7 @@ function createMemberLinkService(dependencies) {
 
     try {
       await removeLink({
-        userId, organizationId, clientId, at: now(),
+        userId, organizationId, clientId, at: now(), reason: "owner_unlink",
         audit: {
           organizationId, actorId: callerUid, actorRole: text(membership.role),
           clientId, targetId: userId,
@@ -467,6 +500,7 @@ module.exports = {
   USABLE_CLIENT_STATUS,
   createMemberLinkService,
   decideLink,
+  eligibleAfterUnlink,
   isActiveOwner,
   isOwnerLevel,
   membershipId,

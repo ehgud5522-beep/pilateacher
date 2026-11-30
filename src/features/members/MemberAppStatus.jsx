@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { APP_STATUS, APP_STATUS_COPY, countByStatus, memberAppGroups, memberAppRows } from './member-app-status.js';
+import { APP_STATUS, APP_STATUS_COPY, countByStatus, memberAppGroups, memberAppRows, shortSeen } from './member-app-status.js';
 import './member-app-status.css';
 
 /* 더보기 › 보니따 앱 설치 현황 (대표 · 총괄). 명부와 서버의 앱 사용 기록을 잇는다 (member-app-status.js).
@@ -42,6 +42,21 @@ export default function MemberAppStatus({ organizationId, loadClients, loadLocat
     <span className={`mas-badge is-${APP_STATUS_COPY[item.status].tone}`}>{APP_STATUS_COPY[item.status].label}</span>
   </li>;
   const tally = (counts) => <span className="mas-tally"><i className="is-none">{counts.none}</i><i className="is-linked">{counts.linked}</i><i className="is-app">{counts.app}</i></span>;
+  /* 캡처용 한 장 (2026-11-30 대표: "연결 안함 에 누구 강사, 그 아래에 회원 리스트를 한번에 캡쳐해서 보일 수 있게").
+     접고 펴는 것 없이 강사 이름 → 그 아래 회원 이름을 촘촘히. 머리 줄에 무엇 · 언제 · 어느 지점인지 적어 사진만 봐도 알게. */
+  const filterTitle = filter === 'all' ? '전체' : FILTERS.find(([key]) => key === filter)?.[1] || '';
+  const captureTitle = `보니따 앱 ${filterTitle} 회원`;
+  const captureMeta = [`${initialState?.today || shortSeen(new Date().toISOString())} 기준`, place ? placeName(place) : '모든 지점', query.trim() ? `"${query.trim()}" 검색` : '', `${shown.length}명`].filter(Boolean).join(' · ');
+  const capture = () => <div className="mas-capture">
+    <p className="mas-capture-head"><strong>{captureTitle}</strong><small>{captureMeta}</small></p>
+    {groups.map((group) => <section key={group.id || 'none'} className="mas-cap-place" aria-label={group.name}>
+      <h3>{group.name} <small>{group.counts.all}명</small></h3>
+      {group.teachers.map((teacher) => <div key={teacher.id || 'none'} className="mas-cap-teacher">
+        <h4>{teacher.name} <b>{teacher.rows.length}명</b></h4>
+        <ul className="mas-cap-names">{teacher.rows.map((item) => <li key={item.id}>{item.name}</li>)}</ul>
+      </div>)}
+    </section>)}
+  </div>;
 
   return <section className="mas" aria-label="보니따 앱 설치 현황">
     <div className="mas-head">
@@ -56,7 +71,7 @@ export default function MemberAppStatus({ organizationId, loadClients, loadLocat
           <b>{counts[key]}</b><span>{title}</span></button>)}
       </div>
       <div className="mas-layout" role="group" aria-label="보기">
-        {[['groups', '지점 · 강사별'], ['list', '전체 목록']].map(([key, title]) => <button type="button" key={key} aria-pressed={layout === key} onClick={() => setLayout(key)}>{title}</button>)}
+        {[['groups', '지점 · 강사별'], ['capture', '캡처용 한 장'], ['list', '전체 목록']].map(([key, title]) => <button type="button" key={key} aria-pressed={layout === key} onClick={() => setLayout(key)}>{title}</button>)}
       </div>
       <div className="mas-tools">
         <input type="search" aria-label="회원 이름 검색" placeholder="회원 이름 검색" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -66,6 +81,7 @@ export default function MemberAppStatus({ organizationId, loadClients, loadLocat
       {loading && !rows.length ? <p className="mas-empty" role="status">확인하고 있어요…</p>
         : !shown.length ? <p className="mas-empty">조건에 맞는 회원이 없어요.</p>
         : layout === 'list' ? <ul className="mas-list">{shown.map((item) => row(item, true))}</ul>
+        : layout === 'capture' ? capture()
         : <div className="mas-groups">
           <p className="mas-legend">숫자: <i className="is-none">연결 안 함</i> · <i className="is-linked">앱 확인 전</i> · <i className="is-app">앱 사용</i></p>
           {groups.map((group) => <section key={group.id || 'none'} className="mas-place" aria-label={group.name}>

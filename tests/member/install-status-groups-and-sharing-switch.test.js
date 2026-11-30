@@ -56,6 +56,24 @@ test('the screen opens on branch · teacher with only the unlinked, and can swit
   assert.match(app, /loadInstructors=\{\(\) => listInstructors\(organization\?\.organizationId \|\| "", \{ store: instructorStore \}\)\}/);
 });
 
+/* 2026-11-30 대표: "연결 안함 에 누구 강사, 그 아래에 회원 리스트를 한번에 캡쳐해서 보일 수 있게". */
+test('capture view: every teacher open at once, count per teacher, names listed underneath, nothing folded', async () => {
+  const vite = await createServer({ root: fileURLToPath(new URL('../../', import.meta.url)), configFile: false, plugins: [react()], server: { middlewareMode: true }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [] }, logLevel: 'silent' });
+  try {
+    const { default: MemberAppStatus } = await vite.ssrLoadModule('/src/features/members/MemberAppStatus.jsx');
+    const html = renderToStaticMarkup(createElement(MemberAppStatus, { organizationId: 'o', loadClients: async () => [], loadLocations: async () => [], fetchStatus: async () => ({}), initialState: { clients, usage: [], locations, instructors, layout: 'capture', today: '11.30' } }));
+    assert.match(html, /aria-pressed="true"[^>]*>캡처용 한 장/);
+    assert.ok(!html.includes('<details'), 'no folding in the capture view');
+    assert.ok(html.includes('보니따 앱 연결 안 함 회원'));
+    assert.ok(html.includes('11.30 기준 · 모든 지점 · 4명'));
+    // 반송점: 김강사 가·나 / 이강사 나 (다는 연결됨이라 빠짐)
+    assert.match(html, /<h4>김강사 <b>2명<\/b><\/h4><ul class="mas-cap-names"><li>가<\/li><li>나<\/li><\/ul>/);
+    assert.match(html, /<h4>이강사 <b>1명<\/b><\/h4><ul class="mas-cap-names"><li>나<\/li><\/ul>/);
+    assert.match(html, /<h4>담당 강사 없음 <b>1명<\/b><\/h4><ul class="mas-cap-names"><li>마<\/li><\/ul>/);
+    assert.ok(!html.includes('<li>다</li>'));
+  } finally { await vite.close(); }
+});
+
 test('sharing switch: "all" opens it for every teacher and member; test keeps its lists; anything else is off', () => {
   const { enabled } = require('../../functions/src/before-after-sharing.js');
   assert.equal(enabled({ mode: 'all' }, 'any-teacher', null), true);

@@ -1,0 +1,29 @@
+/* 회원 상세 › 차감 달력. 색은 앱 테마 변수만. */
+.dcal{display:grid;gap:8px;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--ink)}
+.dcal-head{display:flex;align-items:center;gap:8px}
+.dcal-head h2{flex:1;margin:0;font-size:14px;font-weight:800}
+.dcal-nav{display:flex;align-items:center;gap:2px}
+.dcal-nav strong{font-size:13px;font-weight:700;min-width:84px;text-align:center}
+.dcal-nav button{width:32px;height:32px;border:0;border-radius:8px;background:transparent;color:var(--sub);font:inherit;font-size:18px;cursor:pointer}
+.dcal-total{font-size:13px;font-weight:800;color:var(--brand,var(--ink));font-variant-numeric:tabular-nums}
+.dcal-grid{width:100%;border-collapse:collapse;table-layout:fixed}
+.dcal-grid th{padding:2px 0;font-size:11px;font-weight:600;color:var(--sub)}
+.dcal-grid td{padding:2px 0;text-align:center}
+.dcal-day{position:relative;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;font-size:13px;font-variant-numeric:tabular-nums;color:var(--ink)}
+.dcal-day.is-deducted{background:var(--brand,#e0167a);color:#fff;font-weight:800}
+.dcal-day.is-elsewhere{background:transparent;color:var(--brand,#e0167a);box-shadow:inset 0 0 0 2px var(--brand,#e0167a)}
+.dcal-day i{position:absolute;top:-3px;right:-4px;min-width:15px;height:15px;padding:0 3px;border-radius:8px;background:var(--ink);color:var(--card);font-size:10px;font-style:normal;font-weight:800;line-height:15px}
+.dcal-list{display:grid;gap:2px;margin:0;padding:6px 0 0;border-top:1px solid var(--line);list-style:none}
+.dcal-list li{display:flex;justify-content:space-between;gap:8px;font-size:12px;line-height:1.6;font-variant-numeric:tabular-nums}
+.dcal-list li span:last-child{color:var(--sub)}
+.dcal-note{margin:0;font-size:12px;line-height:1.5;color:var(--sub)}
+/* 회원별 차감 -- 한 줄에 이름 · 횟수, 아래 날짜. 누르면 달력. */
+.dcal-members{display:grid;margin:0;padding:0;list-style:none}
+.dcal-members li+li{border-top:1px solid var(--line)}
+.dcal-members button{display:grid;gap:1px;width:100%;padding:8px 2px;border:0;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.dcal-who{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.dcal-who strong{font-size:14px;font-weight:700}
+.dcal-who b{font-size:14px;font-weight:800;color:var(--brand,var(--ink));font-variant-numeric:tabular-nums}
+.dcal-days{font-size:12px;color:var(--sub);line-height:1.45;font-variant-numeric:tabular-nums}
+.dcal-grid.is-compact{margin:0 0 8px}
+.dcal-grid.is-compact .dcal-day{width:26px;height:26px;font-size:12px}

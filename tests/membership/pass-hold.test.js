@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { holdBlocksLesson, isPassHeld, planPassHold } from "../../functions/shared/pass-hold.mjs";
+import { holdBlocksLesson, holdThrough, isPassHeld, planPassHold } from "../../functions/shared/pass-hold.mjs";
 import { isUsablePass } from "../../src/features/membership/pass-cards.js";
 import { deductPass, isDeductablePass } from "../../src/data/repositories/pass-repository.js";
 import { planPassSelection } from "../../src/features/schedule/lesson-settlement.js";
@@ -91,4 +91,32 @@ test("direct deduction of a held pass writes nothing", async () => {
   await assert.rejects(deductPass("org", held, { instructorId: "teacher", createdBy: "teacher", occurredAt: now }, {
     now: () => now, store: { commit: () => assert.fail("must not write") },
   }), /pass_on_hold/);
+});
+
+/* 2026-11-30 대표: 홀딩은 회원이 원하는 날짜까지 ("27년 2월까지 홀딩").
+   오늘부터 그 날까지 멈추고 다음 날 0시(한국)에 풀린다. */
+test("hold through a chosen date resumes at Korean midnight after it and extends expiry by the same days", () => {
+  // now = 2026-11-10 12:00 KST
+  const through = holdThrough("2026-11-16", now);
+  assert.equal(through.days, 7);
+  assert.equal(through.holdUntil.toISOString(), "2026-11-16T15:00:00.000Z");
+  const planned = planPassHold(pass, { action: "hold", until: "2026-11-16", days: 7, reason: "여행" }, now);
+  assert.equal(planned.holdUntil.toISOString(), "2026-11-16T15:00:00.000Z");
+  assert.equal(planned.expiresAt - pass.expiresAt, 7 * 86400000);
+  assert.match(planned.reason, /^홀딩 7일 \(2026-11-16까지\) · 여행$/);
+  const onHold = { ...pass, ...planned };
+  assert.equal(isPassHeld(onHold, new Date("2026-11-16T14:59:59Z")), true);
+  assert.equal(isPassHeld(onHold, new Date("2026-11-16T15:00:00Z")), false);
+  // 오늘까지만 멈추면 1일
+  assert.equal(holdThrough("2026-11-10", now).days, 1);
+  // 한국 날짜로 센다 -- UTC 로는 아직 전날 밤이어도
+  assert.equal(holdThrough("2026-11-10", new Date("2026-11-09T16:00:00Z")).days, 1);
+});
+
+test("hold through date rejects the past, over a year and malformed dates", () => {
+  for (const until of ["2026-11-09", "2027-11-10", "2026-02-30", "2026/11/20", "내일"]) {
+    assert.equal(holdThrough(until, now), null, until);
+    assert.throws(() => planPassHold(pass, { action: "hold", until, days: 7, reason: "사유" }, now), /hold_until_invalid/);
+  }
+  assert.equal(holdThrough("2027-11-09", now).days, 365);
 });

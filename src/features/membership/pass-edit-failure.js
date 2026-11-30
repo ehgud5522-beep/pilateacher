@@ -28,6 +28,7 @@ export function passEditFailure(error, context = {}) {
     hold_pass_unusable: "잔여 회차가 있는 활성 회원권만 홀딩할 수 있어요.",
     hold_reason_required: "홀딩 또는 해제 사유를 입력해 주세요.",
     hold_days_invalid: "홀딩 기간은 1일부터 365일까지 입력해 주세요.",
+    hold_until_invalid: "홀딩 끝나는 날은 오늘부터 1년 안의 날짜로 골라 주세요.",
     hold_permission_denied: "대표·총괄매니저·FC매니저만 홀딩을 변경할 수 있어요.",
     hold_pass_not_found: "회원권을 찾지 못했습니다. 새로고침해 주세요.",
     pass_out_of_scope: OUT_OF_SCOPE_NOTICE,

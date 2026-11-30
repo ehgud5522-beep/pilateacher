@@ -440,7 +440,7 @@ import {
 } from "./features/records/renewal-radar.js";
 import { groupRowsByBranch, pickBranch } from "./features/records/branch-groups.js";
 import {
-  CONFIRM_NOTICE_HINT, SALES_KIND_CHOICES_BY_SECTION, blankEntry, entryPreview, otBonusOf, confirmFailureText, entryErrors, entryFromSuggestion, entryLine, kstDate, monthStatusView, mySalesView, salesBoardRows,
+  CONFIRM_NOTICE_HINT, SALES_KIND_CHOICES_BY_SECTION, blankEntry, clientChoicesFor, resolveClientChoice, entryPreview, otBonusOf, confirmFailureText, entryErrors, entryFromSuggestion, entryLine, kstDate, monthStatusView, mySalesView, salesBoardRows,
   submissionChangeText, submittedSummaryOf, kstDateTimeLabel,
 } from "./features/sales/sales-board.js";
 import { MATCH_VIEW, PAIR, PAIR_VIEW, SALES_KIND_LABELS, isGroup, matchEntry, refundRangeMonths, salesRecordsOf, suggestionsFor } from "../functions/shared/sales-incentive.mjs";
@@ -29206,12 +29206,16 @@ function sessionCountOf(label) {
 }
 
 /** 결제 한 줄 입력 · 고치기. 그룹 회원은 명부에 없어 이름을 글자로 (대표: "회원은 그룹이라서 필라티쳐에는 조회가 안됨"). */
-function SalesEntryEditor({ draft, onChange, onSave, onCancel, clients, busy, month, preview = null }) {
-  const errors = entryErrors(draft);
+function SalesEntryEditor({ draft, onChange, onSave, onCancel, clients, busy, month, preview = null, nameOfInstructor = undefined }) {
+  /* 동명이인 (2026-11-30): FC 는 센터 전체 명부를 본다 -- 이름만 맞추면 늘 첫 김민서로 붙어 두 장부가 갈렸다. sales-board.js clientChoicesFor 참고. */
+  const choices = useMemo(() => clientChoicesFor(clients, { instructorId: draft.instructorId, nameOfInstructor }), [clients, draft.instructorId, nameOfInstructor]);
+  const typedChoice = resolveClientChoice(choices, draft.memberLabel);
+  const namesake = !draft.clientId && typedChoice.ambiguous > 1 && !(draft.kind === "group" || draft.kind === "group_refund");
+  const errors = [...entryErrors(draft), ...(namesake ? [{ code: "member_namesake", text: `같은 이름 회원이 ${typedChoice.ambiguous}명이에요 -- 목록에서 담당 강사 · 전화 뒷자리로 골라 주세요` }] : [])];
   const group = draft.kind === "group" || draft.kind === "group_refund";
   const refund = draft.kind === "refund" || draft.kind === "group_refund";
   const fromRecord = Boolean(draft.recordId);
-  const clientName = (clients || []).find((item) => String(item.id) === String(draft.clientId))?.name || "";
+  const clientName = choices.find((item) => item.id === String(draft.clientId ?? "").trim())?.label || (clients || []).find((item) => String(item.id) === String(draft.clientId))?.name || "";
   const [lastDay] = useState(() => { const [y, m] = String(month).split("-").map(Number); return new Date(y, m, 0).getDate(); });
   const set = (patch) => onChange({ ...draft, ...patch });
   /* 폰에서 쓰기 편하게 (2026-11-30 대표: 강사들이 "입력 칸이 불편해 PC 로 한다"). 375px 로 재어 보니 칸 글자가 13px 였다 --
@@ -29235,10 +29239,11 @@ function SalesEntryEditor({ draft, onChange, onSave, onCancel, clients, busy, mo
           <input style={input} list={group ? undefined : "sales-client-names"} value={group ? draft.memberLabel : (clientName || draft.memberLabel)} maxLength={40}
             onChange={(event) => {
               const value = event.target.value;
-              const found = group ? null : (clients || []).find((item) => String(item.name || "").trim() === value.trim());
-              set(found ? { clientId: String(found.id), memberLabel: "" } : { clientId: "", memberLabel: value });
+              const found = group ? "" : resolveClientChoice(choices, value).clientId;
+              set(found ? { clientId: found, memberLabel: "" } : { clientId: "", memberLabel: value });
             }} />
-          {group ? null : <datalist id="sales-client-names">{(clients || []).slice(0, 500).map((item) => <option key={item.id} value={item.name || ""} />)}</datalist>}
+          {group ? null : <datalist id="sales-client-names">{choices.slice(0, 500).map((item) => <option key={item.id} value={item.label} />)}</datalist>}
+          {namesake ? <span className="mt-1 block" style={{ fontSize: TYPE.caption, color: WARN }} data-sales-namesake>같은 이름이 {typedChoice.ambiguous}명이에요 -- 목록에서 담당 강사 · 전화 뒷자리로 골라 주세요</span> : null}
         </label>
       )}
       <div className="grid grid-cols-2 items-end gap-2">
@@ -29616,7 +29621,11 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
   const branchId = pickBranch(groups, branch);
   const shown = groups.length > 1 ? (groups.find((group) => group.id === branchId)?.rows || []) : rows;
   const current = shown.find((row) => row.instructorId === selected) || (wide ? shown[0] : null) || null;
-  const nameOf = (entry) => (entry?.clientId ? (data?.clients || []).find((item) => String(item.id) === String(entry.clientId))?.name : "") || entry?.memberLabel || "";
+  /* 동명이인이면 대조 줄에도 담당 강사 · 전화 뒷자리를 붙인다 -- 두 쪽 "김민서" 가 다른 사람인 것이 화면에서 보이게. */
+  const teacherNames = useMemo(() => new Map((data?.teachers || []).map((member) => [String(member.userId), String(member.displayName || "")])), [data]);
+  const nameOfTeacher = useCallback((id) => teacherNames.get(String(id)) || "", [teacherNames]);
+  const clientLabels = useMemo(() => new Map(clientChoicesFor(data?.clients, { nameOfInstructor: nameOfTeacher }).map((item) => [item.id, item.label])), [data, nameOfTeacher]);
+  const nameOf = (entry) => (entry?.clientId ? clientLabels.get(String(entry.clientId).trim()) : "") || entry?.memberLabel || "";
   const officeOf = (row) => (data?.entriesByInstructor.get(row.instructorId) || []).filter((entry) => entry.side === "office");
   const save = async (entry) => {
     setBusy(true); setNotice(null);
@@ -29704,7 +29713,7 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
           })}
           {!row.pairing.pairs.length ? <p style={{ fontSize: TYPE.caption, color: SUB }}>두 장부 모두 비어 있어요 -- 이 달 매출이 없으면 그대로 확정할 수 있어요.</p> : null}
         </div>
-        {draft && draft.instructorId === row.instructorId ? <SalesEntryEditor draft={draft} onChange={setDraft} onSave={save} onCancel={() => setDraft(null)} clients={data.clients} busy={busy} month={month}
+        {draft && draft.instructorId === row.instructorId ? <SalesEntryEditor draft={draft} onChange={setDraft} onSave={save} onCancel={() => setDraft(null)} clients={data.clients} busy={busy} month={month} nameOfInstructor={nameOfTeacher}
           preview={(candidate) => entryPreview({ entries: data.entriesByInstructor.get(row.instructorId) || [], priorEntries: priorFor(row.instructorId)?.entries || [], month, draft: candidate })} /> : null}
         {!row.confirmed && !draft && !row.ownSales ? (
           <div className="space-y-1.5">

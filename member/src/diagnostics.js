@@ -69,6 +69,9 @@ export const MEMBER_STAGE = Object.freeze({
   CONDITION_SAVE: "condition_save",
   UPDATE_CHECK: "update_check",
   UPDATE_START: "update_start",
+  /* 로그인 도움 (2026-11-30): 문자가 안 오거나 다음 화면으로 못 넘어갈 때 카카오톡 문의를 띄웠다 · 눌렀다. */
+  LOGIN_HELP_SHOWN: "login_help_shown",
+  LOGIN_HELP_OPENED: "login_help_opened",
   DONE: "done",
   FAILED: "failed",
 });

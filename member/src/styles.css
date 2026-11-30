@@ -322,6 +322,9 @@ body {
 }
 .btn.primary { background: var(--rose); color: var(--on-rose); }
 .btn:disabled { opacity: .45; }
+/* 버튼처럼 생긴 링크 (로그인 도움 "카카오톡으로 문의하기"). <a> 는 글자가 왼쪽 위에 붙고 밑줄이 생긴다 -- 가운데로, 밑줄 없이. */
+a.btn { display: flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; }
+a.btn span { opacity: .7; }
 
 .field {
   display: block;

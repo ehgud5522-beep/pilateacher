@@ -1,4 +1,14 @@
-## 2026-11-30 — 갤럭시: 내 급여 화면이 가운데를 밀면 안 내려감 (PR, 병합 · 배포 전)
+## 2026-11-30 — release/1-1-65 (강사 1.1.65 · versionCode 88 · 보니따 1.1.8) — Codemagic · 스토어는 대표
+
+- 대표: "병합 웹배포해 주고 앱 빌드까지". release/1-1-64 + main c784c84 (#313 보니따 지운 회원 재연결 · #315 설치 현황 캡처용 · #318 차감 달력 ·
+  회원별 차감 · 수업기록 동의 조건 제거 · #320 갤럭시 내 급여 스크롤). 커밋 33186cb. 네이티브 설정 · 플러그인 1.1.64 와 같음
+- 확인: test:android-release · build · build:member · cap sync android/ios · `gradlew assembleDebug` · `validate_release_source.py` 통과. 실기기 못 봄
+- **Codemagic 은 시작하지 않음** -- 워크플로가 모두 스토어로 바로 올린다(ios-testflight · instructor-android-production(Play production 초안) ·
+  member-ios-testflight · member-android). 브랜치 `release/1-1-65` 로 대표가 누른다
+- 이 PC 에서 cap sync 하면 `android/capacitor.settings.gradle` · `capacitor.build.gradle` · `ios/App/CapApp-SPM/Package.swift` 에 node_modules
+  연결 경로가 박힌다 -- 커밋하지 말고 되돌릴 것(이번에도 되돌림). 워크트리마다 `android/local.properties`(sdk.dir) 가 필요하다
+
+## 2026-11-30 — 갤럭시: 내 급여 화면이 가운데를 밀면 안 내려감 (PR #320, 병합 · 강사 웹 배포 완료)
 
 - 금요보고방(삼계 김지현 강사): "이번 달 급여 → 자세히 보기 → 급여 계산 내역 밑으로 스크롤이 안 내려감, 아이폰은 됨". 장유 팀장: "화면 가장자리를 밀면 됨"
 - **원인(실측)**: 운영 화면이 내 급여(InstructorPayDetail)를 fill 없는 AppOverlay 에 담았다 -- 바깥 겹이 overflow-y-auto 로 스크롤하고,
@@ -8,7 +18,7 @@
 - **전체 점검**: 화면 견본 309개(createAppScreenSmokeCases)를 390×760 으로 그려 "넘기지 않는 스크롤 상자가 다른 스크롤 상자 안에 있는 곳" 을 쟀다 -- 0곳.
   fill 없는 다른 오버레이(담당 변경 · 센터 회원 상세 · 출석 체크)는 안에 스크롤 상자가 없음. 견본에 없는 조합은 이 방법으로 못 잡는다
 - 실제 갤럭시 터치로는 못 봄(이 PC 브라우저는 마우스 휠). test:node · eslint · typecheck
-- 반영: 강사 웹 배포로 PC · 웹 바로, 폰 앱은 다음 빌드
+- 반영: 11-30 대표 지시로 #320 병합(main c784c84) · `npm run deploy:web` 완료. 폰 앱은 release/1-1-65
 
 ## 2026-11-30 — 회원 상세에 "차감 달력" (PR, 병합 · 배포 전)
 

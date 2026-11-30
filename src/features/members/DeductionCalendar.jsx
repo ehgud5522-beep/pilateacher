@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { WEEKDAYS, dayLabel, deductionsFrom, kstParts, monthCalendar, shiftMonth } from './deduction-calendar.js';
+import { WEEKDAYS, dayLabel, deductionsByMember, deductionsFrom, kstParts, monthCalendar, shiftMonth } from './deduction-calendar.js';
 import './deduction-calendar.css';
 
 /* 회원 상세 › 차감 달력. 센터 회원권 원장을 읽는다 (deduction-calendar.js 머리말).
@@ -55,5 +55,44 @@ export default function DeductionCalendar({ load, loadKey = '', recordedDates = 
       </li>)}</ul>
       : !state.errorCode ? <p className="dcal-note">이 달에 차감된 수업이 없어요.</p> : null}
     {elsewhere > 0 ? <p className="dcal-note">테두리만 있는 날은 차감은 됐지만 이 기기에 수업 기록이 없는 날이에요 -- 다른 기기에서 쓴 기록일 수 있어요.</p> : null}
+  </section>;
+}
+
+function MonthGrid({ calendar, compact = false }) {
+  return <table className={`dcal-grid${compact ? ' is-compact' : ''}`}>
+    <thead><tr>{WEEKDAYS.map((day) => <th key={day} scope="col">{day}</th>)}</tr></thead>
+    <tbody>{calendar.weeks.map((week, index) => <tr key={index}>{week.map((cell, i) => <td key={i}>
+      {cell ? <span className={`dcal-day${cell.count ? ' is-deducted' : ''}`} aria-label={cell.count ? `${dayLabel(cell.date)} ${cell.count}회 차감` : undefined}>
+        {cell.day}{cell.count > 1 ? <i>{cell.count}</i> : null}
+      </span> : null}
+    </td>)}</tr>)}</tbody>
+  </table>;
+}
+
+/* 내 급여 › 회원별 차감. 그 달 내가 수업해서 차감된 회원을 한 줄씩: 이름 · 횟수 · 날짜. 누르면 그 회원의 달력.
+   읽는 것은 내 급여와 같은 원장(본인 차감)이라 따로 읽지 않는다 -- 숫자가 급여의 회차와 어긋날 수 없다. */
+export function MemberDeductionBoard({ entries = [], month, nameOf = () => '', loading = false, error = '', initialOpen = '' }) {
+  const board = useMemo(() => deductionsByMember(entries, month, nameOf), [entries, month, nameOf]);
+  const [open, setOpen] = useState(initialOpen);
+  const [, m] = String(month).split('-').map(Number);
+  return <section className="dcal" data-member-deduction-board aria-label="회원별 차감">
+    <div className="dcal-head">
+      <h2>회원별 차감 · {m || ''}월</h2>
+      <b className="dcal-total">{loading || error ? '' : `${board.members.length}명 · ${board.total}회`}</b>
+    </div>
+    {error ? <p className="dcal-note" role="alert">차감 기록을 읽지 못했어요 (코드 {error})</p>
+      : loading ? <p className="dcal-note" role="status">불러오는 중…</p>
+      : !board.members.length ? <p className="dcal-note">이 달에 차감된 수업이 없어요.</p>
+      : <ul className="dcal-members">{board.members.map((member) => {
+        const key = member.clientId || 'none';
+        const isOpen = open === key;
+        return <li key={key}>
+          <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? '' : key)}>
+            <span className="dcal-who"><strong>{member.name}</strong><b>{member.count}회</b></span>
+            <span className="dcal-days">{member.days.map((day) => `${Number(day.date.slice(8))}${day.count > 1 ? `(${day.count})` : ''}`).join(' · ')}일</span>
+          </button>
+          {isOpen ? <MonthGrid compact calendar={monthCalendar(member.rows, month)} /> : null}
+        </li>;
+      })}</ul>}
   </section>;
 }

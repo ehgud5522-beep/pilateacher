@@ -85,3 +85,27 @@ export function dayLabel(date) {
 }
 
 export const WEEKDAYS = WEEKDAY;
+
+/**
+ * 한 달 차감을 회원별로 (2026-11-30 대표: "강사가 회원별로 눌러서 확인할 수 있게, 누가 몇 번 했는지 한눈에").
+ * 강사 본인의 그 달 원장(내 급여가 읽는 것과 같은 줄)에서 만든다. 많이 한 회원부터, 같으면 이름순.
+ * @returns {{ total: number, members: Array<{ clientId: string, name: string, count: number, days: Array<{ date: string, count: number }>, rows: Array<any> }> }}
+ */
+export function deductionsByMember(entries, month, nameOf = () => '') {
+  const rows = deductionsFrom(entries).filter((row) => row.month === month);
+  const source = new Map((Array.isArray(entries) ? entries : []).map((entry) => [text(entry?.id), text(entry?.clientId)]));
+  const byClient = new Map();
+  for (const row of rows) {
+    const clientId = source.get(row.id) || '';
+    if (!byClient.has(clientId)) byClient.set(clientId, { clientId, name: text(nameOf(clientId)) || '이름 없는 회원', count: 0, rows: [] });
+    const member = byClient.get(clientId);
+    member.count += row.count;
+    member.rows.push(row);
+  }
+  const members = [...byClient.values()].map((member) => {
+    const days = new Map();
+    for (const row of member.rows) days.set(row.date, (days.get(row.date) || 0) + row.count);
+    return { ...member, days: [...days.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, count]) => ({ date, count })) };
+  }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'ko'));
+  return { total: rows.reduce((sum, row) => sum + row.count, 0), members };
+}

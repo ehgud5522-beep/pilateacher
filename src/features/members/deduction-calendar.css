@@ -17,3 +17,13 @@
 .dcal-list li{display:flex;justify-content:space-between;gap:8px;font-size:12px;line-height:1.6;font-variant-numeric:tabular-nums}
 .dcal-list li span:last-child{color:var(--sub)}
 .dcal-note{margin:0;font-size:12px;line-height:1.5;color:var(--sub)}
+/* 회원별 차감 -- 한 줄에 이름 · 횟수, 아래 날짜. 누르면 달력. */
+.dcal-members{display:grid;margin:0;padding:0;list-style:none}
+.dcal-members li+li{border-top:1px solid var(--line)}
+.dcal-members button{display:grid;gap:1px;width:100%;padding:8px 2px;border:0;background:transparent;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.dcal-who{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.dcal-who strong{font-size:14px;font-weight:700}
+.dcal-who b{font-size:14px;font-weight:800;color:var(--brand,var(--ink));font-variant-numeric:tabular-nums}
+.dcal-days{font-size:12px;color:var(--sub);line-height:1.45;font-variant-numeric:tabular-nums}
+.dcal-grid.is-compact{margin:0 0 8px}
+.dcal-grid.is-compact .dcal-day{width:26px;height:26px;font-size:12px}

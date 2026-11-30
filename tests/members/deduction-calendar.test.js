@@ -8,7 +8,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 import react from '@vitejs/plugin-react';
-import { dayLabel, deductionsFrom, monthCalendar, shiftMonth } from '../../src/features/members/deduction-calendar.js';
+import { dayLabel, deductionsByMember, deductionsFrom, monthCalendar, shiftMonth } from '../../src/features/members/deduction-calendar.js';
 
 const at = (iso) => ({ toMillis: () => Date.parse(iso) });
 // 김혜숙 회원 11월 원장과 같은 모양 (수업 시각 KST). 11.23 수업은 11.24 01:37 에 기록됐다.
@@ -65,4 +65,39 @@ test('the member detail shows the calendar for centre members, above the device-
   assert.match(app, /<DeductionCalendar load=\{\(\) => loadDeductions\(member\)\}/);
   assert.ok(app.indexOf('<DeductionCalendar') < app.indexOf('data-member-section="lesson-history"'));
   assert.match(app, /loadDeductions=\{organizationRoster && isRosterMember\(member\) && member\.orgClientId/);
+});
+
+/* 2026-11-30 대표: "강사가 회원별로 눌러서 확인할 수 있게, 누가 몇 번 했는지 한눈에". */
+const mine = [
+  ...entries.map((entry) => ({ ...entry, clientId: 'kim' })),
+  { id: 'o1', type: 'deduct', delta: -1, clientId: 'kang', occurredAt: at('2026-11-05T19:00:00+09:00') },
+  { id: 'o2', type: 'deduct', delta: -1, clientId: 'kang', occurredAt: at('2026-11-12T19:00:00+09:00') },
+  { id: 'o3', type: 'deduct', delta: -1, clientId: 'kang', occurredAt: at('2026-10-29T19:00:00+09:00') },
+];
+const names = { kim: '김혜숙', kang: '강미영' };
+
+test('by member: who and how many this month, most first, days listed; other months and corrected ones left out', () => {
+  const board = deductionsByMember(mine, '2026-11', (id) => names[id]);
+  assert.equal(board.total, 11);
+  assert.deepEqual(board.members.map((m) => [m.name, m.count]), [['김혜숙', 9], ['강미영', 2]]);
+  assert.deepEqual(board.members[0].days.find((d) => d.date === '2026-11-16'), { date: '2026-11-16', count: 2 });
+  assert.equal(deductionsByMember(mine, '2026-10', (id) => names[id]).members[0].name, '강미영');
+  assert.equal(deductionsByMember([{ id: 'z', type: 'deduct', delta: -1, clientId: 'gone', occurredAt: at('2026-11-02T10:00:00+09:00') }], '2026-11').members[0].name, '이름 없는 회원');
+});
+
+test('the board shows every member in one glance and opens a calendar when tapped; it sits in 내 급여 on the same ledger', async () => {
+  const vite = await createServer({ root: fileURLToPath(new URL('../../', import.meta.url)), configFile: false, plugins: [react()], server: { middlewareMode: true }, appType: 'custom', optimizeDeps: { noDiscovery: true, include: [] }, logLevel: 'silent' });
+  try {
+    const { MemberDeductionBoard } = await vite.ssrLoadModule('/src/features/members/DeductionCalendar.jsx');
+    const closed = renderToStaticMarkup(createElement(MemberDeductionBoard, { entries: mine, month: '2026-11', nameOf: (id) => names[id] }));
+    for (const text of ['회원별 차감 · 11월', '2명 · 11회', '김혜숙', '9회', '2 · 3 · 10 · 13 · 16(2) · 17 · 23 · 24일', '강미영', '5 · 12일']) assert.ok(closed.includes(text), text);
+    assert.ok(!closed.includes('<table'), 'closed rows show no calendar');
+    const opened = renderToStaticMarkup(createElement(MemberDeductionBoard, { entries: mine, month: '2026-11', nameOf: (id) => names[id], initialOpen: 'kim' }));
+    assert.match(opened, /aria-expanded="true"/);
+    assert.match(opened, /aria-label="11\.16 \(월\) 2회 차감"/);
+    const failed = renderToStaticMarkup(createElement(MemberDeductionBoard, { entries: [], month: '2026-11', error: 'permission-denied' }));
+    assert.ok(failed.includes('코드 permission-denied') && !failed.includes('차감된 수업이 없어요'));
+  } finally { await vite.close(); }
+  const app = await readFile(new URL('../../src/App.jsx', import.meta.url), 'utf8');
+  assert.match(app, /<MemberDeductionBoard entries=\{pay\?\.entries \|\| \[\]\} month=\{month\} nameOf=\{clientNameOf\}/);
 });

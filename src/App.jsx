@@ -476,7 +476,7 @@ import { writeMemberCareNotes, writeMemberDataConsent } from "./data/repositorie
 import { MEMBER_AI_CONSENT_VERSION, MEMBER_DATA_CONSENT_CONFIRM, MEMBER_DATA_CONSENT_SECTIONS, MEMBER_DATA_CONSENT_TITLE, memberDataConsentGranted, memberDataConsentState } from "./features/consent/member-data-consent.js";
 import { compareRecordSets, parityState } from "./features/lesson-record/record-parity.js";
 import { mergeServerNotes } from "./features/lesson-record/server-notes.js";
-import DeductionCalendar from "./features/members/DeductionCalendar.jsx";
+import DeductionCalendar, { MemberDeductionBoard } from "./features/members/DeductionCalendar.jsx";
 import { buildRemoteDiagnosticReport } from "./features/diagnostics/remote-diagnostics.js";
 import { aiRecordingAvailable, AI_RECORDING_STATUS, readAIRecordingStatus, writeAIRecordingStatus } from "./features/lesson-record/ai-recording-status.js";
 import { runLessonRecordRetryCycle, scheduleLessonRecordRetry } from "./features/lesson-record/retry-queue.js";
@@ -18223,6 +18223,8 @@ function InstructorPayDetail({
             ) : null}
             <PayExtrasSection extras={extras} lessonConfirmed={statement ? null : confirmed} />
 
+            {/* 회원별 차감 (2026-11-30 대표: "누가 몇 번 했는지 한눈에, 회원별로 눌러서 확인"). 아래 급여와 같은 원장이다. */}
+            <div className="mt-3"><MemberDeductionBoard entries={pay?.entries || []} month={month} nameOf={clientNameOf} loading={loading && !pay} error={error ? String(error) : ""} /></div>
             {/* ② 단가별 계산 내역 -- 누르면 그 수업 */}
             <h3 className="mt-5 mb-2 px-1" style={{ fontSize: TYPE.body, fontWeight: 800, color: INK }}>급여 계산 내역</h3>
             <section data-pay-unit-summary style={{ padding: "4px 16px", borderRadius: 16, backgroundColor: CARD, border: `1px solid ${LINE}` }}>

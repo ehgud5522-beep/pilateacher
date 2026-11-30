@@ -29214,7 +29214,10 @@ function SalesEntryEditor({ draft, onChange, onSave, onCancel, clients, busy, mo
   const clientName = (clients || []).find((item) => String(item.id) === String(draft.clientId))?.name || "";
   const [lastDay] = useState(() => { const [y, m] = String(month).split("-").map(Number); return new Date(y, m, 0).getDate(); });
   const set = (patch) => onChange({ ...draft, ...patch });
-  const input = { height: 40, borderRadius: 8, border: `1px solid ${LINE}`, padding: "0 10px", fontSize: TYPE.caption, color: INK, backgroundColor: CARD, width: "100%" };
+  /* 폰에서 쓰기 편하게 (2026-11-30 대표: 강사들이 "입력 칸이 불편해 PC 로 한다"). 375px 로 재어 보니 칸 글자가 13px 였다 --
+     아이폰은 16px 보다 작은 칸을 누르면 화면을 저절로 확대하고, 그 채로 남아 옆으로 밀어야 했다. 칸은 TYPE.title(17px, 16px 이상 단계) · 높이 44px,
+     누르는 버튼도 44px (손가락 기준). PC 에서도 같은 크기로 보인다. */
+  const input = { height: 44, borderRadius: 8, border: `1px solid ${LINE}`, padding: "0 10px", fontSize: TYPE.title, color: INK, backgroundColor: CARD, width: "100%" };
   const [tried, setTried] = useState(false);
   return (
     <div className="space-y-2 p-3" style={{ borderRadius: 10, border: `1px solid ${LINE}`, backgroundColor: CARD }} data-sales-editor>
@@ -29222,7 +29225,7 @@ function SalesEntryEditor({ draft, onChange, onSave, onCancel, clients, busy, mo
         {SALES_KIND_CHOICES_BY_SECTION[group ? "group" : "personal"].map((kind) => {
           const active = draft.kind === kind;
           return <button key={kind} type="button" aria-pressed={active} onClick={() => set({ kind, ot: kind === "group" || kind === "group_refund" ? false : draft.ot, share: kind === "group" || kind === "group_refund" ? 1 : draft.share, refundOfMonth: kind === "refund" || kind === "group_refund" ? draft.refundOfMonth : "" })}
-            className="min-h-9 px-3 font-bold" style={{ fontSize: TYPE.caption, borderRadius: 999, backgroundColor: active ? INK : CANVAS, color: active ? CARD : INK2 }}>{SALES_KIND_LABELS[kind]}</button>;
+            className="min-h-11 px-3.5 font-bold" style={{ fontSize: TYPE.caption, borderRadius: 999, backgroundColor: active ? INK : CANVAS, color: active ? CARD : INK2 }}>{SALES_KIND_LABELS[kind]}</button>;
         })}
       </div>
       {fromRecord ? (
@@ -29238,11 +29241,11 @@ function SalesEntryEditor({ draft, onChange, onSave, onCancel, clients, busy, mo
           {group ? null : <datalist id="sales-client-names">{(clients || []).slice(0, 500).map((item) => <option key={item.id} value={item.name || ""} />)}</datalist>}
         </label>
       )}
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 items-end gap-2">
         <label style={{ fontSize: TYPE.caption, color: SUB }}>결제일
           <input type="date" style={input} value={draft.paidOn} min={`${month}-01`} max={`${month}-${String(lastDay).padStart(2, "0")}`} onChange={(event) => set({ paidOn: event.target.value })} />
         </label>
-        <label style={{ fontSize: TYPE.caption, color: SUB }}>실제로 받은 금액 (현금가)
+        <label style={{ fontSize: TYPE.caption, color: SUB }}>받은 금액 (현금가)
           <input inputMode="numeric" style={input} value={draft.amount ? commaDigits(draft.amount) : ""} placeholder="0"
             onChange={(event) => set({ amount: Number.parseInt(event.target.value.replace(/[^0-9]/g, "") || "0", 10) })} />
         </label>
@@ -29269,7 +29272,7 @@ function SalesEntryEditor({ draft, onChange, onSave, onCancel, clients, busy, mo
           <div className="mt-1 grid grid-cols-2 gap-1.5">
             {[[true, `받음 +${salesWon(otBonusOf({ ...draft, ot: true }))}`], [false, "안 받음"]].map(([value, label]) => {
               const active = draft.ot === value;
-              return <button key={String(value)} type="button" aria-pressed={active} onClick={() => set({ ot: value })} className="h-10 font-bold"
+              return <button key={String(value)} type="button" aria-pressed={active} onClick={() => set({ ot: value })} className="h-11 font-bold"
                 style={{ borderRadius: 8, backgroundColor: active ? (value ? BRAND_D : INK) : CANVAS, color: active ? "#fff" : INK2, fontSize: TYPE.caption }} data-sales-ot={value ? "yes" : "no"}>{label}</button>;
             })}
           </div>
@@ -29277,8 +29280,8 @@ function SalesEntryEditor({ draft, onChange, onSave, onCancel, clients, busy, mo
       )}
       {/* 그룹은 FC 반반 매출이 없다 (2026-11-22 대표). */}
       {group ? null : (
-        <label className="flex items-center gap-1.5" style={{ fontSize: TYPE.caption, color: INK }}>
-          <input type="checkbox" checked={Number(draft.share) === 0.5} onChange={(event) => set({ share: event.target.checked ? 0.5 : 1 })} />FC 가 대신 상담 (반반 매출)
+        <label className="flex min-h-11 items-center gap-2" style={{ fontSize: TYPE.caption, color: INK }}>
+          <input type="checkbox" style={{ width: 20, height: 20 }} checked={Number(draft.share) === 0.5} onChange={(event) => set({ share: event.target.checked ? 0.5 : 1 })} />FC 가 대신 상담 (반반 매출)
         </label>
       )}
       {/* 이 줄로 예상 받는 금액을 크게 (2026-11-22 대표: "예상 받는 금액을 크게 포인트로"). */}
@@ -29302,9 +29305,9 @@ function SalesEntryEditor({ draft, onChange, onSave, onCancel, clients, busy, mo
       })() : null}
       {tried && errors.length ? <p style={{ fontSize: TYPE.caption, color: WARN }}>{errors.map((item) => `${item.text} (${item.code})`).join(" · ")}</p> : null}
       <div className="flex gap-2">
-        <button type="button" onClick={onCancel} disabled={busy} className="h-10 flex-1 font-bold" style={{ borderRadius: 8, backgroundColor: CANVAS, color: SUB, fontSize: TYPE.caption }}>취소</button>
-        <button type="button" disabled={busy} onClick={() => { setTried(true); if (!errors.length) onSave(draft); }} className="h-10 flex-1 font-bold disabled:opacity-40"
-          style={{ borderRadius: 8, backgroundColor: BRAND_D, color: "#fff", fontSize: TYPE.caption }}>{busy ? "저장 중…" : "저장"}</button>
+        <button type="button" onClick={onCancel} disabled={busy} className="h-12 flex-1 font-bold" style={{ borderRadius: 10, backgroundColor: CANVAS, color: SUB, fontSize: TYPE.body }}>취소</button>
+        <button type="button" disabled={busy} onClick={() => { setTried(true); if (!errors.length) onSave(draft); }} className="h-12 flex-1 font-bold disabled:opacity-40"
+          style={{ borderRadius: 10, backgroundColor: BRAND_D, color: "#fff", fontSize: TYPE.body }}>{busy ? "저장 중…" : "저장"}</button>
       </div>
     </div>
   );

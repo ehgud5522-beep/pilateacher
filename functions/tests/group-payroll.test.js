@@ -18,12 +18,20 @@ function fixture() {
     [`${org}/locations/west`, {}],
   ]);
   const snap = (path) => ({ id: path.split("/").at(-1), exists: data.has(path), data: () => data.get(path) });
+  const children = (path) => [...data.keys()].filter((key) => key.startsWith(`${path}/`) && !key.slice(path.length + 1).includes("/")).map(snap);
   const ref = (path) => ({
     path,
     collection: (name) => ref(`${path}/${name}`),
     doc: (name) => ref(`${path}/${name}`),
-    get: async () => path === month
-      ? { docs: [...data.keys()].filter((key) => key.startsWith(`${path}/`)).map(snap) }
+    /* rateHistory 의 effectiveFrom >= 와 memberships 의 organizationId == 만 흉내 낸다. */
+    where: (field, op, value) => ({
+      get: async () => ({ docs: children(path).filter((doc) => {
+        const got = doc.data()?.[field];
+        return op === ">=" ? got.getTime() >= value.getTime() : got === value;
+      }) }),
+    }),
+    get: async () => path === month || path === "memberships"
+      ? { docs: children(path) }
       : snap(path),
   });
   const db = {
@@ -31,7 +39,7 @@ function fixture() {
     runTransaction: async (run) => {
       const writes = new Map();
       const result = await run({
-        get: (doc) => doc.get(),
+        get: (doc) => doc.get(),  // 문서도 쿼리도 .get()
         getAll: (...docs) => Promise.all(docs.map((doc) => doc.get())),
         set: (doc, value) => writes.set(doc.path, value),
       });
@@ -68,7 +76,38 @@ test("FC can save only their branches and a failed batch leaves every instructor
   await assert.rejects(call("teacher", "list", { locationId: "east" }), { httpsCode: "permission-denied" });
   await assert.rejects(call("fc", "save", { locationId: "east", revision: 0, edits: [edit("teacher", 2, 3), edit("unpriced", 1, 0)] }), { message: "group_payroll_rate" });
   await assert.rejects(call("fc", "save", { locationId: "east", revision: 0, edits: [edit("other", 0, 1)] }), { message: "group_payroll_instructor" });
-  assert.deepEqual(await call("fc", "list", { locationId: "east" }), { revision: 0, rows: [] });
+  assert.deepEqual(await call("fc", "list", { locationId: "east" }), { revision: 0, rows: [], monthRates: { teacher: 45000, unpriced: 0 } });
   assert.deepEqual((await call("fc", "save", { locationId: "east", revision: 0, edits: [edit("unpriced", 0, 2)] })).rows,
     [{ ...edit("unpriced", 0, 2), fullRate: 0 }]);
+});
+
+/* 2026-12-01 대표: 풀방금액이 오른 강사의 11월 그룹 수를 12월 1일에 넣으면 12월(새) 금액이 박혔다. 이제 그 달 말일 기준. */
+test("a raise recorded after the month ends does not reach that month's group pay, and a row saved at the new rate is corrected", async () => {
+  const { call, data } = fixture();
+  const teacher = "memberships/studio_teacher";
+  data.get(teacher).fullRoomRate = 50000; // 12월 1일 10시(한국)에 45,000 → 50,000
+  data.set(`${teacher}/rateHistory/r1`, { previousRate: 45000, newRate: 50000, effectiveFrom: new Date("2026-12-01T01:00:00Z") });
+  data.set(`${teacher}/rateHistory/d1`, { previousDeputyDirector: false, newDeputyDirector: false, effectiveFrom: new Date("2026-12-01T02:00:00Z") });
+  const listed = await call("fc", "list", { locationId: "east" });
+  assert.equal(listed.monthRates.teacher, 45000);
+  assert.equal(listed.monthRates.unpriced, 0);
+  const saved = await call("fc", "save", { locationId: "east", revision: 0, edits: [edit("teacher", 3, 0)] });
+  assert.deepEqual(saved.rows, [{ ...edit("teacher", 3, 0), fullRate: 45000 }]);
+  // 고치기 전에 새 금액으로 박힌 줄 -- 같은 수로 다시 저장하면 11월 금액으로.
+  data.set("organizations/studio/groupPayroll/2026-11/locations/east", { rows: [{ ...edit("teacher", 3, 0), fullRate: 50000 }], revision: 5 });
+  const fixed = await call("fc", "save", { locationId: "east", revision: 5, edits: [edit("teacher", 3, 0)] });
+  assert.deepEqual(fixed.rows, [{ ...edit("teacher", 3, 0), fullRate: 45000 }]);
+});
+
+test("a raise during the month counts for that month; with no later record the stored rate stays", async () => {
+  const { call, data } = fixture();
+  const teacher = "memberships/studio_teacher";
+  data.get(teacher).fullRoomRate = 50000;
+  data.set(`${teacher}/rateHistory/r1`, { previousRate: 45000, newRate: 50000, effectiveFrom: new Date("2026-11-20T01:00:00Z") });
+  assert.equal((await call("fc", "list", { locationId: "east" })).monthRates.teacher, 50000);
+  // 11월 30일 23시 59분(한국)까지는 11월 -- 12월 1일 0시부터 12월.
+  data.set(`${teacher}/rateHistory/r2`, { previousRate: 50000, newRate: 55000, effectiveFrom: new Date("2026-11-30T14:59:00Z") });
+  data.set(`${teacher}/rateHistory/r3`, { previousRate: 55000, newRate: 60000, effectiveFrom: new Date("2026-11-30T15:00:00Z") });
+  data.get(teacher).fullRoomRate = 60000;
+  assert.equal((await call("fc", "list", { locationId: "east" })).monthRates.teacher, 55000);
 });

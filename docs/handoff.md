@@ -1,3 +1,14 @@
+## 2026-12-01 — 강사 iOS 1.1.66 이 iOS 27 폰에서 켜자마자 꺼짐 → 1.1.67 (Xcode 26.6 고정)
+
+충돌 기록(.ips): `EXC_BREAKPOINT` at `_UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption_block_invoke`, 메인 스레드,
+`DTAppStoreToolsBuild 27B52`. Codemagic `xcode: latest` 가 27.2(27B52)로 바뀐 뒤 빌드한 1.1.66 은 iOS 27 SDK 로 링크됐고,
+iOS 27 은 UIScene 생명주기를 쓰지 않는 앱을 시작할 때 멈춘다. 이 앱(강사 · 보니따)은 SceneDelegate · UIApplicationSceneManifest 가 없다.
+"데이터 있는 강사만" 은 우연 -- iOS 27 폰이면 다 꺼진다. 우리 코드 변경과는 무관했다 (수업기록 이관 · 푸시 의심은 틀렸음).
+
+- release/1-1-67 (강사 1.1.67 · versionCode 90 · 보니따 1.1.10): 1.1.66 그대로 + codemagic iOS 두 워크플로 `xcode: 26.6`.
+- main 에도 같은 고정 + `tests/meta/codemagic-xcode-pin.test.js` (SceneManifest 없이 27 이상이면 실패).
+- 남은 일: SceneDelegate 도입(Capacitor 8 안내대로) 후 실기기 확인 → 그때 고정을 푼다. 보니따 1.1.9 iOS 도 27 SDK 면 같은 문제.
+
 ## 2026-12-01 — 그룹 급여 풀방금액은 그 달 말일 기준 (PR, 병합 · 배포)
 
 대표: 풀방금액이 오른 강사의 11월 그룹 수를 12월 1일에 넣으면 12월(새) 금액이 박혔다. 그룹 급여는 수를 처음 저장하는

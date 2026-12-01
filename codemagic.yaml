@@ -48,7 +48,11 @@ workflows:
 
     environment:
       node: 22
-      xcode: latest
+      # Xcode 를 고정한다 (2026-12-01). "latest" 가 27.2 로 바뀐 뒤 만든 1.1.66 이 iOS 27 폰에서 켜자마자 꺼졌다 --
+      # iOS 27 SDK 로 빌드한 앱은 UIScene 생명주기를 쓰지 않으면 시작할 때 멈춘다
+      # (충돌 기록: _UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption). 이 앱은 아직 SceneDelegate 가 없다.
+      # SceneDelegate 를 붙이고 실기기에서 확인하기 전에는 latest 로 되돌리지 않는다.
+      xcode: 26.6
       cocoapods: default
       ios_signing:
         distribution_type: app_store
@@ -362,7 +366,11 @@ workflows:
 
     environment:
       node: 22
-      xcode: latest
+      # Xcode 를 고정한다 (2026-12-01). "latest" 가 27.2 로 바뀐 뒤 만든 1.1.66 이 iOS 27 폰에서 켜자마자 꺼졌다 --
+      # iOS 27 SDK 로 빌드한 앱은 UIScene 생명주기를 쓰지 않으면 시작할 때 멈춘다
+      # (충돌 기록: _UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption). 이 앱은 아직 SceneDelegate 가 없다.
+      # SceneDelegate 를 붙이고 실기기에서 확인하기 전에는 latest 로 되돌리지 않는다.
+      xcode: 26.6
       # CocoaPods 를 쓰지 않는다. Capacitor 8 이 만든 이 프로젝트는 SPM 이고
       # (CapApp-SPM/Package.swift) Podfile 이 없다.
       #

@@ -41,11 +41,16 @@ function GroupPayrollEditor({ organizationId, month, locationId, instructors, bu
       fullCount: previous ? String(previous.fullCount) : "",
       emptyCount: previous ? String(previous.emptyCount) : "",
     };
+    /* 그 달 말일 기준 풀방금액 (2026-12-01, functions/shared/group-rate.mjs) -- 서버가 계산해 준다. 예전 서버라 없으면 전처럼. */
+    const monthRate = Number(record?.monthRates?.[instructorId]) || 0;
+    const fullRate = monthRate || previous?.fullRate || fullRoomRateOf(person) || 0;
+    /* 이미 저장한 줄이 다른 금액(예: 12월 1일에 올린 금액)으로 박혀 있으면 다시 저장 대상 -- [저장] 한 번이면 그 달 금액으로 바로잡힌다. */
+    const staleRate = Boolean(previous && monthRate && previous.fullCount > 0 && previous.fullRate !== monthRate);
     return {
       instructorId, input, name: person.displayName || instructorId,
-      fullRate: previous?.fullRate || fullRoomRateOf(person) || 0,
+      fullRate, staleRate, storedRate: previous?.fullRate || 0,
       fullCount: numeric(input.fullCount), emptyCount: numeric(input.emptyCount),
-      changed: numeric(input.fullCount) !== (previous?.fullCount || 0)
+      changed: staleRate || numeric(input.fullCount) !== (previous?.fullCount || 0)
         || numeric(input.emptyCount) !== (previous?.emptyCount || 0),
     };
   });
@@ -95,6 +100,11 @@ function GroupPayrollEditor({ organizationId, month, locationId, instructors, bu
       {record && rows.map((row) => (
         <fieldset key={row.instructorId} disabled={busy} className="space-y-1 border-t border-[var(--line)] pt-2">
           <p className="text-sm font-bold">{row.name}</p>
+          {row.staleRate ? (
+            <p className="text-xs font-bold" style={{ color: "var(--warn)" }} data-group-rate-stale>
+              저장된 풀방 {won(row.storedRate)}원 → {monthTitle(month)} 말일 기준 {won(row.fullRate)}원. [저장하고 급여에 반영] 을 누르면 바로잡혀요
+            </p>
+          ) : null}
           <div className="grid grid-cols-2 gap-2">
             {[["fullCount", "풀방", row.fullRate], ["emptyCount", "빈방", GROUP_EMPTY_ROOM_RATE]].map(([field, label, rate]) => (
               <label key={field} className="min-w-0 text-xs">
@@ -195,6 +205,7 @@ export default function GroupPayrollAdmin({ organization, locationStore, instruc
           </div>
         ) : <p className="text-xs font-bold" style={{ color: "var(--ink2)" }}>{selected.name || selected.id}</p>}
         <p className="text-xs">강사별 해당 월의 전체 횟수를 입력해 주세요. 같은 월과 지점을 다시 저장하면 변경한 강사의 횟수가 갱신됩니다.</p>
+        <p className="text-xs" data-group-rate-rule>풀방 금액은 그 달 말일 기준이에요 -- 다음 달 초에 풀방금액을 올린 뒤 넣어도 지난달 금액으로 계산돼요.</p>
       </div>
       <GroupPayrollEditor key={JSON.stringify([organizationId, month, selected.id])} organizationId={organizationId}
         month={month} locationId={selected.id} instructors={directory.instructors} busy={busy} setBusy={setBusy} />

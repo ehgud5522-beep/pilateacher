@@ -513,6 +513,8 @@ test("all primary tabs and detail surfaces render without a ReferenceError", asy
     "급여 집계 · 회원별 · 날짜",
     "급여 집계 · 두 지점",
     "급여 집계 · 두 지점 · PC",
+    "급여 집계 · 두 지점 · 지점 조정 · PC",
+    "급여 집계 · 두 지점 · 확정 보류",
     "급여 집계 · 수업료 외 · PC",
     "급여 집계 · 수업료 외",
     "급여 집계 · 명세 · PC",
@@ -4150,4 +4152,21 @@ test("instructors switch member push alerts on or off in 더보기 -- on by defa
   assert.match(off, /role="switch"[^>]*aria-checked="false"/);
   assert.match(off, /알림함에만 쌓여요/);
   assert.match(markupOf("더보기 탭 · 알림 설정 · 폰 미등록"), /알림을 허용한 뒤 앱을 다시 열어 주세요/);
+});
+
+test("급여 집계: 지점 탭에서도 조정 · 강사별 확정 · 보류 (2026-12-02 대표)", async (t) => {
+  const markupOf = await issueScreens(t);
+  const branch = markupOf("급여 집계 · 두 지점 · 지점 조정 · PC");
+  assert.match(branch, /data-branch-tab="centum"/);
+  assert.match(branch, /data-pay-adjust-editor/, "지점 탭 상세에 조정 칸");
+  assert.match(branch, /data-pay-adjust-location="센텀점"/, "넣는 조정에 그 지점이 붙는다");
+  assert.match(branch, /조정 · 센텀점 · 대타 수업/, "지점에서 넣은 조정 줄에 지점 이름");
+  assert.match(branch, /data-pay-review="held"/, "보류 표시");
+  assert.match(branch, /보류 사유: 대타 시간 확인 중/);
+  assert.match(branch, /data-pay-review-confirm/);
+  assert.match(branch, /data-pay-review-cell="held"/, "표에 정산 칸");
+  assert.match(branch, /data-pay-review-counts/);
+  const phone = markupOf("급여 집계 · 두 지점 · 확정 보류");
+  assert.match(phone, /data-pay-adjust-location="센텀점"/, "폰의 지점 묶음에서도 조정");
+  assert.match(phone, /data-payroll-row-review="held"/, "펼치기 전 줄에도 보류 칩");
 });

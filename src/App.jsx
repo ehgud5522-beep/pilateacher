@@ -461,8 +461,9 @@ import {
 import {
   addPayAdjustment, cancelPayAdjustment, listMyPayAdjustments, listPayAdjustments, listPayCloseRuns, listPayStatements,
   markPayMonthPaid, readPayMonth, readPayStatement, readPayTaxSettings, reopenPayMonth, savePayTaxSettings,
-  listPayCheckAcks, readPayCheck, savePayCheckAck,
+  listPayCheckAcks, readPayCheck, savePayCheckAck, listPayReviews, savePayReview,
 } from "./data/repositories/pay-statement-repository.js";
+import { PAY_REVIEW, adjustmentLabel, adjustmentsAtLocation, payReviewCounts, payReviewOf } from "./features/payroll/pay-review.js";
 import { nextAggregateSort, sortAggregateRows } from "./features/records/aggregate-table.js";
 import { listRecentMemberSummaries, readClientName, readMemberSummary } from "./data/repositories/member-summary-repository.js";
 import { selectLessonBriefing } from "./features/lesson-record/briefing-view.js";
@@ -17931,12 +17932,63 @@ function payCloseFailureText(error) {
   return { code: reason, text: `급여를 확정하지 못했어요 (코드 ${reason})` };
 }
 
+/* ── 강사별 확정 · 보류 (2026-12-02 대표 "확정된 강사는 확정 버튼, 보류 버튼도") ──
+   급여 집계를 보면서 한 명씩 남기는 표시다. 금액은 바뀌지 않고, 달 전체 [급여 확정] 은 그대로 서버가 한다.
+   보류는 사유를 적을 수 있다(선택). 확정 뒤 실수령이 바뀌면 "확정 뒤 바뀜" -- 다시 확정을 누르면 지금 숫자로 남는다. */
+function PayReviewBar({ view, net = 0, locked = false, busy = false, errorCode = "", onSave }) {
+  const [holding, setHolding] = useState(false);
+  const [why, setWhy] = useState("");
+  const code = view?.code || "open";
+  const button = (active, color, background) => ({ borderRadius: 8, backgroundColor: active ? color : CARD, color: active ? "#fff" : color, border: `1px solid ${active ? color : background}`, fontSize: TYPE.caption });
+  return (
+    <div className="mt-3 rounded-lg p-3" style={{ backgroundColor: CANVAS }} data-pay-review={code}>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="min-w-0 flex-1 font-bold" style={{ fontSize: TYPE.caption, color: INK }}>이 강사 정산</p>
+        {salesPill(view?.tone || "muted", view?.label || "미확인")}
+      </div>
+      {code === "held" && view?.reason ? <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: WARN }}>보류 사유: {view.reason}</p> : null}
+      {code === "changed" ? (
+        <p className="mt-1 tabular-nums" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: WARN }}>
+          확정할 때 실수령 ₩{won(view.savedNet)} → 지금 ₩{won(net)}. 숫자를 다시 보고 확정해 주세요.
+        </p>
+      ) : null}
+      {errorCode ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: WARN }}>확정 · 보류 기록을 읽지 못했어요 (코드 {errorCode}). 금액은 그대로예요.</p> : null}
+      {locked ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}>급여가 확정된 달이라 바꿀 수 없어요.</p> : holding ? (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          <input value={why} onChange={(event) => setWhy(event.target.value)} maxLength={100} placeholder="보류 사유 (선택)" aria-label="보류 사유"
+            className="h-10 min-w-0 flex-1 px-3" style={{ borderRadius: 8, border: `1px solid ${LINE}`, fontSize: TYPE.caption, backgroundColor: CARD, color: INK }} />
+          <button type="button" disabled={busy} onClick={() => { onSave?.(PAY_REVIEW.HELD, why.trim()); setHolding(false); setWhy(""); }}
+            className="h-10 px-3 font-extrabold disabled:opacity-40" style={button(true, WARN, WARN)} data-pay-review-hold-save>보류 저장</button>
+          <button type="button" onClick={() => { setHolding(false); setWhy(""); }} className="h-10 px-3 font-bold" style={{ borderRadius: 8, backgroundColor: CARD, color: SUB, fontSize: TYPE.caption }}>그만두기</button>
+        </div>
+      ) : (
+        <div className="mt-2 grid grid-cols-2 gap-1.5">
+          <button type="button" disabled={busy || code === "confirmed"} aria-pressed={code === "confirmed"} onClick={() => onSave?.(PAY_REVIEW.CONFIRMED, "")}
+            className="h-10 font-extrabold disabled:opacity-60" style={button(code === "confirmed", GOOD, GOOD_S)} data-pay-review-confirm>
+            {code === "confirmed" ? "확정됨" : code === "changed" ? "지금 숫자로 다시 확정" : "확정"}
+          </button>
+          <button type="button" disabled={busy} aria-pressed={code === "held"} onClick={() => { setWhy(view?.reason || ""); setHolding(true); }}
+            className="h-10 font-extrabold disabled:opacity-60" style={button(code === "held", WARN, WARN_S)} data-pay-review-hold>
+            {code === "held" ? "보류 중 · 사유 고치기" : "보류"}
+          </button>
+          {code !== "open" ? (
+            <button type="button" disabled={busy} onClick={() => onSave?.(PAY_REVIEW.OPEN, "")} className="col-span-2 h-9 font-bold disabled:opacity-40"
+              style={{ borderRadius: 8, backgroundColor: "transparent", color: SUB, fontSize: TYPE.caption }} data-pay-review-clear>확정 · 보류 풀기</button>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ── 급여 명세 (2026-11-21 대표 승인): 수업료 + 수업료 외 + 조정 = 세전 → 세금 → 실수령, 다음 달 15일 지급 ──
    강사 화면과 대표 급여 집계가 같은 판을 쓴다. 대표 쪽(editable)만 조정 넣기 · 지우기 · 세금 종류 바꾸기가 붙는다.
    급여 확정된 달은 잠근다 -- 숫자는 확정 때 남긴 명세(payStatements) 그대로. 계산은 features/payroll/pay-statement.js. */
 function PayStatementSection({
   statement, month, status, editable = false, busy = false, message = "", compact = false,
   onAddAdjustment, onCancelAdjustment, onTaxType,
+  /* 지점 탭 (2026-12-02): 넣는 조정에 그 지점이 붙는다 -- 편집칸 제목에 지점 이름. 조정 줄에는 넣은 지점이 앞에 붙는다. */
+  locationName = "", nameOfLocation = (id) => id,
 }) {
   const [sign, setSign] = useState(-1);
   const [amount, setAmount] = useState("");
@@ -17950,7 +18002,7 @@ function PayStatementSection({
   const draftAmount = sign * (Number.parseInt(String(amount).replace(/[^0-9]/g, "") || "0", 10));
   const errors = adjustmentErrors({ amount: draftAmount, reason });
   const row = (label, value, extra = {}) => (
-    <div className="flex items-start gap-2" style={{ padding: "7px 0", borderBottom: `1px solid ${LINE}` }} data-pay-line={extra.code}>
+    <div key={extra.key} className="flex items-start gap-2" style={{ padding: "7px 0", borderBottom: `1px solid ${LINE}` }} data-pay-line={extra.code}>
       <span className="min-w-0 flex-1" style={{ fontSize: TYPE.body, color: extra.strong ? INK : INK2, fontWeight: extra.strong ? 800 : 500, wordBreak: "keep-all" }}>
         {label}{extra.note ? <span className="block" style={{ fontSize: TYPE.caption, fontWeight: 500, color: SUB }}>{extra.note}</span> : null}
       </span>
@@ -17977,11 +18029,11 @@ function PayStatementSection({
         {/* 조정은 지우지 않고 취소 기록 (2026-11-22 외부 검토 2차) -- 취소한 줄은 줄을 그어 남기고 계산에서만 뺀다. */}
         {statement.adjustments.map((item) => (isCanceled(item) ? (
           <div key={item.id || item.reason} className="flex items-start gap-2" style={{ padding: "7px 0", borderBottom: `1px solid ${LINE}` }} data-pay-line="adjust-canceled">
-            <span className="min-w-0 flex-1" style={{ fontSize: TYPE.caption, color: FAINT, textDecoration: "line-through" }}>조정 · {String(item.reason || "")} {signed(Math.round(Number(item.amount) || 0))}</span>
+            <span className="min-w-0 flex-1" style={{ fontSize: TYPE.caption, color: FAINT, textDecoration: "line-through" }}>{adjustmentLabel(item, nameOfLocation)} {signed(Math.round(Number(item.amount) || 0))}</span>
             <span className="shrink-0" style={{ fontSize: TYPE.caption, color: SUB }}>취소됨 · {String(item.cancelReason || "")}</span>
           </div>
-        ) : row(`조정 · ${String(item.reason || "")}`, signed(Math.round(Number(item.amount) || 0)), {
-          code: "adjust", color: Number(item.amount) < 0 ? BAD : INK,
+        ) : row(adjustmentLabel(item, nameOfLocation), signed(Math.round(Number(item.amount) || 0)), {
+          key: item.id || item.reason, code: "adjust", color: Number(item.amount) < 0 ? BAD : INK,
           action: editable && !locked && item.id ? (askDelete === item.id
             ? <span className="flex shrink-0 flex-wrap items-center gap-1.5">
                 <input value={cancelWhy} onChange={(event) => setCancelWhy(event.target.value)} maxLength={100} placeholder="취소 사유" aria-label="취소 사유" className="h-8 w-28 px-2" style={{ borderRadius: 6, border: `1px solid ${LINE}`, fontSize: TYPE.caption, backgroundColor: CARD, color: INK }} />
@@ -18002,7 +18054,8 @@ function PayStatementSection({
       {message ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: WARN }}>{message}</p> : null}
       {editable && !locked ? (
         <div className="mt-3 space-y-2 p-3" style={{ borderRadius: 10, backgroundColor: CANVAS }} data-pay-adjust-editor>
-          <p className="font-bold" style={{ fontSize: TYPE.caption, color: INK }}>급여 조정 (대표 · 총괄만 · 강사에게 사유와 함께 보여요)</p>
+          <p className="font-bold" style={{ fontSize: TYPE.caption, color: INK }} data-pay-adjust-location={locationName || "all"}>{locationName ? `${locationName} 조정` : "급여 조정"} (대표 · 총괄만 · 강사에게 사유와 함께 보여요)</p>
+          {locationName ? <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>급여는 지점을 합쳐 한 번 나가요 -- 위 명세는 이 강사의 전 지점 합계이고, 여기서 넣은 조정은 {locationName} 조정으로 표시돼요.</p> : null}
           <div className="grid grid-cols-2 gap-1.5">
             {[[1, "+ 더하기"], [-1, "− 빼기"]].map(([value, label]) => (
               <button key={value} type="button" aria-pressed={sign === value} onClick={() => setSign(value)} className="h-9 font-bold"
@@ -24562,7 +24615,7 @@ function PayrollClientRow({ row, clientName, passName, open, onToggle }) {
 }
 
 function PayrollInstructorRow({
-  row, name, badge, open, onToggle, extras = null, statementSlot = null,
+  row, name, badge, open, onToggle, extras = null, statementSlot = null, review = null,
   nameOfClient = (id) => id, nameOfPass = (passId, category) => category || passId,
   onDownload, nameOfLocation = (id) => id, initialView = PAYROLL_VIEW.PRICE, initialOpenClient = "",
 }) {
@@ -24594,6 +24647,8 @@ function PayrollInstructorRow({
           <span className="shrink-0 rounded-full px-2 py-0.5 font-extrabold"
             style={{ fontSize: TYPE.caption, backgroundColor: badge.bg, color: badge.color }}>{badge.label}</span>
         ) : null}
+        {/* 강사별 확정 · 보류 (2026-12-02). 미확인은 칩을 두지 않는다 -- 줄마다 회색 칩이면 확정 · 보류가 안 보인다. */}
+        {review && review.code !== "open" ? <span className="shrink-0">{salesPill(review.tone, review.label, { "data-payroll-row-review": review.code })}</span> : null}
         {/* 정산은 횟수로 맞춘다. "건" 은 무엇의 건인지 말하지 않는다. */}
         <span className="shrink-0 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>
           {row.sessions}회
@@ -25511,7 +25566,7 @@ function PayrollSummary({
       /* 심사용 회원을 빼려면 명부가 필요하다 -- 원장 항목에는 그 표시가
          없다. 이 화면이 예전에는 명부를 읽지 않았고, 읽기 한 번이 느는 대신
          가짜 회차가 강사 급여에 섞이지 않는다. */
-      const [payrollClients, instructorResult, locationResult, passResult, groupPayroll, salesMonthResult, fcMonthResult, adjustmentResult, payMonthResult, statementResult, taxResult, runResult, checkResult, ackResult] = await Promise.all([
+      const [payrollClients, instructorResult, locationResult, passResult, groupPayroll, salesMonthResult, fcMonthResult, adjustmentResult, payMonthResult, statementResult, taxResult, runResult, checkResult, ackResult, reviewResult] = await Promise.all([
         toleratingReadFailure(listClients(organizationId, { store: clientStore })),
         toleratingReadFailure(listMemberships(organizationId, { store: instructorStore })),
         toleratingReadFailure(listLocations(organizationId, { store: locationStore })),
@@ -25529,6 +25584,8 @@ function PayrollSummary({
         toleratingReadFailure(listPayCloseRuns(organizationId, month)),
         toleratingReadFailure(readPayCheck(organizationId, month)),
         toleratingReadFailure(listPayCheckAcks(organizationId, month)),
+        /* 강사별 확정 · 보류 (2026-12-02). 못 읽어도 금액은 그대로 -- 확정을 막지 않고 그 사실만 말한다. */
+        toleratingReadFailure(listPayReviews(organizationId, month)),
       ]);
       /* 집계보다 명부를 먼저 읽는다. 계정을 바꾼 강사를 한 사람으로 합치려면
          previousUids 가 있어야 하고, 그것은 소속 문서에만 있다 -- 나중에
@@ -25551,6 +25608,7 @@ function PayrollSummary({
       setPayDocs({
         adjustments: adjustmentResult.items || [], payMonth: payMonthResult.items || null, statements: statementResult.items || [], tax: taxResult.items || null, runs: runResult.items || [],
         check: checkResult.items || null, acks: ackResult.items || [], checkErrorCode: checkResult.errorCode || ackResult.errorCode || "",
+        reviews: reviewResult.items || [], reviewErrorCode: reviewResult.errorCode || "",
         errorCode: adjustmentResult.errorCode || payMonthResult.errorCode || statementResult.errorCode || taxResult.errorCode || "",
       });
       setNamesFailed(
@@ -25683,7 +25741,8 @@ function PayrollSummary({
     try { await work(); await reload(); } catch (error) { payFail(stage)(error); } finally { setPayBusy(false); }
   };
   const currentUid = currentUserId;
-  const addAdjustment = (instructorId) => (draft) => payWrite("adjust_add", () => addPayAdjustment(organizationId, { instructorId, month, ...draft }, { uid: currentUid }));
+  /* 지점 탭에서 넣으면 그 지점이 붙는다 (2026-12-02). 전 지점 합계에서 넣으면 지점 없음 -- 예전 조정과 같다. */
+  const addAdjustment = (instructorId, locationId = "") => (draft) => payWrite("adjust_add", () => addPayAdjustment(organizationId, { instructorId, month, ...draft, locationId }, { uid: currentUid }));
   const cancelAdjustment = (item, reason) => payWrite("adjust_cancel", () => cancelPayAdjustment(organizationId, item.id, reason, { uid: currentUid }));
   const setTaxType = (instructorId) => (type) => {
     const now = new Set((payDocs.tax?.noTaxIds || []).map(String));
@@ -25734,9 +25793,30 @@ function PayrollSummary({
     if (!reopenWhy.trim()) { setPayMessage("되돌리는 사유를 적어 주세요 (코드 reopen_reason_required)"); return undefined; }
     return payWrite("reopen", async () => { await reopenPayMonth(organizationId, month, reopenWhy, { uid: currentUid }); setReopenWhy(""); });
   };
-  const statementSlotFor = (row) => (statements.get(row.instructorId) ? (
-    <PayStatementSection compact statement={statements.get(row.instructorId)} month={month} status={payStatus} editable={!closeBlockers.length} busy={payBusy}
-      onAddAdjustment={addAdjustment(row.instructorId)} onCancelAdjustment={cancelAdjustment} onTaxType={setTaxType(row.instructorId)} />
+  /* 강사별 확정 · 보류 (2026-12-02). 확정이면 지금 실수령을 같이 남긴다 -- 그 뒤 바뀌면 "확정 뒤 바뀜". */
+  const reviewOf = (instructorId) => payReviewOf(payDocs.reviews, instructorId, { net: statements.get(instructorId)?.net ?? null, canonicalInstructorId });
+  const reviewViews = allInstructorRows.map((row) => reviewOf(row.instructorId));
+  const reviewCounts = payReviewCounts(reviewViews);
+  const saveReview = (instructorId) => (status, reason) => {
+    setPayBusy(true); setPayMessage("");
+    return savePayReview(organizationId, { month, instructorId, status, reason, net: statements.get(instructorId)?.net ?? null }, { uid: currentUid })
+      .then(reload)
+      .catch((error) => {
+        const code = String(error?.code || "unknown");
+        setPayMessage(`확정 · 보류를 저장하지 못했어요 (코드 ${code})`);
+        deviceLog("pay_review_write_failed", { feature: "pay_review", stage: status, errorDomain: "firestore", errorCode: code, message: String(error?.message || "").slice(0, 200), appBuild: APP_BUILD_LABEL });
+      })
+      .finally(() => setPayBusy(false));
+  };
+  /* locationId: 지점 탭 · 지점 묶음에서 열면 그 지점. 명세는 사람 하나에 한 장(전 지점 합계)이고, 조정에 지점이 붙는다. */
+  const statementSlotFor = (row, locationId = "") => (statements.get(row.instructorId) ? (
+    <>
+      <PayReviewBar key={`${row.instructorId}/${reviewOf(row.instructorId).code}`} view={reviewOf(row.instructorId)} net={statements.get(row.instructorId).net}
+        locked={payStatus.locked} busy={payBusy} errorCode={payDocs.reviewErrorCode || ""} onSave={saveReview(row.instructorId)} />
+      <PayStatementSection compact statement={statements.get(row.instructorId)} month={month} status={payStatus} editable={!closeBlockers.length} busy={payBusy}
+        locationName={locationId ? nameOfLocation(locationId) : ""} nameOfLocation={nameOfLocation}
+        onAddAdjustment={addAdjustment(row.instructorId, locationId)} onCancelAdjustment={cancelAdjustment} onTaxType={setTaxType(row.instructorId)} />
+    </>
   ) : (
     <p className="mt-3 rounded-lg px-3 py-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: WARN, backgroundColor: WARN_S }} data-pay-statement-missing>
       {payDocs.errorCode ? `확정 명세를 읽지 못했어요 (코드 ${payDocs.errorCode}). 지금 원장으로 다시 계산하지 않아요.` : "이 달 확정 명세에 이 강사가 없어요 -- 확정할 때 목록에 없었어요. 되돌린 뒤 다시 확정해 주세요."}
@@ -25752,6 +25832,9 @@ function PayrollSummary({
       </div>
       <p className="mt-1 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>
         세전 ₩{won(statementTotals.gross)} · 세금 ₩{won(statementTotals.tax)} · 실수령 ₩{won(statementTotals.net)}
+      </p>
+      <p className="mt-1 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }} data-pay-review-counts>
+        강사 {allInstructorRows.length}명 · 확정 {reviewCounts.confirmed} · 보류 {reviewCounts.held}{reviewCounts.changed ? ` · 확정 뒤 바뀜 ${reviewCounts.changed}` : ""} · 미확인 {reviewCounts.open}
       </p>
       {payMessage ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: WARN }}>{payMessage}</p> : null}
       {closeBlockers.length ? (
@@ -25804,6 +25887,12 @@ function PayrollSummary({
         </div>
       ) : askClose ? (
         <div className="mt-2 flex flex-wrap gap-2">
+          {/* 보류 · 미확인이 남아도 막지는 않는다 -- 달 확정은 전원이 한 번에 나간다. 누르기 전에 그 사실을 보인다. */}
+          {reviewCounts.held || reviewCounts.open || reviewCounts.changed ? (
+            <p className="w-full" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: WARN }} data-pay-close-review-warn>
+              보류 {reviewCounts.held}명 · 미확인 {reviewCounts.open}명{reviewCounts.changed ? ` · 확정 뒤 바뀜 ${reviewCounts.changed}명` : ""}이 있어요. 확정하면 이 강사들도 지금 숫자로 함께 확정돼요.
+            </p>
+          ) : null}
           <button type="button" disabled={payBusy || Boolean(closeBlockers.length)} onClick={() => { setAskClose(false); closeMonth(); }} className="h-10 flex-1 font-extrabold disabled:opacity-40" style={{ borderRadius: 8, backgroundColor: BRAND_D, color: "#fff", fontSize: TYPE.caption }}>정말 확정 · 강사 {allInstructorRows.length}명 실수령 ₩{won(statementTotals.net)}</button>
           <button type="button" onClick={() => setAskClose(false)} className="h-10 px-3 font-bold" style={{ borderRadius: 8, backgroundColor: CANVAS, color: SUB, fontSize: TYPE.caption }}>그만두기</button>
         </div>
@@ -25830,6 +25919,8 @@ function PayrollSummary({
   const payRow = payGroup ? (payGroup.rows.find((row) => row.instructorId === paySelected) || payGroup.rows[0] || null) : null;
   const payScope = (row) => ({ ...(payGroup?.id === "all" ? {} : { locationId: payGroup.locationId }), ...(row ? { instructorId: row.instructorId } : {}) });
   const allGroup = payGroup?.id === "all";
+  const branchAdjustTotal = (instructorId, locationId) => adjustmentsAtLocation(adjustmentsOf(payDocs.adjustments, instructorId, canonicalInstructorId), locationId)
+    .filter((item) => !isCanceled(item)).reduce((sum, item) => sum + Math.round(Number(item.amount) || 0), 0);
   const payWide = wide && summary && allInstructorRows.length > 0 ? (
     <div data-payroll-wide>
       {/* 인센은 지점이 아니라 사람에게 붙는다 -- "전 지점 합계" 에서만 수업료 외 · 지급 합계를 보인다. */}
@@ -25855,11 +25946,15 @@ function PayrollSummary({
       </div>
       {payGroup.id === "all" && multiLocation ? (
         <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>지점을 가로지른 합계입니다. 지급은 이 금액으로 합니다.</p>
+      ) : payGroup.id !== "all" ? (
+        <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }} data-pay-branch-adjust-note>
+          강사를 고르면 오른쪽에서 {payGroup.name} 조정을 넣고 확정 · 보류할 수 있어요. 지급은 전 지점 합계로 한 번 나갑니다.
+        </p>
       ) : null}
       <AggregateSplit wide detail={payRow ? (
         <div data-payroll-detail={payRow.instructorId}>
           <PayrollInstructorRow key={`${payGroup.id}/${payRow.instructorId}`} row={payRow} extras={allGroup ? extras.get(payRow.instructorId) || null : null}
-            statementSlot={allGroup ? statementSlotFor(payRow) : null}
+            statementSlot={statementSlotFor(payRow, allGroup ? "" : payGroup.locationId)} review={reviewOf(payRow.instructorId)}
             name={nameOfInstructor(payRow.instructorId)} badge={badgeOfInstructor(payRow.instructorId)}
             nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation}
             open onToggle={() => {}}
@@ -25872,9 +25967,18 @@ function PayrollSummary({
             const badge = badgeOfInstructor(row.instructorId);
             return <span className="font-bold">{nameOfInstructor(row.instructorId)}{badge ? <span className="ml-1.5 rounded-full px-1.5 py-0.5" style={{ fontSize: TYPE.caption, backgroundColor: badge.bg, color: badge.color }}>{badge.label}</span> : null}</span>;
           } },
+          { key: "review", label: "정산", sortValue: (row) => ["held", "changed", "open", "confirmed"].indexOf(reviewOf(row.instructorId).code), render: (row) => {
+            const view = reviewOf(row.instructorId);
+            return salesPill(view.tone, view.label, { "data-pay-review-cell": view.code });
+          } },
           { key: "sessions", label: "수업", align: "right", sortValue: (row) => row.sessions, render: (row) => `${row.sessions}회` },
           ...(allGroup ? [] : [{ key: "clients", label: "회원", align: "right", sortValue: (row) => new Set((row.byClient || []).map((item) => item.clientId)).size, render: (row) => `${new Set((row.byClient || []).map((item) => item.clientId)).size}명` },
-          { key: "average", label: "회당", align: "right", sortValue: (row) => (row.sessions ? row.total / row.sessions : null), render: (row) => (row.sessions ? `₩${won(Math.round(row.total / row.sessions))}` : "—") }]),
+          { key: "average", label: "회당", align: "right", sortValue: (row) => (row.sessions ? row.total / row.sessions : null), render: (row) => (row.sessions ? `₩${won(Math.round(row.total / row.sessions))}` : "—") },
+          /* 이 지점에서 넣은 조정 (2026-12-02). 실수령은 사람 단위라 "전 지점 합계" 에서 본다. */
+          { key: "adjust", label: "지점 조정", align: "right", sortValue: (row) => branchAdjustTotal(row.instructorId, payGroup.locationId), render: (row) => {
+            const value = branchAdjustTotal(row.instructorId, payGroup.locationId);
+            return value ? <span style={{ color: value < 0 ? BAD : INK }}>{value < 0 ? "−" : "+"}₩{won(Math.abs(value))}</span> : <span style={{ color: FAINT }}>—</span>;
+          } }]),
           { key: "total", label: allGroup ? "수업료" : "금액", align: "right", sortValue: (row) => row.total, render: (row) => <span className="font-bold">₩{won(row.total)}</span> },
           ...(allGroup ? [
             { key: "extras", label: "수업료 외", align: "right", sortValue: (row) => extras.get(row.instructorId)?.confirmedTotal ?? null, render: (row) => {
@@ -26013,6 +26117,7 @@ function PayrollSummary({
               <div className="mt-1">
                 {location.byInstructor.map((row) => (
                   <PayrollInstructorRow key={row.instructorId} row={row}
+                    statementSlot={statementSlotFor(row, location.locationId)} review={reviewOf(row.instructorId)}
                     name={nameOfInstructor(row.instructorId)}
                     badge={badgeOfInstructor(row.instructorId)}
                     nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation}
@@ -26048,7 +26153,7 @@ function PayrollSummary({
               ) : null}
               <div className="mt-1">
                 {allInstructorRows.map((row) => (
-                  <PayrollInstructorRow key={row.instructorId} row={row} extras={extras.get(row.instructorId) || null} statementSlot={statementSlotFor(row)}
+                  <PayrollInstructorRow key={row.instructorId} row={row} extras={extras.get(row.instructorId) || null} statementSlot={statementSlotFor(row)} review={reviewOf(row.instructorId)}
                     name={nameOfInstructor(row.instructorId)}
                     badge={badgeOfInstructor(row.instructorId)}
                     nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation}
@@ -34882,6 +34987,26 @@ export function createAppScreenSmokeCases() {
       summary: smokePayrollOf(smokePayrollEntries.map((entry) => (
         entry.instructorId === "u2" ? { ...entry, locationId: "centum" } : entry
       ))),
+    }) },
+    /* 지점 조정 · 강사별 확정 · 보류 (2026-12-02): 센텀 탭에서 u2 를 고르면 오른쪽에 센텀 조정 칸 · 확정/보류. u1 확정, u2 보류(사유). */
+    { name: "급여 집계 · 두 지점 · 지점 조정 · PC", element: payrollSummary(smokeOwner, {
+      ...smokePayrollNames, wide: true, branch: "centum", selected: "u2",
+      summary: smokePayrollOf(smokePayrollEntries.map((entry) => (
+        entry.instructorId === "u2" ? { ...entry, locationId: "centum" } : entry
+      ))),
+      payDocs: { adjustments: [{ id: "adj-c", instructorId: "u2", month: "2026-10", amount: 20000, reason: "대타 수업", locationId: "centum", createdAt: new Date(2026, 9, 1) },
+        { id: "adj-a", instructorId: "u2", month: "2026-10", amount: -10000, reason: "교구 파손", createdAt: new Date(2026, 9, 2) }],
+        payMonth: null, statements: [], tax: null, errorCode: "",
+        reviews: [{ instructorId: "u1", status: "confirmed" }, { instructorId: "u2", status: "held", reason: "대타 시간 확인 중" }] },
+    }) },
+    { name: "급여 집계 · 두 지점 · 확정 보류", element: payrollSummary(smokeOwner, {
+      ...smokePayrollNames, open: "centum/u2",
+      summary: smokePayrollOf(smokePayrollEntries.map((entry) => (
+        entry.instructorId === "u2" ? { ...entry, locationId: "centum" } : entry
+      ))),
+      payDocs: { adjustments: [{ id: "adj-c", instructorId: "u2", month: "2026-10", amount: 20000, reason: "대타 수업", locationId: "centum", createdAt: new Date(2026, 9, 1) }],
+        payMonth: null, statements: [], tax: null, errorCode: "",
+        reviews: [{ instructorId: "u2", status: "held", reason: "대타 시간 확인 중" }] },
     }) },
     /* 수업료 외 (2026-11-21): u1 은 매출 인센 40만 원 확정, u2 는 FC 수업료 확정 전, smoke-u9 는 수업 없이 인센만 -- 그래도 줄이 선다. */
     { name: "급여 집계 · 수업료 외 · PC", element: payrollSummary(smokeOwner, {

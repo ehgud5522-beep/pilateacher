@@ -7048,6 +7048,32 @@ describe("강사 급여 명세 -- 대표급 조정 · 취소 기록 · 서버 �
     await assertFails(getDoc(payMonthRef(users.outsider)));
   });
 
+  test("지점 조정: 지점 탭에서 넣은 조정은 locationId 를 단다 -- 빈 값 · 숫자는 거절", async () => {
+    await assertSucceeds(setDoc(adjustRef(users.owner, "b1"), adjustment(users.owner, { locationId: "location-a" })));
+    await assertFails(setDoc(adjustRef(users.owner, "b2"), adjustment(users.owner, { locationId: "" })), "빈 지점");
+    await assertFails(setDoc(adjustRef(users.owner, "b3"), adjustment(users.owner, { locationId: 3 })), "지점이 문자가 아님");
+    await assertFails(setDoc(adjustRef(users.manager, "b4"), adjustment(users.manager, { locationId: "location-a" })), "FC 는 지점 조정도 못 넣는다");
+  });
+
+  test("강사별 확정 · 보류: 대표급만 · id 는 달_강사 · 확정된 달은 못 바꾼다 · 강사는 못 본다", async () => {
+    const reviewRef = (userId, id = `${MONTH}_${users.instructor}`) => doc(dbFor(userId), "organizations", ORG_A, "payReviews", id);
+    const review = (userId, extra = {}) => ({ organizationId: ORG_A, month: MONTH, instructorId: users.instructor, status: "confirmed", net: 1234567, updatedBy: userId, updatedAt: serverTimestamp(), ...extra });
+    await assertSucceeds(setDoc(reviewRef(users.owner), review(users.owner)));
+    await assertSucceeds(setDoc(reviewRef(users.area_manager), review(users.area_manager, { status: "held", reason: "대타 확인 중" })));
+    await assertSucceeds(setDoc(reviewRef(users.owner), review(users.owner, { status: "open" })), "확인 되돌리기");
+    await assertFails(setDoc(reviewRef(users.manager), review(users.manager)), "FC 는 못 함");
+    await assertFails(setDoc(reviewRef(users.instructor), review(users.instructor)), "강사는 못 함");
+    await assertFails(setDoc(reviewRef(users.owner), review(users.owner, { status: "paid" })), "없는 상태");
+    await assertFails(setDoc(reviewRef(users.owner, `${MONTH}_${OTHER}`), review(users.owner)), "id 와 강사가 다름");
+    await assertFails(setDoc(reviewRef(users.owner), review(users.owner, { net: "1000" })), "실수령이 숫자가 아님");
+    await assertFails(setDoc(reviewRef(users.owner), review(users.owner, { amount: 1 })), "모르는 칸");
+    await assertFails(deleteDoc(reviewRef(users.owner)));
+    await assertSucceeds(getDoc(reviewRef(users.owner)));
+    await assertFails(getDoc(reviewRef(users.instructor)));
+    await seedMonth("closed");
+    await assertFails(setDoc(reviewRef(users.owner), review(users.owner)), "확정된 달");
+  });
+
   test("세금 설정: 대표급만 쓰고 직원은 모두 읽는다", async () => {
     const data = (userId) => ({ organizationId: ORG_A, noTaxIds: [OTHER], updatedBy: userId, updatedAt: serverTimestamp() });
     await assertSucceeds(setDoc(taxRef(users.owner), data(users.owner)));

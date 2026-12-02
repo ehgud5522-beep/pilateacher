@@ -1,3 +1,17 @@
+## 2026-12-02 — 급여 집계: 지점 탭에서도 조정 · 강사별 확정 / 보류 버튼 (PR, 병합 · 배포 전)
+
+대표: "급여조정이 지점별로 안 되고 전 지점 강사에서만 됨 -- 지점별로 나와서 조정해야 함. 확정된 강사는 확정 버튼, 보류 버튼도".
+
+- **지점 조정**: PC 지점 탭 · 폰 지점 묶음에서 강사를 열면 명세 + "○○점 조정" 칸이 나온다. 거기서 넣은 조정은 `payAdjustments.locationId` 를 단다.
+  급여는 사람에게 한 번 나가므로 명세 합계(세전 · 실수령)는 전 지점 그대로 -- 지점은 꼬리표("조정 · 센텀점 · 사유"). 지점 표에 "지점 조정" 칸.
+  전 지점 합계에서 넣으면 예전처럼 지점 없음. 서버 확정(closePayMonth)은 손대지 않음(조정 금액을 그대로 더함).
+- **강사별 확정 · 보류**: 새 컬렉션 `payReviews/{YYYY-MM}_{강사}` (대표급만 · 확정된 달은 잠김). 상세 위 [확정] [보류(사유 선택)] [풀기].
+  확정 때 실수령을 남겨, 그 뒤 숫자가 바뀌면 "확정 뒤 바뀜". 표에 "정산" 칸, 확정 줄에 "확정 N · 보류 N · 미확인 N".
+  **달 전체 [급여 확정]을 막지는 않는다** -- 보류 · 미확인이 있으면 누르기 전에 경고만. 보류 강사를 이번 달 지급에서 빼는 것은 안 함(서버 확정 로직 변경 필요 -- 원하면 따로).
+- 코드: `src/features/payroll/pay-review.js`, 저장소 `listPayReviews` · `savePayReview`, App.jsx `PayReviewBar` · PayrollSummary.
+- **규칙 배포가 있어야 동작한다** (`firestore.foundation.rules`: payAdjustments 에 locationId 허용, payReviews 신설). 웹만 나가면 지점 조정 · 확정/보류 저장이 permission-denied 로 실패(화면에 코드).
+- 확인: 규칙 에뮬레이터(새 시험 2개 통과, Storage 시험 4개는 이 컨테이너에서 변경 전에도 실패), test:node, eslint, typecheck, 화면 견본 2개(PC 1366 · 폰 390, 가로 넘침 0). 실계정 못 봄.
+
 ## 2026-12-01 — 강사 iOS 1.1.66 이 iOS 27 폰에서 켜자마자 꺼짐 → 1.1.67 (Xcode 26.6 고정)
 
 충돌 기록(.ips): `EXC_BREAKPOINT` at `_UIApplicationEvaluateRuntimeIssueForNoSceneLifecycleAdoption_block_invoke`, 메인 스레드,

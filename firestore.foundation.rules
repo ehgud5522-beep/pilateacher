@@ -2267,10 +2267,13 @@ service cloud.firestore {
         allow get, list: if hasRole(organizationId, ownerLevel())
           || (isCentreStaff(organizationId) && resource.data.instructorId == request.auth.uid);
         allow create: if hasRole(organizationId, ownerLevel())
-          && request.resource.data.keys().hasOnly(["organizationId", "instructorId", "month", "amount", "reason", "createdBy", "createdAt"])
+          && request.resource.data.keys().hasOnly(["organizationId", "instructorId", "month", "amount", "reason", "locationId", "createdBy", "createdAt"])
           && request.resource.data.keys().hasAll(["organizationId", "instructorId", "month", "amount", "reason", "createdBy", "createdAt"])
           && request.resource.data.organizationId == organizationId
           && request.resource.data.instructorId is string && request.resource.data.instructorId.size() > 0
+          /* 지점 탭에서 넣은 조정은 그 지점을 단다 (2026-12-02 대표 "지점별로 나와서 조정"). 전 지점 합계에서 넣으면 없음. */
+          && (!request.resource.data.keys().hasAny(["locationId"])
+            || (request.resource.data.locationId is string && request.resource.data.locationId.size() > 0 && request.resource.data.locationId.size() <= 128))
           && salesMonthString(request.resource.data.month)
           && request.resource.data.amount is int && request.resource.data.amount != 0
           && request.resource.data.amount >= -10000000 && request.resource.data.amount <= 10000000
@@ -2306,6 +2309,26 @@ service cloud.firestore {
               && request.resource.data.paidBy == request.auth.uid
               && request.resource.data.paidAt == request.time)
           );
+        allow delete: if false;
+      }
+      /* 강사별 정산 확인 (2026-12-02 대표 "확정된 강사는 확정 버튼, 보류 버튼도"). 달 전체 확정(서버) 전에 대표급이 한 명씩
+         확정 · 보류 · 되돌림(open) 을 남긴다. 금액에는 영향이 없다 -- 확정할 때의 실수령(net)을 같이 남겨, 그 뒤 숫자가 바뀌면 화면이 말한다.
+         id 는 {YYYY-MM}_{강사}. 확정 · 지급 완료된 달은 못 바꾼다. 강사는 읽지 않는다. */
+      match /payReviews/{reviewId} {
+        allow get, list: if hasRole(organizationId, ownerLevel());
+        allow create, update: if hasRole(organizationId, ownerLevel())
+          && request.resource.data.keys().hasOnly(["organizationId", "month", "instructorId", "status", "reason", "net", "updatedBy", "updatedAt"])
+          && request.resource.data.keys().hasAll(["organizationId", "month", "instructorId", "status", "updatedBy", "updatedAt"])
+          && request.resource.data.organizationId == organizationId
+          && salesMonthString(request.resource.data.month)
+          && request.resource.data.instructorId is string && request.resource.data.instructorId.size() > 0 && request.resource.data.instructorId.size() <= 128
+          && reviewId == request.resource.data.month + "_" + request.resource.data.instructorId
+          && request.resource.data.status in ["confirmed", "held", "open"]
+          && (!request.resource.data.keys().hasAny(["reason"]) || (request.resource.data.reason is string && request.resource.data.reason.size() <= 100))
+          && (!request.resource.data.keys().hasAny(["net"]) || request.resource.data.net is int)
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time
+          && !payMonthClosed(organizationId, request.resource.data.month);
         allow delete: if false;
       }
       match /payStatements/{statementId} {

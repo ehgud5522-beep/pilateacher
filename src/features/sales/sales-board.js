@@ -204,17 +204,18 @@ export function mySalesView({ entries, priorEntries = [], records, instructorId,
 
 /**
  * FC · 대표 화면의 강사 줄들.
- * @param {{ instructors: any[], entriesByInstructor: Map<string, any[]>, monthsByInstructor: Map<string, any>, month: string, viewerUid: string, alsoInclude?: Set<string> }} input
+ * @param {{ instructors: any[], entriesByInstructor: Map<string, any[]>, monthsByInstructor: Map<string, any>, month: string, viewerUid: string, alsoInclude?: Set<string>, nameOfClient?: ((clientId: string) => string) | null }} input
  *   alsoInclude = 매출은 없어도 줄에 세울 강사 (FC 복지 수업만 넣은 강사)
  */
-export function salesBoardRows({ instructors, entriesByInstructor, monthsByInstructor, month, viewerUid, alsoInclude = new Set() }) {
+export function salesBoardRows({ instructors, entriesByInstructor, monthsByInstructor, month, viewerUid, alsoInclude = new Set(), nameOfClient = null }) {
   return (instructors || []).map((member) => {
     const instructorId = text(member.userId);
     const entries = entriesByInstructor.get(instructorId) || [];
     const monthDoc = monthsByInstructor.get(instructorId) || null;
     const mine = entries.filter((entry) => text(entry.side) === SALES_SIDE.INSTRUCTOR);
     const office = entries.filter((entry) => text(entry.side) === SALES_SIDE.OFFICE);
-    const pairing = pairSalesEntries(entries);
+    /* 명부 이름 -- 이름만 쓴 줄과 명부에서 고른 줄을 짝짓는다 (2026-12-02). 서버 확정(sales-confirm.js)도 같은 이름으로 본다. */
+    const pairing = pairSalesEntries(entries, { nameOf: nameOfClient });
     const statement = monthStatement({ entries: mine, month });
     const officeStatement = monthStatement({ entries: office, month });
     return {

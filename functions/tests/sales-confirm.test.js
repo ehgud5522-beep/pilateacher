@@ -34,6 +34,7 @@ function fake(seed) {
       const remember = (row) => reads.set(row.path, JSON.stringify(docs.get(row.path) ?? null));
       const tx = {
         get: async (target) => { const result = await target.get(); (result.docs || [result]).forEach(remember); return result; },
+        getAll: async (...targets) => Promise.all(targets.map(async (target) => { const result = await target.get(); remember(result); return result; })),
         set: (ref, data, options) => { pending.push([ref, data, options]); },
       };
       const value = await fn(tx);
@@ -194,4 +195,22 @@ test("그룹 반반 줄이 남아 있으면 확정하지 않는다", async () =>
   const group = (id, side) => entry(id, side, { kind: "group", amount: 2000000, clientId: "", memberLabel: "김민지", recordId: "", share: 0.5 });
   const store = fake(base(Object.fromEntries([group("g1", "instructor"), group("g2", "office")])));
   await assert.rejects(confirm(store, "owner"), (error) => error.reason === "group_half_share");
+});
+
+/* 2026-12-02 곽소형 · 김민정: 강사는 이름만 쳐 넣고 사무실은 명부에서 골랐다 -- 나머지가 다 같으면 같은 회원으로 짝짓고 확정된다.
+   둘 다 명부에서 골랐는데 다른 기록이면(동명이인일 수 있음) 짝은 짓되 "다름" -- 확정 안 됨. */
+test("이름만 쓴 줄과 명부에서 고른 같은 이름의 줄은 짝이 되어 확정된다, 다른 기록끼리는 확정 안 됨", async () => {
+  const typed = { clientId: "", memberLabel: "김민정 회원", recordId: "" };
+  const store = fake(base({
+    ...Object.fromEntries([entry("a", "instructor", typed), entry("b", "office", { recordId: "" })]),
+    [`organizations/${ORG}/clients/c1`]: { name: "김민정" },
+  }));
+  assert.equal((await confirm(store, "owner")).status, "confirmed");
+
+  const other = fake(base({
+    ...Object.fromEntries([entry("a", "instructor", { clientId: "c2", recordId: "" }), entry("b", "office", { recordId: "" })]),
+    [`organizations/${ORG}/clients/c1`]: { name: "김민정" },
+    [`organizations/${ORG}/clients/c2`]: { name: "김민정" },
+  }));
+  await assert.rejects(confirm(other, "owner"), (error) => /sides_differ/.test(String(error?.reason || error?.message || error?.details?.reason || JSON.stringify(error))));
 });

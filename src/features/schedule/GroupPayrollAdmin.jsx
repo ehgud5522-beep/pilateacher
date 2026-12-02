@@ -3,6 +3,9 @@ import { currentMonth, GROUP_EMPTY_ROOM_RATE, groupPayrollAmount } from "../../d
 import { fullRoomRateOf, listMemberships } from "../../data/repositories/instructor-repository.js";
 import { listLocations, scopedLocationIds } from "../../data/repositories/location-repository.js";
 import { fbManageGroupPayroll } from "../../lib/firebase.js";
+import { initialPayMonth, rememberPayMonth } from "../payroll/pay-month.js";
+import { payPeriodLabel } from "../payroll/pay-statement.js";
+import { groupPayrollPeople } from "./group-payroll-people.js";
 
 const won = (value) => value.toLocaleString("ko-KR");
 const numeric = (value) => Number(value || 0);
@@ -10,8 +13,11 @@ const validCount = (value) => /^\d{0,4}$/.test(value) && numeric(value) <= 1000;
 const inputClass = "min-w-0 w-full rounded-lg border border-[var(--line)] bg-[var(--card)] px-2 py-2 text-sm";
 const panelClass = "space-y-3 rounded-xl border border-[var(--line)] bg-[var(--card)] p-3";
 
-function GroupPayrollEditor({ organizationId, month, locationId, instructors, busy, setBusy }) {
+function GroupPayrollEditor({ organizationId, month, locationId, instructors, locations = [], busy, setBusy }) {
   const [record, setRecord] = useState(null);
+  /* 다른 지점 강사 (2026-12-02 대표 "여러 지점에서 대강 뛰는 강사가 많음"): 지난달 이 지점에 저장된 강사는 저절로, 그 밖은 [추가]. */
+  const [carried, setCarried] = useState([]);
+  const [added, setAdded] = useState([]);
   const [draft, setDraft] = useState({});
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -26,14 +32,18 @@ function GroupPayrollEditor({ organizationId, month, locationId, instructors, bu
     });
     return () => { active = false; };
   }, [organizationId, month, locationId, reload]);
+  useEffect(() => {
+    let active = true;
+    /* 지난달 목록을 못 읽어도 이 달 입력은 된다 -- [추가] 로 고를 수 있다. */
+    fbManageGroupPayroll({ organizationId, month: shiftMonthKey(month, -1), locationId, action: "list" })
+      .then((result) => { if (active) setCarried((result?.rows || []).map((row) => row.instructorId)); })
+      .catch(() => { if (active) setCarried([]); });
+    return () => { active = false; };
+  }, [organizationId, month, locationId]);
 
   const stored = new Map((record?.rows || []).map((row) => [row.instructorId, row]));
-  const people = instructors.filter((person) => stored.has(person.userId)
-    || (person.status === "active" && person.role === "instructor" && scopedLocationIds(person).includes(locationId)));
-  const listed = new Set(people.map((person) => person.userId));
-  for (const instructorId of stored.keys()) {
-    if (!listed.has(instructorId)) people.push({ userId: instructorId });
-  }
+  const { people, addable } = groupPayrollPeople({ instructors, locationId, storedIds: [...stored.keys()], carriedIds: carried, addedIds: added });
+  const nameOfLocation = (id) => locations.find((location) => location.id === id)?.name || id;
   const rows = people.map((person) => {
     const instructorId = person.userId;
     const previous = stored.get(instructorId);
@@ -48,6 +58,7 @@ function GroupPayrollEditor({ organizationId, month, locationId, instructors, bu
     const staleRate = Boolean(previous && monthRate && previous.fullCount > 0 && previous.fullRate !== monthRate);
     return {
       instructorId, input, name: person.displayName || instructorId,
+      homeLabel: person.home ? "" : (scopedLocationIds(person).map(nameOfLocation).join(" · ") || "지점 없음"),
       fullRate, staleRate, storedRate: previous?.fullRate || 0,
       fullCount: numeric(input.fullCount), emptyCount: numeric(input.emptyCount),
       changed: staleRate || numeric(input.fullCount) !== (previous?.fullCount || 0)
@@ -96,10 +107,15 @@ function GroupPayrollEditor({ organizationId, month, locationId, instructors, bu
         <button type="button" onClick={reset} className={inputClass}>최신 내역 불러오기</button>
       )}
       {!record && !error && <p className="text-sm">불러오는 중…</p>}
-      {record && rows.length === 0 && <p className="text-sm">이 지점에 등록된 강사가 없습니다.</p>}
+      {record && rows.length === 0 && <p className="text-sm">이 지점에 등록된 강사가 없습니다. 아래 [다른 지점 강사 추가] 로 고를 수 있어요.</p>}
       {record && rows.map((row) => (
-        <fieldset key={row.instructorId} disabled={busy} className="space-y-1 border-t border-[var(--line)] pt-2">
-          <p className="text-sm font-bold">{row.name}</p>
+        /* PC(웹)에서는 한 강사가 한 줄 -- 이름 · 풀방 · 빈방 · 금액 (2026-12-02 대표 "웹에서 하는 게 편함"). 폰은 전처럼 쌓는다.
+           Tab 으로 풀방 → 빈방 → 다음 강사, Enter 는 저장. */
+        <fieldset key={row.instructorId} disabled={busy} className="border-t border-[var(--line)] pt-2" data-group-row={row.instructorId}>
+          <div className="space-y-1 md:grid md:items-end md:gap-3 md:space-y-0" style={{ gridTemplateColumns: "minmax(0, 1.3fr) minmax(0, 2fr) 9rem" }}>
+          <p className="text-sm font-bold md:pb-2">{row.name}
+            {row.homeLabel ? <span className="ml-1.5 rounded-full px-1.5 py-0.5 text-xs font-bold" style={{ backgroundColor: "var(--canvas)", color: "var(--ink2)" }} data-group-other-branch>다른 지점 · {row.homeLabel}</span> : null}
+          </p>
           {row.staleRate ? (
             <p className="text-xs font-bold" style={{ color: "var(--warn)" }} data-group-rate-stale>
               저장된 풀방 {won(row.storedRate)}원 → {monthTitle(month)} 말일 기준 {won(row.fullRate)}원. [저장하고 급여에 반영] 을 누르면 바로잡혀요
@@ -120,11 +136,24 @@ function GroupPayrollEditor({ organizationId, month, locationId, instructors, bu
               </label>
             ))}
           </div>
-          <p className="text-right text-sm font-bold">
+          <p className="text-right text-sm font-bold tabular-nums md:pb-2">
             {row.fullCount > 0 && !row.fullRate ? "풀방 단가를 먼저 설정해 주세요" : `${won(groupPayrollAmount(row))}원`}
           </p>
+          </div>
         </fieldset>
       ))}
+      {record && addable.length > 0 && (
+        <label className="block text-xs" style={{ color: "var(--ink2)" }}>
+          <span className="font-bold">다른 지점 강사 추가</span> -- 이 지점에서 대강 · 그룹수업을 한 강사. 저장하면 다음 달에도 이 지점 목록에 저절로 나와요.
+          <select value="" disabled={busy} aria-label="다른 지점 강사 추가" data-group-add-instructor className={`${inputClass} mt-1`}
+            onChange={(event) => { const id = event.target.value; if (id) setAdded((current) => [...new Set([...current, id])]); }}>
+            <option value="">강사 고르기</option>
+            {addable.map((person) => (
+              <option key={person.userId} value={person.userId}>{person.displayName || person.userId}{scopedLocationIds(person).length ? ` (${scopedLocationIds(person).map(nameOfLocation).join(" · ")})` : ""}</option>
+            ))}
+          </select>
+        </label>
+      )}
       {record && rows.length > 0 && <>
         {invalid && <p role="alert" className="text-sm">횟수는 0~1,000 사이로 입력해 주세요.</p>}
         <p className="text-right text-sm font-bold">지점 합계 {missingRate || invalid ? "—" : `${won(rows.reduce((total, row) => total + groupPayrollAmount(row), 0))}원`}</p>
@@ -149,7 +178,9 @@ export const monthTitle = (month) => { const [year, value] = String(month).split
 
 export default function GroupPayrollAdmin({ organization, locationStore, instructorStore }) {
   const { organizationId, role } = organization;
-  const [month, setMonth] = useState(() => currentMonth());
+  /* 15일까지는 지난달, 고른 달은 급여 집계와 함께 기억 (2026-12-02, pay-month.js). */
+  const [month, setMonthState] = useState(() => initialPayMonth(new Date()));
+  const setMonth = (next) => { rememberPayMonth(next); setMonthState(next); };
   const [locationId, setLocationId] = useState("");
   const [directory, setDirectory] = useState(null);
   const [loadError, setLoadError] = useState(false);
@@ -186,7 +217,12 @@ export default function GroupPayrollAdmin({ organization, locationStore, instruc
         <div className="flex items-center gap-2" data-group-payroll-month={month}>
           <button type="button" aria-label="이전 달" disabled={busy} onClick={() => setMonth(shiftMonthKey(month, -1))}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg font-bold disabled:opacity-30" style={{ backgroundColor: "var(--canvas)", color: "var(--ink2)" }}>‹</button>
-          <span className="min-w-0 flex-1 text-center font-extrabold tabular-nums" style={{ color: "var(--ink)" }}>{monthTitle(month)}</span>
+          <span className="min-w-0 flex-1 text-center tabular-nums" style={{ color: "var(--ink)" }}>
+            <span className="block font-extrabold">{monthTitle(month)}</span>
+            <span className="block text-xs font-bold" style={{ color: month === currentMonth() ? "var(--ink2)" : "var(--brand)" }} data-group-pay-period>
+              {payPeriodLabel(month)}{month === currentMonth() ? " · 이번 달 (진행 중)" : ""}
+            </span>
+          </span>
           <button type="button" aria-label="다음 달" disabled={busy || month >= currentMonth()} onClick={() => setMonth(shiftMonthKey(month, 1))}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg font-bold disabled:opacity-30" style={{ backgroundColor: "var(--canvas)", color: "var(--ink2)" }}>›</button>
         </div>
@@ -208,7 +244,7 @@ export default function GroupPayrollAdmin({ organization, locationStore, instruc
         <p className="text-xs" data-group-rate-rule>풀방 금액은 그 달 말일 기준이에요 -- 다음 달 초에 풀방금액을 올린 뒤 넣어도 지난달 금액으로 계산돼요.</p>
       </div>
       <GroupPayrollEditor key={JSON.stringify([organizationId, month, selected.id])} organizationId={organizationId}
-        month={month} locationId={selected.id} instructors={directory.instructors} busy={busy} setBusy={setBusy} />
+        month={month} locationId={selected.id} instructors={directory.instructors} locations={directory.locations} busy={busy} setBusy={setBusy} />
     </div>
   );
 }

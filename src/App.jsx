@@ -461,8 +461,10 @@ import {
 import {
   addPayAdjustment, cancelPayAdjustment, listMyPayAdjustments, listPayAdjustments, listPayCloseRuns, listPayStatements,
   markPayMonthPaid, readPayMonth, readPayStatement, readPayTaxSettings, reopenPayMonth, savePayTaxSettings,
-  listPayCheckAcks, readPayCheck, savePayCheckAck, listPayReviews, savePayReview,
+  listPayCheckAcks, readPayCheck, savePayCheckAck, listPayReviews, savePayReview, listPayAccounts, savePayAccount,
 } from "./data/repositories/pay-statement-repository.js";
+import { payAccountErrors, payAccountLine, payAccountsByInstructor } from "./features/payroll/pay-account.js";
+import { initialPayMonth, rememberPayMonth } from "./features/payroll/pay-month.js";
 import { PAY_REVIEW, adjustmentLabel, adjustmentsAtLocation, payReviewCounts, payReviewOf } from "./features/payroll/pay-review.js";
 import { nextAggregateSort, sortAggregateRows } from "./features/records/aggregate-table.js";
 import { listRecentMemberSummaries, readClientName, readMemberSummary } from "./data/repositories/member-summary-repository.js";
@@ -17932,6 +17934,63 @@ function payCloseFailureText(error) {
   return { code: reason, text: `급여를 확정하지 못했어요 (코드 ${reason})` };
 }
 
+/* ── 급여 계좌 (2026-12-02 대표 "어느 계좌에 이체해야 하는지 -- 은행명 · 계좌번호가 급여 집계에 보이게") ──
+   강사 한 명에 한 계좌, 달과 상관없이 남는다. 대표 · 총괄만 보고 고친다. 확정된 달이어도 고칠 수 있다(금액과 무관). */
+function PayAccountEditor({ account, busy = false, errorCode = "", onSave }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState({ bankName: account?.bankName || "", accountNumber: account?.accountNumber || "", holder: account?.holder || "" });
+  const [tried, setTried] = useState(false);
+  const [copied, setCopied] = useState("");
+  const line = payAccountLine(account);
+  const errors = payAccountErrors(draft);
+  const input = { height: 40, borderRadius: 8, border: `1px solid ${LINE}`, padding: "0 10px", fontSize: TYPE.caption, color: INK, backgroundColor: CARD, width: "100%", minWidth: 0 };
+  const submit = () => {
+    setTried(true);
+    if (errors.length) return;
+    onSave?.(draft);
+    setEditing(false); setTried(false);
+  };
+  return (
+    <div className="mt-3 rounded-lg p-3" style={{ backgroundColor: CANVAS }} data-pay-account={line ? "set" : "none"}>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="shrink-0 font-bold" style={{ fontSize: TYPE.caption, color: INK }}>이체 계좌</p>
+        <p className="min-w-0 flex-1 tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 700, color: line ? INK : FAINT, overflowWrap: "anywhere" }} data-pay-account-line>{line || "아직 없어요"}</p>
+        {/* PC 웹 뱅킹에 붙여 넣기 (2026-12-02 대표 "웹에서 하는 게 편함"). 복사가 막힌 브라우저면 그 사실을 말한다. */}
+        {line && !editing ? <button type="button" onClick={() => {
+          const number = String(account?.accountNumber || "");
+          const done = () => setCopied("copied");
+          try {
+            const pending = globalThis.navigator?.clipboard?.writeText?.(number);
+            if (pending?.then) pending.then(done, () => setCopied("blocked")); else setCopied("blocked");
+          } catch { setCopied("blocked"); }
+        }} className="h-9 shrink-0 px-3 font-bold" style={{ borderRadius: 8, backgroundColor: CARD, color: INK2, fontSize: TYPE.caption, border: `1px solid ${LINE}` }} data-pay-account-copy>
+          {copied === "copied" ? "복사됨" : "번호 복사"}
+        </button> : null}
+        {editing ? null : <button type="button" disabled={busy} onClick={() => setEditing(true)} className="h-9 shrink-0 px-3 font-bold disabled:opacity-40"
+          style={{ borderRadius: 8, backgroundColor: CARD, color: BRAND_D, fontSize: TYPE.caption, border: `1px solid ${LINE}` }} data-pay-account-edit>{line ? "고치기" : "계좌 적기"}</button>}
+      </div>
+      {errorCode ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: WARN }}>계좌를 읽지 못했어요 (코드 {errorCode}). 금액은 그대로예요.</p> : null}
+      {copied === "blocked" ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: WARN }}>이 브라우저가 복사를 막았어요 (코드 clipboard_blocked). 번호를 직접 선택해 복사해 주세요.</p> : null}
+      {editing ? (
+        <div className="mt-2 space-y-1.5" data-pay-account-form>
+          <div className="grid gap-1.5" style={{ gridTemplateColumns: "minmax(0, 2fr) minmax(0, 3fr)" }}>
+            <input style={input} placeholder="은행 (예: 국민)" maxLength={30} value={draft.bankName} aria-label="은행명" onChange={(event) => setDraft({ ...draft, bankName: event.target.value })} />
+            <input style={input} inputMode="numeric" placeholder="계좌번호" maxLength={40} value={draft.accountNumber} aria-label="계좌번호" onChange={(event) => setDraft({ ...draft, accountNumber: event.target.value })} />
+          </div>
+          <input style={input} placeholder="예금주 (강사 이름과 다를 때)" maxLength={30} value={draft.holder} aria-label="예금주" onChange={(event) => setDraft({ ...draft, holder: event.target.value })} />
+          {tried && errors.length ? <p style={{ fontSize: TYPE.caption, color: WARN }}>{errors.map((item) => `${item.text} (${item.code})`).join(" · ")}</p> : null}
+          <div className="grid grid-cols-2 gap-1.5">
+            <button type="button" disabled={busy} onClick={submit} className="h-10 font-bold disabled:opacity-40" style={{ borderRadius: 8, backgroundColor: BRAND_D, color: "#fff", fontSize: TYPE.caption }} data-pay-account-save>저장</button>
+            <button type="button" onClick={() => { setEditing(false); setTried(false); setDraft({ bankName: account?.bankName || "", accountNumber: account?.accountNumber || "", holder: account?.holder || "" }); }}
+              className="h-10 font-bold" style={{ borderRadius: 8, backgroundColor: CARD, color: SUB, fontSize: TYPE.caption }}>그만두기</button>
+          </div>
+          <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>대표 · 총괄만 봐요. 세 칸을 다 비우고 저장하면 지워져요.</p>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /* ── 강사별 확정 · 보류 (2026-12-02 대표 "확정된 강사는 확정 버튼, 보류 버튼도") ──
    급여 집계를 보면서 한 명씩 남기는 표시다. 금액은 바뀌지 않고, 달 전체 [급여 확정] 은 그대로 서버가 한다.
    보류는 사유를 적을 수 있다(선택). 확정 뒤 실수령이 바뀌면 "확정 뒤 바뀜" -- 다시 확정을 누르면 지금 숫자로 남는다. */
@@ -25516,7 +25575,10 @@ function PayrollSummary({
   organization, locationStore, instructorStore, payrollStore, clientStore, passStore,
   onRetryOrganization, onToast, now = () => new Date(), initialState = null, currentUserId = "", onClosePay = fbClosePayMonth, onRunCheck = fbRunPayCheck,
 }) {
-  const [month, setMonth] = useState(initialState?.month || currentMonth(now()));
+  /* 처음 여는 달 (2026-12-02 대표 "들어갈 때마다 12월이 떠서 헷갈림"): 15일까지는 지난달, 고른 달은 그룹수업 화면과 함께 기억 (pay-month.js).
+     화면 견본(initialState)은 예전처럼 now() 의 달. */
+  const [month, setMonthState] = useState(initialState?.month || (initialState ? currentMonth(now()) : initialPayMonth(now())));
+  const setMonth = (next) => { rememberPayMonth(next); setMonthState(next); };
   const [summary, setSummary] = useState(initialState?.summary || null);
   const [instructors, setInstructors] = useState(initialState?.instructors || []);
   const [locations, setLocations] = useState(initialState?.locations || []);
@@ -25566,7 +25628,7 @@ function PayrollSummary({
       /* 심사용 회원을 빼려면 명부가 필요하다 -- 원장 항목에는 그 표시가
          없다. 이 화면이 예전에는 명부를 읽지 않았고, 읽기 한 번이 느는 대신
          가짜 회차가 강사 급여에 섞이지 않는다. */
-      const [payrollClients, instructorResult, locationResult, passResult, groupPayroll, salesMonthResult, fcMonthResult, adjustmentResult, payMonthResult, statementResult, taxResult, runResult, checkResult, ackResult, reviewResult] = await Promise.all([
+      const [payrollClients, instructorResult, locationResult, passResult, groupPayroll, salesMonthResult, fcMonthResult, adjustmentResult, payMonthResult, statementResult, taxResult, runResult, checkResult, ackResult, reviewResult, accountResult] = await Promise.all([
         toleratingReadFailure(listClients(organizationId, { store: clientStore })),
         toleratingReadFailure(listMemberships(organizationId, { store: instructorStore })),
         toleratingReadFailure(listLocations(organizationId, { store: locationStore })),
@@ -25586,6 +25648,8 @@ function PayrollSummary({
         toleratingReadFailure(listPayCheckAcks(organizationId, month)),
         /* 강사별 확정 · 보류 (2026-12-02). 못 읽어도 금액은 그대로 -- 확정을 막지 않고 그 사실만 말한다. */
         toleratingReadFailure(listPayReviews(organizationId, month)),
+        /* 급여 계좌 (2026-12-02). 못 읽어도 금액은 그대로 -- 계좌 칸에 그 사실만. */
+        toleratingReadFailure(listPayAccounts(organizationId)),
       ]);
       /* 집계보다 명부를 먼저 읽는다. 계정을 바꾼 강사를 한 사람으로 합치려면
          previousUids 가 있어야 하고, 그것은 소속 문서에만 있다 -- 나중에
@@ -25609,6 +25673,7 @@ function PayrollSummary({
         adjustments: adjustmentResult.items || [], payMonth: payMonthResult.items || null, statements: statementResult.items || [], tax: taxResult.items || null, runs: runResult.items || [],
         check: checkResult.items || null, acks: ackResult.items || [], checkErrorCode: checkResult.errorCode || ackResult.errorCode || "",
         reviews: reviewResult.items || [], reviewErrorCode: reviewResult.errorCode || "",
+        accounts: accountResult.items || [], accountErrorCode: accountResult.errorCode || "",
         errorCode: adjustmentResult.errorCode || payMonthResult.errorCode || statementResult.errorCode || taxResult.errorCode || "",
       });
       setNamesFailed(
@@ -25778,7 +25843,7 @@ function PayrollSummary({
   const downloadStatements = () => {
     try {
       const csv = payStatementCsv({ month, status: payStatus.label, revision: Number(payDocs.payMonth?.revision || 0),
-        rows: allInstructorRows.map((row) => ({ name: nameOfInstructor(row.instructorId), statement: statements.get(row.instructorId) })) });
+        rows: allInstructorRows.map((row) => ({ name: nameOfInstructor(row.instructorId), statement: statements.get(row.instructorId), account: accounts.get(row.instructorId) || null })) });
       const url = globalThis.URL.createObjectURL(new globalThis.Blob([csv], { type: "text/csv;charset=utf-8" }));
       const anchor = globalThis.document.createElement("a");
       anchor.href = url;
@@ -25792,6 +25857,20 @@ function PayrollSummary({
   const reopenMonth = () => {
     if (!reopenWhy.trim()) { setPayMessage("되돌리는 사유를 적어 주세요 (코드 reopen_reason_required)"); return undefined; }
     return payWrite("reopen", async () => { await reopenPayMonth(organizationId, month, reopenWhy, { uid: currentUid }); setReopenWhy(""); });
+  };
+  /* 급여 계좌 (2026-12-02). 대표 · 총괄만 -- 이 화면이 대표급 화면이다. */
+  const accounts = payAccountsByInstructor(payDocs.accounts, canonicalInstructorId);
+  const saveAccount = (instructorId) => (draft) => {
+    setPayBusy(true); setPayMessage("");
+    return savePayAccount(organizationId, instructorId, draft, { uid: currentUid })
+      .then(reload)
+      .catch((error) => {
+        const code = String(error?.code || "unknown");
+        setPayMessage(`계좌를 저장하지 못했어요 (코드 ${code})`);
+        /* 계좌번호 · 은행명은 남기지 않는다 (CLAUDE.md 7). */
+        deviceLog("pay_account_write_failed", { feature: "pay_account", stage: "save", errorDomain: "firestore", errorCode: code, message: String(error?.message || "").slice(0, 200), appBuild: APP_BUILD_LABEL });
+      })
+      .finally(() => setPayBusy(false));
   };
   /* 강사별 확정 · 보류 (2026-12-02). 확정이면 지금 실수령을 같이 남긴다 -- 그 뒤 바뀌면 "확정 뒤 바뀜". */
   const reviewOf = (instructorId) => payReviewOf(payDocs.reviews, instructorId, { net: statements.get(instructorId)?.net ?? null, canonicalInstructorId });
@@ -25811,6 +25890,8 @@ function PayrollSummary({
   /* locationId: 지점 탭 · 지점 묶음에서 열면 그 지점. 명세는 사람 하나에 한 장(전 지점 합계)이고, 조정에 지점이 붙는다. */
   const statementSlotFor = (row, locationId = "") => (statements.get(row.instructorId) ? (
     <>
+      <PayAccountEditor key={`account/${row.instructorId}/${payAccountLine(accounts.get(row.instructorId))}`} account={accounts.get(row.instructorId) || null}
+        busy={payBusy} errorCode={payDocs.accountErrorCode || ""} onSave={saveAccount(row.instructorId)} />
       <PayReviewBar key={`${row.instructorId}/${reviewOf(row.instructorId).code}`} view={reviewOf(row.instructorId)} net={statements.get(row.instructorId).net}
         locked={payStatus.locked} busy={payBusy} errorCode={payDocs.reviewErrorCode || ""} onSave={saveReview(row.instructorId)} />
       <PayStatementSection compact statement={statements.get(row.instructorId)} month={month} status={payStatus} editable={!closeBlockers.length} busy={payBusy}
@@ -25995,6 +26076,11 @@ function PayrollSummary({
             { key: "net", label: "실수령", align: "right", sortValue: (row) => statements.get(row.instructorId)?.net ?? null, render: (row) => (statements.get(row.instructorId)
               ? <span className="font-extrabold">₩{won(statements.get(row.instructorId).net)}</span>
               : <span className="font-bold" style={{ color: WARN }}>명세 없음</span>) },
+            /* 이체 계좌 (2026-12-02). 없으면 "계좌 없음" -- 고르면 오른쪽에서 적는다. */
+            { key: "account", label: "계좌", sortValue: (row) => payAccountLine(accounts.get(row.instructorId)) || null, render: (row) => {
+              const line = payAccountLine(accounts.get(row.instructorId));
+              return line ? <span style={{ whiteSpace: "nowrap" }} data-pay-account-cell>{line}</span> : <span style={{ color: FAINT }} data-pay-account-cell="none">계좌 없음</span>;
+            } },
           ] : []),
         ]} />
       </AggregateSplit>
@@ -26028,6 +26114,10 @@ function PayrollSummary({
             <ChevronRight size={16} className="mx-auto" />
           </button>
         </div>
+        {/* 어느 달 급여를 보고 있는지 한 번 더 (2026-12-02 대표 "12월이 떠서 헷갈림"). */}
+        <p className="mt-1 text-center font-bold" style={{ fontSize: TYPE.caption, color: month === thisMonth ? SUB : BRAND_D }} data-pay-month-period>
+          {payPeriodLabel(month)}{month === thisMonth ? " · 이번 달 (아직 진행 중)" : ""}
+        </p>
         <p className="mt-2 text-center" style={{ fontSize: TYPE.caption, color: SUB }}>
           수업이 일어난 날 기준입니다. 늦게 입력한 건도 그 수업의 달에 들어갑니다.
         </p>
@@ -34998,6 +35088,12 @@ export function createAppScreenSmokeCases() {
         { id: "adj-a", instructorId: "u2", month: "2026-10", amount: -10000, reason: "교구 파손", createdAt: new Date(2026, 9, 2) }],
         payMonth: null, statements: [], tax: null, errorCode: "",
         reviews: [{ instructorId: "u1", status: "confirmed" }, { instructorId: "u2", status: "held", reason: "대타 시간 확인 중" }] },
+    }) },
+    /* 급여 계좌 (2026-12-02): u1 은 계좌 있음, u2 는 없음 -- 전 지점 합계 표에 "계좌" 칸, 오른쪽 상세에 이체 계좌. */
+    { name: "급여 집계 · 계좌 · PC", element: payrollSummary(smokeOwner, {
+      summary: smokePayroll, ...smokePayrollNames, wide: true, selected: "u1",
+      payDocs: { adjustments: [], payMonth: null, statements: [], tax: null, errorCode: "", reviews: [],
+        accounts: [{ instructorId: "u1", bankName: "국민", accountNumber: "123-4567-8901", holder: "" }] },
     }) },
     { name: "급여 집계 · 두 지점 · 확정 보류", element: payrollSummary(smokeOwner, {
       ...smokePayrollNames, open: "centum/u2",

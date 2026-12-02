@@ -514,6 +514,7 @@ test("all primary tabs and detail surfaces render without a ReferenceError", asy
     "급여 집계 · 두 지점",
     "급여 집계 · 두 지점 · PC",
     "급여 집계 · 두 지점 · 지점 조정 · PC",
+    "급여 집계 · 계좌 · PC",
     "급여 집계 · 두 지점 · 확정 보류",
     "급여 집계 · 수업료 외 · PC",
     "급여 집계 · 수업료 외",
@@ -4169,4 +4170,13 @@ test("급여 집계: 지점 탭에서도 조정 · 강사별 확정 · 보류 (2
   const phone = markupOf("급여 집계 · 두 지점 · 확정 보류");
   assert.match(phone, /data-pay-adjust-location="센텀점"/, "폰의 지점 묶음에서도 조정");
   assert.match(phone, /data-payroll-row-review="held"/, "펼치기 전 줄에도 보류 칩");
+});
+
+test("급여 집계: 강사 계좌가 표와 상세에 (2026-12-02 대표)", async (t) => {
+  const markupOf = await issueScreens(t);
+  const pay = markupOf("급여 집계 · 계좌 · PC");
+  assert.match(pay, /국민 123-4567-8901/, "표 · 상세에 계좌");
+  assert.match(pay, /data-pay-account-cell="none"/, "계좌 없는 강사는 계좌 없음");
+  assert.match(pay, /data-pay-account="set"/);
+  assert.match(pay, /data-pay-month-period/, "어느 달 급여인지 한 줄 더");
 });

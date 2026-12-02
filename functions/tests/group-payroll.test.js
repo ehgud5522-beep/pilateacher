@@ -75,10 +75,19 @@ test("FC can save only their branches and a failed batch leaves every instructor
   await assert.rejects(call("fc", "save", { locationId: "west", revision: 0, edits: [edit("other", 1, 0)] }), { httpsCode: "permission-denied" });
   await assert.rejects(call("teacher", "list", { locationId: "east" }), { httpsCode: "permission-denied" });
   await assert.rejects(call("fc", "save", { locationId: "east", revision: 0, edits: [edit("teacher", 2, 3), edit("unpriced", 1, 0)] }), { message: "group_payroll_rate" });
-  await assert.rejects(call("fc", "save", { locationId: "east", revision: 0, edits: [edit("other", 0, 1)] }), { message: "group_payroll_instructor" });
-  assert.deepEqual(await call("fc", "list", { locationId: "east" }), { revision: 0, rows: [], monthRates: { teacher: 45000, unpriced: 0 } });
+  assert.deepEqual(await call("fc", "list", { locationId: "east" }), { revision: 0, rows: [], monthRates: { teacher: 45000, other: 30000, unpriced: 0 } });
   assert.deepEqual((await call("fc", "save", { locationId: "east", revision: 0, edits: [edit("unpriced", 0, 2)] })).rows,
     [{ ...edit("unpriced", 0, 2), fullRate: 0 }]);
+});
+
+/* 2026-12-02 대표: "노난영 강사가 반송 · 대원 두 군데서 수업" -- 다른 지점 소속 강사도 이 지점 그룹 급여에 넣는다. 활성 강사만. */
+test("an instructor based at another branch can be paid for group classes here; inactive or non-instructor members cannot", async () => {
+  const { call, data } = fixture();
+  const saved = await call("fc", "save", { locationId: "east", revision: 0, edits: [edit("other", 2, 1)] });
+  assert.deepEqual(saved.rows, [{ ...edit("other", 2, 1), fullRate: 30000 }], "west 소속 강사를 east 에 그 강사 풀방 금액으로");
+  data.set("memberships/studio_gone", { organizationId: "studio", userId: "gone", status: "inactive", role: "instructor", locationId: "west", fullRoomRate: 30000 });
+  await assert.rejects(call("fc", "save", { locationId: "east", revision: 1, edits: [edit("gone", 1, 0)] }), { message: "group_payroll_instructor" });
+  await assert.rejects(call("fc", "save", { locationId: "east", revision: 1, edits: [edit("fc", 1, 0)] }), { message: "group_payroll_instructor" });
 });
 
 /* 2026-12-01 대표: 풀방금액이 오른 강사의 11월 그룹 수를 12월 1일에 넣으면 12월(새) 금액이 박혔다. 이제 그 달 말일 기준. */

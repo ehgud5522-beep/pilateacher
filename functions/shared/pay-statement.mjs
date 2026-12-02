@@ -137,15 +137,17 @@ const csvText = (value) => {
   return /[",\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 };
 /**
- * @param {{ month: string, status: string, revision?: number, rows: { name: string, statement: any }[] }} input
+ * @param {{ month: string, status: string, revision?: number, rows: { name: string, statement: any, account?: { bankName?: string, accountNumber?: string, holder?: string } | null }[] }} input
  */
 export function payStatementCsv({ month, status, revision = 0, rows }) {
-  const head = ["월", "지급일", "상태", "회차", "강사", "수업료", "수업료 외", "조정", "세전", "소득세", "지방세", "공제 합", "세금 종류", "실수령(공제 없음은 지급액)"];
+  /* 은행 · 계좌번호 · 예금주 (2026-12-02): 이체할 때 이 파일 하나로 끝나게. 없으면 빈칸. 계좌번호는 적은 그대로(- 포함). */
+  const head = ["월", "지급일", "상태", "회차", "강사", "수업료", "수업료 외", "조정", "세전", "소득세", "지방세", "공제 합", "세금 종류", "실수령(공제 없음은 지급액)", "은행", "계좌번호", "예금주"];
   const lines = [head.join(",")];
-  for (const { name, statement } of rows || []) {
+  for (const { name, statement, account } of rows || []) {
     if (!statement) continue;
     lines.push([month, paydayOf(month).date, status, revision || "", name, statement.lessons, statement.extras, statement.adjustTotal, statement.gross,
-      statement.tax.incomeTax, statement.tax.localTax, statement.tax.total, statement.taxType === TAX_TYPE.NONE ? "공제 없음" : "3.3%", statement.net].map(csvText).join(","));
+      statement.tax.incomeTax, statement.tax.localTax, statement.tax.total, statement.taxType === TAX_TYPE.NONE ? "공제 없음" : "3.3%", statement.net,
+      String(account?.bankName || ""), String(account?.accountNumber || ""), String(account?.holder || "")].map(csvText).join(","));
   }
   return `\uFEFF${lines.join("\n")}`;
 }

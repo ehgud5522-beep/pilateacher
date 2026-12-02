@@ -385,7 +385,12 @@ export function entryProblems(entry) {
      1. 둘 다 같은 기록(recordId -- 앱이 채운 발급 · 세션업 후보)을 가리키면 짝
      2. 아니면 같은 회원 · 같은 구분 · 같은 환불 달 중 결제일 · 금액까지 같은 줄
      3. 그래도 없으면 같은 회원 · 같은 구분 · 같은 환불 달 (결제일 오타도 짝은 짓고 "다름" 으로 보인다)
-   짝이 된 두 줄은 금액 · 구분 · 반반 · OT · 결제일 · 환불 달이 모두 같아야 "같음". 짝 없는 줄이 하나라도 있으면 확정 못 한다. */
+     4. 그래도 없으면 **회원 이름이 같은** 줄 (2026-12-02 곽소형 · 김민정: 강사는 담당 목록에 없는 회원을 이름으로 쳐 넣었고
+        사무실은 명부에서 골라 넣어, 결제일 · 구분 · 금액이 다 같은데 "강사만 넣음" + "사무실만 넣음" 둘로 갈렸다).
+        이름은 nameOf(clientId) -- 넘기지 않으면 이 단계는 없다(예전과 같다).
+        한쪽은 이름만 · 다른 쪽은 명부의 그 이름이면 같은 회원으로 본다. 둘 다 명부에서 골랐는데 다른 기록이면 짝은 짓되 "회원" 이 다름 --
+        동명이인일 수 있어 저절로 같다고 하지 않는다 (2026-11-30 김민서 건).
+   짝이 된 두 줄은 금액 · 구분 · 반반 · OT · 결제일 · 환불 달(+ 위의 회원)이 모두 같아야 "같음". 짝 없는 줄이 하나라도 있으면 확정 못 한다. */
 
 export const PAIR = Object.freeze({
   AGREED: "agreed",
@@ -413,27 +418,38 @@ export const normalizeMemberLabel = (value) => text(value).replace(/\s+/g, "").r
 const memberKey = (entry) => text(entry?.clientId) || `label:${normalizeMemberLabel(entry?.memberLabel)}`;
 const looseKey = (entry) => [memberKey(entry), text(entry?.kind), text(entry?.refundOfMonth)].join("|");
 const order = (left, right) => text(left.paidOn).localeCompare(text(right.paidOn)) || text(left.id).localeCompare(text(right.id));
+export const MEMBER_DIFF = Object.freeze({ field: "clientId", label: "회원 (같은 이름 · 다른 기록)" });
 
 /**
  * @param {any[]} entries  강사 한 명 · 한 달의 두 쪽 줄 전부
+ * @param {{ nameOf?: (clientId: string) => string }} [options]  명부 이름 -- 이름만 쓴 줄과 명부에서 고른 줄을 맞출 때 (위 4)
  * @returns {{ pairs: Array<{ code: string, instructor: any, office: any, diffs: Array<{ field: string, label: string }> }>,
  *             counts: Record<string, number>, canConfirm: boolean }}
  */
-export function pairSalesEntries(entries) {
+export function pairSalesEntries(entries, { nameOf = null } = {}) {
   const list = (Array.isArray(entries) ? entries : []).filter(Boolean);
   const mine = list.filter((entry) => text(entry.side) === SALES_SIDE.INSTRUCTOR).sort(order);
   const office = list.filter((entry) => text(entry.side) === SALES_SIDE.OFFICE).sort(order);
   const used = new Set();
   const free = (predicate) => office.find((row) => !used.has(row) && predicate(row));
+  const nameKey = (entry) => {
+    if (typeof nameOf !== "function") return "";
+    return normalizeMemberLabel(text(entry?.clientId) ? nameOf(text(entry.clientId)) : entry?.memberLabel);
+  };
   const pairs = [];
   for (const row of mine) {
+    const sameName = (other) => nameKey(other) && nameKey(other) === nameKey(row) && text(other.kind) === text(row.kind) && text(other.refundOfMonth) === text(row.refundOfMonth);
     const match = (text(row.recordId) && free((other) => text(other.recordId) === text(row.recordId)))
       || free((other) => looseKey(other) === looseKey(row) && text(other.paidOn) === text(row.paidOn) && intOf(other.amount) === intOf(row.amount))
       || free((other) => looseKey(other) === looseKey(row))
+      || free((other) => sameName(other) && text(other.paidOn) === text(row.paidOn) && intOf(other.amount) === intOf(row.amount))
+      || free(sameName)
       || null;
     if (!match) { pairs.push({ code: PAIR.INSTRUCTOR_ONLY, instructor: row, office: null, diffs: [] }); continue; }
     used.add(match);
     const diffs = COMPARED_FIELDS.filter(([field]) => normalized(row, field) !== normalized(match, field)).map(([field, label]) => ({ field, label }));
+    /* 둘 다 명부에서 골랐는데 다른 기록 -- 이름이 같아도 같다고 하지 않는다. 한쪽이 이름만이면 그 이름이 곧 이 회원이다. */
+    if (text(row.clientId) && text(match.clientId) && text(row.clientId) !== text(match.clientId)) diffs.unshift({ ...MEMBER_DIFF });
     pairs.push({ code: diffs.length ? PAIR.DIFFERS : PAIR.AGREED, instructor: row, office: match, diffs });
   }
   for (const row of office) if (!used.has(row)) pairs.push({ code: PAIR.OFFICE_ONLY, instructor: null, office: row, diffs: [] });

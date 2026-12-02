@@ -1,3 +1,16 @@
+## 2026-12-02 — 매출 인센: 이름만 쓴 줄 ↔ 명부에서 고른 줄이 짝을 못 짓던 것 (곽소형 · 김민정) (PR, 병합 · 배포 전)
+
+대표(캡처): 곽소형 강사 장부 김민정 -- 강사 "2026-11-24 · OT · 454,545원 · OT 10% 안 받음" 과 사무실 같은 줄이 "강사만 넣음" + "FC · 대표만 넣음" 으로 갈림, 어긋남 2.
+- **원인**: 짝은 회원(clientId, 없으면 쓴 이름) · 구분 · 환불 달로 찾는다. 사무실은 명부에서 골랐고(앱 기록 "양도 · 이관" 이 붙음 = clientId 있음),
+  강사는 담당 목록에 없는 회원이라 이름을 쳐 넣었다(clientId 없음). 화면 이름에 "· 담당 · 뒷자리" 꼬리표가 없었으니 명부의 김민정은 한 명 -- 동명이인 아님.
+  그래서 결제일 · 구분 · 금액이 같아도 영영 짝이 안 됐다. 사무실 줄을 고쳐도 소용없었음.
+- **고침** (`functions/shared/sales-incentive.mjs` `pairSalesEntries(entries, { nameOf })` 4번): 짝이 없으면 **회원 이름이 같은** 줄(구분 · 환불 달 같음)과 짝짓는다.
+  한쪽이 이름만이면 같은 회원(→ 나머지 같으면 "두 쪽이 같음"). 둘 다 명부의 다른 기록이면 짝은 짓되 "회원 (같은 이름 · 다른 기록)" 다름 -- 11-30 김민서 건처럼 동명이인일 수 있어서.
+  화면(sales-board `salesBoardRows` nameOfClient) · 서버 확정(`confirmSalesMonth` 가 줄이 가리키는 clients 이름을 트랜잭션에서 읽음) 둘 다.
+- **Functions 배포(`confirmSalesMonth`)와 웹 배포가 같이 있어야** 화면이 "같음" 이고 확정도 된다. 웹만 나가면 화면은 같음인데 확정 누르면 sides_differ.
+- 남은 것: 강사가 담당 목록에 없는 회원을 왜 못 고르는지(양도 · 이관 회원의 instructorIds) 는 안 봄.
+- 시험: `tests/payroll/sales-namesake.test.js`, `functions/tests/sales-confirm.test.js`.
+
 ## 2026-12-02 — 그룹 급여에 다른 지점 강사 · 강사 급여 계좌 · 급여 화면이 지난달부터 (PR #330, 병합 · 규칙 · Functions · 웹 배포 완료)
 
 - **배포 (대표 지시)**: 규칙(운영본과 비교 -- 차이는 payAccounts 16줄뿐) → `functions:manageGroupPayroll` (config firebase.ai-gateway.json) → 웹 `bcaf0b1`

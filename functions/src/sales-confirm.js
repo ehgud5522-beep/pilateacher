@@ -111,7 +111,11 @@ function createSalesConfirmService({ firestore, membershipId, isOwnerLevel, now 
       const current = monthSnapshot.exists ? monthSnapshot.data() : null;
       if (current?.status === "confirmed") return { kind: "already_confirmed" };
       const entries = rowsOf(await tx.get(entriesQuery(key)));
-      const { pairs, counts, canConfirm } = shared.pairSalesEntries(entries);
+      /* 명부 이름 (2026-12-02): 이름만 쓴 줄과 명부에서 고른 줄을 화면과 같게 짝짓는다 (shared.pairSalesEntries 4번). 줄이 가리키는 회원만 읽는다. */
+      const clientIds = [...new Set(entries.map((entry) => text(entry.clientId)).filter((id) => id && !id.includes("/")))];
+      const clientDocs = clientIds.length ? await tx.getAll(...clientIds.map((id) => firestore.doc(`organizations/${org}/clients/${id}`))) : [];
+      const clientNames = new Map(clientDocs.filter((document) => document.exists).map((document) => [document.id, text(document.data()?.name)]));
+      const { pairs, counts, canConfirm } = shared.pairSalesEntries(entries, { nameOf: (id) => clientNames.get(text(id)) || "" });
       if (!canConfirm) return { kind: "sides_differ", current, pairs, counts };
       /* 그룹은 FC 반반 매출이 없다 -- 화면 · 규칙이 막지만 예전에 넣은 줄 · 옛 앱이 남았을 수 있다. */
       const halfGroups = entries.filter((entry) => shared.entryProblems(entry).includes("share_not_for_group"));

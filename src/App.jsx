@@ -29811,7 +29811,9 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
     }
   }, [organizationId, month, instructorStore, passStore, clientStore, organization, ownerView, currentUserId]);
   useEffect(() => { if (!initialState) load(); }, [load, initialState]);
-  const rows = data ? salesBoardRows({ instructors: data.teachers, entriesByInstructor: data.entriesByInstructor, monthsByInstructor: data.monthsByInstructor, month, viewerUid: currentUserId, alsoInclude: data.fcInstructorIds }) : [];
+  const clientNames = useMemo(() => new Map((data?.clients || []).map((item) => [String(item?.id || "").trim(), String(item?.name || "")])), [data]);
+  const rows = data ? salesBoardRows({ instructors: data.teachers, entriesByInstructor: data.entriesByInstructor, monthsByInstructor: data.monthsByInstructor, month, viewerUid: currentUserId, alsoInclude: data.fcInstructorIds,
+    nameOfClient: (id) => clientNames.get(String(id || "").trim()) || "" }) : [];
   const groups = data ? groupRowsByBranch(rows, { instructors: data.teachers, locations: data.locations || [], canonicalInstructorId: canonicalInstructorIdFrom(data.teachers) }) : [];
   const branchId = pickBranch(groups, branch);
   const shown = groups.length > 1 ? (groups.find((group) => group.id === branchId)?.rows || []) : rows;

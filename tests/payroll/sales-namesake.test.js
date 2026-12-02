@@ -55,3 +55,24 @@ test("the editor uses the namesake choices and blocks saving an ambiguous name; 
   assert.doesNotMatch(editor, /String\(item\.name \|\| ""\)\.trim\(\) === value\.trim\(\)/, "no first-name-wins lookup");
   assert.match(app, /clients=\{data\.clients\} busy=\{busy\} month=\{month\} nameOfInstructor=\{nameOfTeacher\}/);
 });
+
+/* 2026-12-02 곽소형 · 김민정: 강사는 담당 목록에 없는 회원을 이름으로 쳐 넣었고 사무실은 명부에서 골랐다 -- 결제일 · 구분 · 금액이 다 같은데
+   "강사만 넣음" + "사무실만 넣음" 둘로 갈렸다. 명부 이름을 넘기면 같은 회원으로 짝짓는다. */
+test("이름만 쓴 줄 ↔ 명부에서 고른 같은 이름: 짝이 되어 같음 · 명부 두 기록이면 '회원' 다름 · 이름을 안 넘기면 예전처럼", async () => {
+  const { pairSalesEntries, PAIR, MEMBER_DIFF } = await import("../../functions/shared/sales-incentive.mjs");
+  const line = (id, side, extra) => ({ id, side, instructorId: "t", month: "2026-11", paidOn: "2026-11-24", kind: "ot", amount: 454545, share: 1, ot: false, clientId: "", memberLabel: "", recordId: "", refundOfMonth: "", ...extra });
+  const names = { c1: "김민정", c2: "김민정", c3: "이영희" };
+  const nameOf = (id) => names[id] || "";
+  const typed = [line("i", "instructor", { memberLabel: "김민정 회원" }), line("o", "office", { clientId: "c1" })];
+  assert.deepEqual(pairSalesEntries(typed, { nameOf }).pairs.map((pair) => pair.code), [PAIR.AGREED]);
+  assert.equal(pairSalesEntries(typed, { nameOf }).canConfirm, true);
+  assert.deepEqual(pairSalesEntries(typed).pairs.map((pair) => pair.code), [PAIR.INSTRUCTOR_ONLY, PAIR.OFFICE_ONLY], "이름을 안 넘기면 예전처럼");
+  const twoRecords = pairSalesEntries([line("i", "instructor", { clientId: "c2" }), line("o", "office", { clientId: "c1" })], { nameOf });
+  assert.deepEqual(twoRecords.pairs.map((pair) => [pair.code, pair.diffs.map((diff) => diff.label)]), [[PAIR.DIFFERS, [MEMBER_DIFF.label]]], "동명이인일 수 있어 같다고 하지 않는다");
+  const otherPerson = pairSalesEntries([line("i", "instructor", { memberLabel: "김민정" }), line("o", "office", { clientId: "c3" })], { nameOf });
+  assert.deepEqual(otherPerson.pairs.map((pair) => pair.code), [PAIR.INSTRUCTOR_ONLY, PAIR.OFFICE_ONLY], "이름이 다르면 짝 없음");
+  const otherKind = pairSalesEntries([line("i", "instructor", { memberLabel: "김민정" }), line("o", "office", { clientId: "c1", kind: "repurchase" })], { nameOf });
+  assert.deepEqual(otherKind.pairs.map((pair) => pair.code), [PAIR.INSTRUCTOR_ONLY, PAIR.OFFICE_ONLY], "구분이 다르면 (예전처럼) 짝 없음");
+  const otherAmount = pairSalesEntries([line("i", "instructor", { memberLabel: "김민정" }), line("o", "office", { clientId: "c1", amount: 400000 })], { nameOf });
+  assert.deepEqual(otherAmount.pairs.map((pair) => [pair.code, pair.diffs.map((diff) => diff.field)]), [[PAIR.DIFFERS, ["amount"]]], "금액만 다르면 짝 짓고 금액 다름");
+});

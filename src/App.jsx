@@ -465,6 +465,7 @@ import {
 } from "./data/repositories/pay-statement-repository.js";
 import { payAccountErrors, payAccountLine, payAccountsByInstructor } from "./features/payroll/pay-account.js";
 import { initialPayMonth, rememberPayMonth } from "./features/payroll/pay-month.js";
+import { laterDeltaByPass, monthSessionsByPass, passProgressAtMonthEnd, passProgressLine } from "./features/payroll/pass-progress.js";
 import { PAY_REVIEW, adjustmentLabel, adjustmentsAtLocation, payReviewCounts, payReviewOf } from "./features/payroll/pay-review.js";
 import { nextAggregateSort, sortAggregateRows } from "./features/records/aggregate-table.js";
 import { listRecentMemberSummaries, readClientName, readMemberSummary } from "./data/repositories/member-summary-repository.js";
@@ -24633,7 +24634,7 @@ function PayrollPriceRow({ row }) {
 }
 
 /** 회원 한 줄. 누르면 그 회차들의 날짜가 선다. */
-function PayrollClientRow({ row, clientName, passName, open, onToggle }) {
+function PayrollClientRow({ row, clientName, passName, progress = "", open, onToggle }) {
   return (
     <div style={{ borderTop: `1px solid ${LINE}` }}>
       <button type="button" onClick={onToggle} className="w-full text-left" style={{ padding: "7px 0" }}>
@@ -24656,6 +24657,10 @@ function PayrollClientRow({ row, clientName, passName, open, onToggle }) {
         <p className="truncate tabular-nums" style={{ fontSize: TYPE.caption, color: SUB, paddingLeft: 20 }}>
           {passName}{" · ₩"}{won(row.unitPrice)}
         </p>
+        {/* 종이 세션 카드와 맞춰 보는 줄 (2026-12-02 대표). 회차 · 그 달 말일 잔여 · 총 횟수. */}
+        {progress ? (
+          <p className="tabular-nums" style={{ fontSize: TYPE.caption, fontWeight: 700, color: BRAND_D, paddingLeft: 20, overflowWrap: "anywhere" }} data-pass-progress>{progress}</p>
+        ) : null}
       </button>
       {open ? (
         <div className="pb-1.5" style={{ paddingLeft: 20 }}>
@@ -24676,7 +24681,7 @@ function PayrollClientRow({ row, clientName, passName, open, onToggle }) {
 function PayrollInstructorRow({
   row, name, badge, open, onToggle, extras = null, statementSlot = null, review = null,
   nameOfClient = (id) => id, nameOfPass = (passId, category) => category || passId,
-  onDownload, nameOfLocation = (id) => id, initialView = PAYROLL_VIEW.PRICE, initialOpenClient = "",
+  onDownload, nameOfLocation = (id) => id, initialView = PAYROLL_VIEW.PRICE, initialOpenClient = "", progressOf = () => "",
 }) {
   const [view, setView] = useState(initialView);
   const [openClient, setOpenClient] = useState(initialOpenClient);
@@ -24741,6 +24746,7 @@ function PayrollInstructorRow({
               <PayrollClientRow key={item.key} row={item}
                 clientName={nameOfClient(item.clientId)}
                 passName={nameOfPass(item.passId, item.category)}
+                progress={progressOf(item.passId)}
                 open={openClient === item.key}
                 onToggle={() => setOpenClient(openClient === item.key ? "" : item.key)} />
             ))
@@ -25600,6 +25606,8 @@ function PayrollSummary({
   const [reopenWhy, setReopenWhy] = useState("");
   /* 수업도 인센도 없는 강사에게 조정을 넣으려고 대표가 고른 강사 (화면에만). */
   const [manualPayRows, setManualPayRows] = useState([]);
+  /* 회원권별 그 달이 끝난 뒤 delta 합 -- null 이면 못 읽음 (pass-progress.js). */
+  const [passProgress, setPassProgress] = useState(initialState?.passProgress || { later: new Map(), errorCode: "" });
   const [askPaid, setAskPaid] = useState(false);
   const [loading, setLoading] = useState(!initialState);
   const [loadError, setLoadError] = useState(initialState?.loadError || "");
@@ -25662,8 +25670,14 @@ function PayrollSummary({
         canonicalInstructorId: canonicalInstructorIdFrom(instructorResult.items),
         groupRows: groupPayroll.rows,
       });
+      /* 회원별 줄의 "몇 회째 · 말일 잔여" (2026-12-02, pass-progress.js): 그 달이 끝난 뒤의 원장을 읽어 지금 잔여에서 되돌린다.
+         못 읽어도 급여는 그대로 -- 그때는 "지금 남은 N회" 만. 진행 중인 달이면 읽을 것이 없다. */
+      const laterResult = found.end.getTime() > now().getTime()
+        ? { items: [], failed: false, errorCode: "" }
+        : await toleratingReadFailure(loadOrganizationLedger(organizationId, { start: found.end, end: new Date(now().getTime() + 400 * 24 * 60 * 60 * 1000), store: payrollStore }));
       if (version !== requestVersion.current) return;
       setSummary(found);
+      setPassProgress({ later: laterResult.failed ? null : laterDeltaByPass(laterResult.items), errorCode: laterResult.errorCode || "" });
       setInstructors(instructorResult.items);
       setLocations(locationResult.items);
       setClients(payrollClients.items);
@@ -25720,6 +25734,14 @@ function PayrollSummary({
   }, [clients]);
   /* 회원권 이름. 못 찾으면 카테고리로 적는다 -- 이관 전 항목이나 그 사이에
      지워진 회원권이 그렇고, 그때 빈 칸을 두면 무슨 회원권인지 알 수 없다. */
+  /* 회원별 줄 둘째 줄 끝: "17~22회째 · 11월 끝 남은 8회 · 총 30회". */
+  const monthSessions = useMemo(() => monthSessionsByPass(summary), [summary]);
+  const progressOf = useCallback((passId) => {
+    const pass = passes.find((item) => String(item?.id || "") === String(passId || ""));
+    const later = passProgress.later ? (passProgress.later.get(String(passId || "")) || 0) : null;
+    const shown = String(summary?.month || month);
+    return passProgressLine(passProgressAtMonthEnd({ pass, monthSessions: monthSessions.get(String(passId || "")) || 0, laterDelta: later }), `${Number(shown.slice(5, 7))}월`);
+  }, [passes, passProgress, monthSessions, month, summary]);
   const nameOfPass = useCallback((passId, category) => {
     const found = passes.find((item) => String(item?.id || "") === String(passId || ""));
     if (found) return passTitle(found);
@@ -26037,7 +26059,7 @@ function PayrollSummary({
           <PayrollInstructorRow key={`${payGroup.id}/${payRow.instructorId}`} row={payRow} extras={allGroup ? extras.get(payRow.instructorId) || null : null}
             statementSlot={statementSlotFor(payRow, allGroup ? "" : payGroup.locationId)} review={reviewOf(payRow.instructorId)}
             name={nameOfInstructor(payRow.instructorId)} badge={badgeOfInstructor(payRow.instructorId)}
-            nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation}
+            nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation} progressOf={progressOf}
             open onToggle={() => {}}
             initialView={initialState?.view || PAYROLL_VIEW.PRICE} initialOpenClient={initialState?.openClient || ""}
             onDownload={() => download(payScope(payRow), nameOfInstructor(payRow.instructorId))} />
@@ -26172,6 +26194,13 @@ function PayrollSummary({
               </p>
             </section>
           ) : null}
+          {passProgress.errorCode ? (
+            <section style={sectionStyle}>
+              <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: WARN }} data-pass-progress-failed>
+                그 달 이후 기록을 읽지 못해 회원별 줄에 회차 · 말일 잔여 대신 지금 남은 횟수만 보여요 (코드 {passProgress.errorCode}). 금액은 그대로입니다.
+              </p>
+            </section>
+          ) : null}
           {extraDocs.errorCode ? (
             <section style={sectionStyle}>
               <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: WARN }} data-payroll-extras-failed>
@@ -26210,7 +26239,7 @@ function PayrollSummary({
                     statementSlot={statementSlotFor(row, location.locationId)} review={reviewOf(row.instructorId)}
                     name={nameOfInstructor(row.instructorId)}
                     badge={badgeOfInstructor(row.instructorId)}
-                    nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation}
+                    nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation} progressOf={progressOf}
                     open={open === `${location.locationId}/${row.instructorId}`}
                     initialView={initialState?.view || PAYROLL_VIEW.PRICE}
                     initialOpenClient={initialState?.openClient || ""}
@@ -26246,7 +26275,7 @@ function PayrollSummary({
                   <PayrollInstructorRow key={row.instructorId} row={row} extras={extras.get(row.instructorId) || null} statementSlot={statementSlotFor(row)} review={reviewOf(row.instructorId)}
                     name={nameOfInstructor(row.instructorId)}
                     badge={badgeOfInstructor(row.instructorId)}
-                    nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation}
+                    nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation} progressOf={progressOf}
                     open={open === `all/${row.instructorId}`}
                     initialView={initialState?.view || PAYROLL_VIEW.PRICE}
                     initialOpenClient={initialState?.openClient || ""}
@@ -33276,9 +33305,9 @@ export function createAppScreenSmokeCases() {
     }),
   ];
   const smokePayrollPasses = [
-    { id: "smoke-pass-a", productName: "1:1 PT 20회", category: "pt_1_1_repurchase_event", totalSessions: 20 },
-    { id: "smoke-pass-b", productName: "1:1 PT 10회", category: "pt_1_1_repurchase_normal", totalSessions: 10 },
-    { id: "smoke-pass-c", productName: "1:1 PT 30회", category: "pt_1_1_new", totalSessions: 30 },
+    { id: "smoke-pass-a", productName: "1:1 PT 20회", category: "pt_1_1_repurchase_event", totalSessions: 20, remainingCount: 9 },
+    { id: "smoke-pass-b", productName: "1:1 PT 10회", category: "pt_1_1_repurchase_normal", totalSessions: 10, remainingCount: 4 },
+    { id: "smoke-pass-c", productName: "1:1 PT 30회", category: "pt_1_1_new", totalSessions: 30, remainingCount: 22 },
   ];
   const smokePayrollOf = (entries) => ({
     month: "2026-09",

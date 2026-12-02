@@ -4180,3 +4180,10 @@ test("급여 집계: 강사 계좌가 표와 상세에 (2026-12-02 대표)", asy
   assert.match(pay, /data-pay-account="set"/);
   assert.match(pay, /data-pay-month-period/, "어느 달 급여인지 한 줄 더");
 });
+
+test("급여 집계 회원별: 회차 · 말일 잔여 · 총 횟수 한 줄 (2026-12-02 대표 -- 종이 세션 카드와 대조)", async (t) => {
+  const markupOf = await issueScreens(t);
+  const html = markupOf("급여 집계 · 회원별");
+  assert.match(html, /data-pass-progress/);
+  assert.match(html, /9월 끝 남은 \d+회 · 총 \d+회/);
+});

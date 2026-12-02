@@ -17940,6 +17940,7 @@ function PayAccountEditor({ account, busy = false, errorCode = "", onSave }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState({ bankName: account?.bankName || "", accountNumber: account?.accountNumber || "", holder: account?.holder || "" });
   const [tried, setTried] = useState(false);
+  const [copied, setCopied] = useState("");
   const line = payAccountLine(account);
   const errors = payAccountErrors(draft);
   const input = { height: 40, borderRadius: 8, border: `1px solid ${LINE}`, padding: "0 10px", fontSize: TYPE.caption, color: INK, backgroundColor: CARD, width: "100%", minWidth: 0 };
@@ -17954,10 +17955,22 @@ function PayAccountEditor({ account, busy = false, errorCode = "", onSave }) {
       <div className="flex flex-wrap items-center gap-2">
         <p className="shrink-0 font-bold" style={{ fontSize: TYPE.caption, color: INK }}>이체 계좌</p>
         <p className="min-w-0 flex-1 tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 700, color: line ? INK : FAINT, overflowWrap: "anywhere" }} data-pay-account-line>{line || "아직 없어요"}</p>
+        {/* PC 웹 뱅킹에 붙여 넣기 (2026-12-02 대표 "웹에서 하는 게 편함"). 복사가 막힌 브라우저면 그 사실을 말한다. */}
+        {line && !editing ? <button type="button" onClick={() => {
+          const number = String(account?.accountNumber || "");
+          const done = () => setCopied("copied");
+          try {
+            const pending = globalThis.navigator?.clipboard?.writeText?.(number);
+            if (pending?.then) pending.then(done, () => setCopied("blocked")); else setCopied("blocked");
+          } catch { setCopied("blocked"); }
+        }} className="h-9 shrink-0 px-3 font-bold" style={{ borderRadius: 8, backgroundColor: CARD, color: INK2, fontSize: TYPE.caption, border: `1px solid ${LINE}` }} data-pay-account-copy>
+          {copied === "copied" ? "복사됨" : "번호 복사"}
+        </button> : null}
         {editing ? null : <button type="button" disabled={busy} onClick={() => setEditing(true)} className="h-9 shrink-0 px-3 font-bold disabled:opacity-40"
           style={{ borderRadius: 8, backgroundColor: CARD, color: BRAND_D, fontSize: TYPE.caption, border: `1px solid ${LINE}` }} data-pay-account-edit>{line ? "고치기" : "계좌 적기"}</button>}
       </div>
       {errorCode ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: WARN }}>계좌를 읽지 못했어요 (코드 {errorCode}). 금액은 그대로예요.</p> : null}
+      {copied === "blocked" ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: WARN }}>이 브라우저가 복사를 막았어요 (코드 clipboard_blocked). 번호를 직접 선택해 복사해 주세요.</p> : null}
       {editing ? (
         <div className="mt-2 space-y-1.5" data-pay-account-form>
           <div className="grid gap-1.5" style={{ gridTemplateColumns: "minmax(0, 2fr) minmax(0, 3fr)" }}>

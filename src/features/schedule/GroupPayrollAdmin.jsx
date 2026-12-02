@@ -109,8 +109,11 @@ function GroupPayrollEditor({ organizationId, month, locationId, instructors, lo
       {!record && !error && <p className="text-sm">불러오는 중…</p>}
       {record && rows.length === 0 && <p className="text-sm">이 지점에 등록된 강사가 없습니다. 아래 [다른 지점 강사 추가] 로 고를 수 있어요.</p>}
       {record && rows.map((row) => (
-        <fieldset key={row.instructorId} disabled={busy} className="space-y-1 border-t border-[var(--line)] pt-2">
-          <p className="text-sm font-bold">{row.name}
+        /* PC(웹)에서는 한 강사가 한 줄 -- 이름 · 풀방 · 빈방 · 금액 (2026-12-02 대표 "웹에서 하는 게 편함"). 폰은 전처럼 쌓는다.
+           Tab 으로 풀방 → 빈방 → 다음 강사, Enter 는 저장. */
+        <fieldset key={row.instructorId} disabled={busy} className="border-t border-[var(--line)] pt-2" data-group-row={row.instructorId}>
+          <div className="space-y-1 md:grid md:items-end md:gap-3 md:space-y-0" style={{ gridTemplateColumns: "minmax(0, 1.3fr) minmax(0, 2fr) 9rem" }}>
+          <p className="text-sm font-bold md:pb-2">{row.name}
             {row.homeLabel ? <span className="ml-1.5 rounded-full px-1.5 py-0.5 text-xs font-bold" style={{ backgroundColor: "var(--canvas)", color: "var(--ink2)" }} data-group-other-branch>다른 지점 · {row.homeLabel}</span> : null}
           </p>
           {row.staleRate ? (
@@ -133,9 +136,10 @@ function GroupPayrollEditor({ organizationId, month, locationId, instructors, lo
               </label>
             ))}
           </div>
-          <p className="text-right text-sm font-bold">
+          <p className="text-right text-sm font-bold tabular-nums md:pb-2">
             {row.fullCount > 0 && !row.fullRate ? "풀방 단가를 먼저 설정해 주세요" : `${won(groupPayrollAmount(row))}원`}
           </p>
+          </div>
         </fieldset>
       ))}
       {record && addable.length > 0 && (

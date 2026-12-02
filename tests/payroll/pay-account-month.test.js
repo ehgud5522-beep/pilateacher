@@ -18,15 +18,19 @@ test("처음 여는 달: 15일까지는 지난달, 16일부터 이번 달 · 1�
   assert.equal(settlementMonth(new Date(2027, 0, 3)), "2026-12");
 });
 
-test("고른 달은 기억 (급여 집계 ↔ 그룹수업) · 이번 달보다 늦은 값 · 깨진 값은 무시 · 저장이 막혀도 동작", () => {
+test("고른 달은 하루 기억 (급여 집계 ↔ 그룹수업, PC 웹의 다른 탭 · 새로고침) · 하루 지나면 날짜 규칙 · 늦은 달 · 깨진 값 · 저장이 막혀도 동작", () => {
   const store = memoryStore();
-  assert.equal(initialPayMonth(new Date(2026, 11, 20), store), "2026-12");
-  rememberPayMonth("2026-11", store);
-  assert.equal(initialPayMonth(new Date(2026, 11, 20), store), "2026-11", "16일 뒤에도 고른 11월");
-  rememberPayMonth("2027-03", store);
-  assert.equal(initialPayMonth(new Date(2026, 11, 20), store), "2026-12", "아직 안 온 달은 무시");
-  rememberPayMonth("엉망", store);
-  assert.equal(initialPayMonth(new Date(2026, 11, 20), store), "2026-12", "깨진 값은 저장하지 않는다");
+  const day = new Date(2026, 11, 20, 10);
+  assert.equal(initialPayMonth(day, store), "2026-12");
+  rememberPayMonth("2026-11", store, day);
+  assert.equal(initialPayMonth(new Date(2026, 11, 20, 18), store), "2026-11", "16일 뒤에도 그날 고른 11월");
+  assert.equal(initialPayMonth(new Date(2026, 11, 21, 11), store), "2026-12", "하루 지나면 날짜 규칙");
+  rememberPayMonth("2027-03", store, day);
+  assert.equal(initialPayMonth(day, store), "2026-12", "아직 안 온 달은 무시");
+  rememberPayMonth("엉망", store, day);
+  assert.equal(initialPayMonth(day, store), "2026-12", "깨진 값은 저장하지 않는다");
+  store.setItem("pilateacher.payMonth", "{깨진 json");
+  assert.equal(initialPayMonth(new Date(2026, 11, 2), store), "2026-11");
   const broken = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
   assert.equal(initialPayMonth(new Date(2026, 11, 2), broken), "2026-11");
   assert.doesNotThrow(() => rememberPayMonth("2026-11", broken));

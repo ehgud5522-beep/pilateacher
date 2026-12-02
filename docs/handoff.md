@@ -1,4 +1,4 @@
-## 2026-12-02 — 급여 집계: 지점 탭에서도 조정 · 강사별 확정 / 보류 버튼 (PR, 병합 · 배포 전)
+## 2026-12-02 — 급여 집계: 지점 탭에서도 조정 · 강사별 확정 / 보류 버튼 (PR #329, 병합 · 규칙 · 웹 배포 완료)
 
 대표: "급여조정이 지점별로 안 되고 전 지점 강사에서만 됨 -- 지점별로 나와서 조정해야 함. 확정된 강사는 확정 버튼, 보류 버튼도".
 
@@ -9,7 +9,9 @@
   확정 때 실수령을 남겨, 그 뒤 숫자가 바뀌면 "확정 뒤 바뀜". 표에 "정산" 칸, 확정 줄에 "확정 N · 보류 N · 미확인 N".
   **달 전체 [급여 확정]을 막지는 않는다** -- 보류 · 미확인이 있으면 누르기 전에 경고만. 보류 강사를 이번 달 지급에서 빼는 것은 안 함(서버 확정 로직 변경 필요 -- 원하면 따로).
 - 코드: `src/features/payroll/pay-review.js`, 저장소 `listPayReviews` · `savePayReview`, App.jsx `PayReviewBar` · PayrollSummary.
-- **규칙 배포가 있어야 동작한다** (`firestore.foundation.rules`: payAdjustments 에 locationId 허용, payReviews 신설). 웹만 나가면 지점 조정 · 확정/보류 저장이 permission-denied 로 실패(화면에 코드).
+- **배포 (대표 지시)**: 웹 `97a5b91` (version.json `mx5w1pp1-97a5b91`) → 규칙 (ruleset 5d3315ba…). 규칙 배포 전 운영 규칙과 main 을 비교 -- 차이는 이 PR 뿐이었다.
+  클라우드 세션에서 `firebase login --no-localhost`(대표가 폰으로 로그인) 로 배포하고 끝나서 logout. 세션 네트워크는 대표가 전체 허용으로 바꿈.
+- (배포 전 메모) 규칙 배포가 있어야 동작한다 (`firestore.foundation.rules`: payAdjustments 에 locationId 허용, payReviews 신설). 웹만 나가면 지점 조정 · 확정/보류 저장이 permission-denied 로 실패(화면에 코드).
 - 확인: 규칙 에뮬레이터(새 시험 2개 통과, Storage 시험 4개는 이 컨테이너에서 변경 전에도 실패), test:node, eslint, typecheck, 화면 견본 2개(PC 1366 · 폰 390, 가로 넘침 0). 실계정 못 봄.
 
 ## 2026-12-01 — 강사 iOS 1.1.66 이 iOS 27 폰에서 켜자마자 꺼짐 → 1.1.67 (Xcode 26.6 고정)

@@ -38,8 +38,9 @@ function buildRows(edits, previous, instructors, locationId, rateFor) {
     const instructor = instructors.get(instructorId);
     if (seen.has(instructorId)) fail("invalid-argument", "group_payroll_duplicate");
     seen.add(instructorId);
-    if (!existing && (instructor?.status !== "active" || instructor.role !== "instructor"
-      || !locationsOf(instructor).includes(locationId))) {
+    /* 다른 지점 소속 강사도 넣는다 (2026-12-02 대표 "여러 지점에서 대강 뛰는 강사가 많음"). 같은 센터의 활성 강사면 된다 --
+       소속 지점은 회원 보기 · 일정 범위라 그대로 두고, 그룹 급여 칸만 지점을 넘는다 (src/features/schedule/group-payroll-people.js). */
+    if (!existing && (instructor?.status !== "active" || instructor.role !== "instructor")) {
       fail("failed-precondition", "group_payroll_instructor");
     }
     if (fullCount === 0 && emptyCount === 0) {
@@ -113,15 +114,17 @@ async function manageGroupPayroll(firestore, uid, data, serverTimestamp) {
 }
 
 /**
- * 화면이 보여 줄 그 달 풀방금액 (저장할 때 서버가 쓸 값과 같은 함수). 이 지점 강사 + 이미 저장된 줄.
+ * 화면이 보여 줄 그 달 풀방금액 (저장할 때 서버가 쓸 값과 같은 함수). 센터 활성 강사 + 이미 저장된 줄.
  * 이미 저장한 줄의 금액이 이것과 다르면 화면이 그 줄을 다시 저장할 대상으로 잡는다 -- 그래야 바로잡힌다.
  */
 async function monthRatesFor(memberships, organizationId, month, locationId, rows) {
   const { groupFullRateForMonth } = await loadRate();
   const stored = new Map(rows.map((row) => [row.instructorId, row]));
   const snapshot = await memberships.where("organizationId", "==", organizationId).get();
+  /* 센터의 활성 강사 전부 -- 다른 지점 강사를 추가해도 그 달 금액이 바로 보이게 (2026-12-02). locationId 는 이제 쓰지 않는다. */
+  void locationId;
   const people = (snapshot?.docs || []).map((doc) => doc.data()).filter((person) => person?.userId && (stored.has(person.userId)
-    || (person.status === "active" && person.role === "instructor" && locationsOf(person).includes(locationId))));
+    || (person.status === "active" && person.role === "instructor")));
   const pairs = await Promise.all(people.map(async (person) => [person.userId, groupFullRateForMonth({
     month, history: await historyAfter(memberships, organizationId, person.userId, month, (query) => query.get()),
     storedRate: stored.get(person.userId)?.fullRate, currentRate: person.fullRoomRate,

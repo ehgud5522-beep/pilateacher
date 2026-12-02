@@ -6,9 +6,11 @@
  *   organizations/{센터}/payStatements/{강사}_{YYYY-MM}  확정 때 남기는 세전 · 세금 · 실수령
  *   organizations/{센터}/payrollSettings/tax             3.3% 를 떼지 않는 강사
  *   organizations/{센터}/payReviews/{YYYY-MM}_{강사}     강사별 확정 · 보류 (2026-12-02, src/features/payroll/pay-review.js)
+ *   organizations/{센터}/payAccounts/{강사}              급여 계좌 (2026-12-02, src/features/payroll/pay-account.js)
  */
 import { readCollection } from "./repository-read.js";
 import { payReviewDoc, payReviewId } from "../../features/payroll/pay-review.js";
+import { normalizePayAccount } from "../../features/payroll/pay-account.js";
 
 const load = () => import("firebase/firestore");
 const text = (value) => String(value ?? "").trim();
@@ -188,5 +190,27 @@ export async function savePayReview(organizationId, { month, instructorId, statu
   const data = payReviewDoc({ organizationId: org(organizationId), month, instructorId, status, reason, net });
   await setDoc(doc(getFirestore(), "organizations", org(organizationId), "payReviews", payReviewId(month, instructorId)), {
     ...data, updatedBy: String(uid), updatedAt: serverTimestamp(),
+  });
+}
+
+/* ── 강사 급여 계좌 (2026-12-02) ── 대표급만. 계좌번호는 로그 · 진단에 남기지 않는다. */
+export function listPayAccounts(organizationId) {
+  return readCollection({
+    feature: "pay_accounts",
+    path: `organizations/${organizationId}/payAccounts`,
+    read: async () => {
+      const { collection, getDocs, getFirestore } = await load();
+      const snapshot = await getDocs(collection(getFirestore(), "organizations", org(organizationId), "payAccounts"));
+      return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+    },
+  });
+}
+
+/** 셋 다 비우면 지운 것과 같다 (문서는 남고 칸만 빈다 -- 규칙이 지우기를 막는다). */
+export async function savePayAccount(organizationId, instructorId, draft, { uid }) {
+  const { doc, getFirestore, serverTimestamp, setDoc } = await load();
+  await setDoc(doc(getFirestore(), "organizations", org(organizationId), "payAccounts", text(instructorId)), {
+    organizationId: org(organizationId), instructorId: text(instructorId), ...normalizePayAccount(draft || {}),
+    updatedBy: String(uid), updatedAt: serverTimestamp(),
   });
 }

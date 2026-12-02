@@ -2331,6 +2331,22 @@ service cloud.firestore {
           && !payMonthClosed(organizationId, request.resource.data.month);
         allow delete: if false;
       }
+      /* 강사 급여 계좌 (2026-12-02 대표 "어느 계좌에 이체해야 하는지 -- 은행명 · 계좌번호, 급여 집계에 보이게").
+         id 는 강사 uid. 대표 · 총괄만 읽고 쓴다 -- 강사 본인 · FC 는 못 본다. 지우지 않고 빈 칸으로 덮어쓴다. */
+      match /payAccounts/{accountInstructorId} {
+        allow get, list: if hasRole(organizationId, ownerLevel());
+        allow create, update: if hasRole(organizationId, ownerLevel())
+          && request.resource.data.keys().hasOnly(["organizationId", "instructorId", "bankName", "accountNumber", "holder", "updatedBy", "updatedAt"])
+          && request.resource.data.keys().hasAll(["organizationId", "instructorId", "bankName", "accountNumber", "holder", "updatedBy", "updatedAt"])
+          && request.resource.data.organizationId == organizationId
+          && request.resource.data.instructorId == accountInstructorId
+          && request.resource.data.bankName is string && request.resource.data.bankName.size() <= 30
+          && request.resource.data.accountNumber is string && request.resource.data.accountNumber.matches("^[0-9-]{0,40}$")
+          && request.resource.data.holder is string && request.resource.data.holder.size() <= 30
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if false;
+      }
       match /payStatements/{statementId} {
         allow get: if hasRole(organizationId, ownerLevel())
           || (isCentreStaff(organizationId) && statementId.matches(request.auth.uid + "_[0-9]{4}-[0-9]{2}"));

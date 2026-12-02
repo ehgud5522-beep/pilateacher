@@ -7074,6 +7074,25 @@ describe("강사 급여 명세 -- 대표급 조정 · 취소 기록 · 서버 �
     await assertFails(setDoc(reviewRef(users.owner), review(users.owner)), "확정된 달");
   });
 
+  test("급여 계좌: 대표급만 읽고 쓴다 · id 는 강사 · 계좌번호는 숫자와 - 만 · 지우기 없음 · 확정된 달과 무관", async () => {
+    const accountRef = (userId, id = users.instructor) => doc(dbFor(userId), "organizations", ORG_A, "payAccounts", id);
+    const account = (userId, extra = {}) => ({ organizationId: ORG_A, instructorId: users.instructor, bankName: "국민", accountNumber: "123-456-7890", holder: "", updatedBy: userId, updatedAt: serverTimestamp(), ...extra });
+    await assertSucceeds(setDoc(accountRef(users.owner), account(users.owner)));
+    await assertSucceeds(setDoc(accountRef(users.area_manager), account(users.area_manager, { holder: "예금주" })));
+    await assertFails(setDoc(accountRef(users.manager), account(users.manager)), "FC 는 못 씀");
+    await assertFails(setDoc(accountRef(users.instructor), account(users.instructor)), "강사 본인도 못 씀");
+    await assertFails(setDoc(accountRef(users.owner, OTHER), account(users.owner)), "id 와 강사가 다름");
+    await assertFails(setDoc(accountRef(users.owner), account(users.owner, { accountNumber: "12 34" })), "숫자와 - 만");
+    await assertFails(setDoc(accountRef(users.owner), account(users.owner, { memo: "x" })), "모르는 칸");
+    await assertSucceeds(setDoc(accountRef(users.owner), account(users.owner, { bankName: "", accountNumber: "", holder: "" })), "비우기");
+    await assertFails(deleteDoc(accountRef(users.owner)));
+    await assertSucceeds(getDoc(accountRef(users.owner)));
+    await assertFails(getDoc(accountRef(users.instructor)), "강사는 못 본다");
+    await assertFails(getDoc(accountRef(users.manager)), "FC 는 못 본다");
+    await seedMonth("closed");
+    await assertSucceeds(setDoc(accountRef(users.owner), account(users.owner)), "확정된 달이 있어도 계좌는 고친다");
+  });
+
   test("세금 설정: 대표급만 쓰고 직원은 모두 읽는다", async () => {
     const data = (userId) => ({ organizationId: ORG_A, noTaxIds: [OTHER], updatedBy: userId, updatedAt: serverTimestamp() });
     await assertSucceeds(setDoc(taxRef(users.owner), data(users.owner)));

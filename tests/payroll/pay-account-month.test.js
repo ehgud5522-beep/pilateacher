@@ -1,0 +1,83 @@
+/**
+ * 2026-12-02 대표: 강사 급여 계좌 · 급여 화면이 처음 여는 달 · 그룹 급여에 다른 지점 강사.
+ */
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+import { normalizePayAccount, payAccountErrors, payAccountLine, payAccountsByInstructor } from "../../src/features/payroll/pay-account.js";
+import { initialPayMonth, rememberPayMonth, settlementMonth } from "../../src/features/payroll/pay-month.js";
+import { groupPayrollPeople } from "../../src/features/schedule/group-payroll-people.js";
+import { payStatementCsv, payStatementOf } from "../../src/features/payroll/pay-statement.js";
+
+const memoryStore = () => { const map = new Map(); return { getItem: (key) => map.get(key) ?? null, setItem: (key, value) => map.set(key, String(value)) }; };
+
+test("처음 여는 달: 15일까지는 지난달, 16일부터 이번 달 · 1월 초는 지난해 12월", () => {
+  assert.equal(settlementMonth(new Date(2026, 11, 2)), "2026-11");
+  assert.equal(settlementMonth(new Date(2026, 11, 15)), "2026-11");
+  assert.equal(settlementMonth(new Date(2026, 11, 16)), "2026-12");
+  assert.equal(settlementMonth(new Date(2027, 0, 3)), "2026-12");
+});
+
+test("고른 달은 기억 (급여 집계 ↔ 그룹수업) · 이번 달보다 늦은 값 · 깨진 값은 무시 · 저장이 막혀도 동작", () => {
+  const store = memoryStore();
+  assert.equal(initialPayMonth(new Date(2026, 11, 20), store), "2026-12");
+  rememberPayMonth("2026-11", store);
+  assert.equal(initialPayMonth(new Date(2026, 11, 20), store), "2026-11", "16일 뒤에도 고른 11월");
+  rememberPayMonth("2027-03", store);
+  assert.equal(initialPayMonth(new Date(2026, 11, 20), store), "2026-12", "아직 안 온 달은 무시");
+  rememberPayMonth("엉망", store);
+  assert.equal(initialPayMonth(new Date(2026, 11, 20), store), "2026-12", "깨진 값은 저장하지 않는다");
+  const broken = { getItem: () => { throw new Error("blocked"); }, setItem: () => { throw new Error("blocked"); } };
+  assert.equal(initialPayMonth(new Date(2026, 11, 2), broken), "2026-11");
+  assert.doesNotThrow(() => rememberPayMonth("2026-11", broken));
+  assert.equal(initialPayMonth(new Date(2026, 11, 2), null), "2026-11");
+});
+
+test("계좌: 정리 · 막는 이유(코드) · 비우면 지우기 · 한 줄 · 계정을 바꾼 강사", () => {
+  assert.deepEqual(normalizePayAccount({ bankName: " 국민 ", accountNumber: "123 45.6789--01", holder: "" }), { bankName: "국민", accountNumber: "123456789-01", holder: "" });
+  assert.deepEqual(payAccountErrors({ bankName: "", accountNumber: "", holder: "" }), [], "다 비우면 지우기");
+  assert.deepEqual(payAccountErrors({ bankName: "", accountNumber: "1234567" }).map((item) => item.code), ["bank_required"]);
+  assert.deepEqual(payAccountErrors({ bankName: "신한", accountNumber: "12-3" }).map((item) => item.code), ["account_short"]);
+  assert.equal(payAccountLine({ bankName: "국민", accountNumber: "123-456-789", holder: "김예금" }), "국민 123-456-789 (김예금)");
+  assert.equal(payAccountLine({ bankName: "", accountNumber: "", holder: "" }), "");
+  const map = payAccountsByInstructor([{ instructorId: "old", bankName: "옛" }, { instructorId: "new", bankName: "새" }], (id) => (id === "old" ? "new" : id));
+  assert.equal(map.get("new").bankName, "새", "새 uid 로 적은 계좌가 이긴다");
+});
+
+test("명세 CSV 에 은행 · 계좌번호 · 예금주 (없으면 빈칸)", () => {
+  const statement = payStatementOf({ lessons: 1000000 });
+  const csv = payStatementCsv({ month: "2026-11", status: "집계 중", rows: [
+    { name: "가", statement, account: { bankName: "국민", accountNumber: "123-456", holder: "" } },
+    { name: "나", statement },
+  ] });
+  const [head, first, second] = csv.replace("﻿", "").split("\n");
+  assert.match(head, /,은행,계좌번호,예금주$/);
+  assert.match(first, /,국민,123-456,$/);
+  assert.match(second, /,,,$/);
+});
+
+test("그룹 급여 칸: 소속 강사 → 저장된 · 지난달 · 추가한 다른 지점 강사, 비활성은 지난달 · 추가에서 빠진다", () => {
+  const instructors = [
+    { userId: "home", displayName: "가 소속", role: "instructor", status: "active", locationId: "daewon" },
+    { userId: "nan", displayName: "노난영", role: "instructor", status: "active", locationId: "bansong" },
+    { userId: "wi", displayName: "위진영", role: "instructor", status: "active", locationId: "bansong" },
+    { userId: "gone", displayName: "퇴사", role: "instructor", status: "inactive", locationId: "bansong" },
+    { userId: "fc", displayName: "FC", role: "manager", status: "active", locationIds: ["daewon"] },
+  ];
+  const base = groupPayrollPeople({ instructors, locationId: "daewon" });
+  assert.deepEqual(base.people.map((person) => person.userId), ["home"]);
+  assert.deepEqual(base.addable.map((person) => person.userId), ["nan", "wi"], "활성 강사만 추가할 수 있다");
+  const next = groupPayrollPeople({ instructors, locationId: "daewon", storedIds: ["gone"], carriedIds: ["nan", "gone"], addedIds: ["wi"] });
+  assert.deepEqual(next.people.map((person) => [person.userId, person.home]), [["home", true], ["nan", false], ["wi", false], ["gone", false]], "소속 먼저, 그 밖은 이름순");
+  assert.ok(next.people.some((person) => person.userId === "gone"), "이 달 저장된 퇴사자는 보인다");
+  assert.deepEqual(next.addable, []);
+  assert.deepEqual(groupPayrollPeople({ instructors, locationId: "daewon", carriedIds: ["gone"] }).people.map((person) => person.userId), ["home"], "지난달의 퇴사자는 안 나온다");
+});
+
+test("규칙: payAccounts 는 대표급만 · 계좌번호는 숫자와 - 만 · 지우기 없음", () => {
+  const rules = readFileSync(new URL("../../firestore.foundation.rules", import.meta.url), "utf8");
+  const block = rules.slice(rules.indexOf("match /payAccounts/{accountInstructorId}"), rules.indexOf("match /payStatements/{statementId}"));
+  assert.match(block, /allow get, list: if hasRole\(organizationId, ownerLevel\(\)\)/);
+  assert.match(block, /accountNumber\.matches\("\^\[0-9-\]\{0,40\}\$"\)/);
+  assert.match(block, /allow delete: if false/);
+});

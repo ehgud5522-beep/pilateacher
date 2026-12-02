@@ -514,6 +514,8 @@ test("all primary tabs and detail surfaces render without a ReferenceError", asy
     "급여 집계 · 두 지점",
     "급여 집계 · 두 지점 · PC",
     "급여 집계 · 두 지점 · 지점 조정 · PC",
+    "급여 집계 · 정산 모드 · PC",
+    "급여 집계 · 정산 모드 · 강사 줄",
     "급여 집계 · 계좌 · PC",
     "급여 집계 · 두 지점 · 확정 보류",
     "급여 집계 · 수업료 외 · PC",
@@ -4186,4 +4188,14 @@ test("급여 집계 회원별: 회차 · 말일 잔여 · 총 횟수 한 줄 (20
   const html = markupOf("급여 집계 · 회원별");
   assert.match(html, /data-pass-progress/);
   assert.match(html, /9월 끝 남은 \d+회 · 총 \d+회/);
+});
+
+test("급여 집계 정산 모드: 회원별 줄마다 체크 · 확인 수 (2026-12-02 대표 -- 세션지와 대조)", async (t) => {
+  const markupOf = await issueScreens(t);
+  const html = markupOf("급여 집계 · 정산 모드 · PC");
+  assert.match(html, /data-settle-mode/);
+  assert.match(html, /data-settle-check/);
+  assert.match(html, /role="checkbox"/);
+  assert.match(html, /확인 0 \/ \d+/);
+  assert.doesNotMatch(markupOf("급여 집계 · 회원별"), /data-settle-check/, "정산 모드를 켜기 전에는 체크칸이 없다");
 });

@@ -466,6 +466,7 @@ import {
 import { payAccountErrors, payAccountLine, payAccountsByInstructor } from "./features/payroll/pay-account.js";
 import { initialPayMonth, rememberPayMonth } from "./features/payroll/pay-month.js";
 import { laterDeltaByPass, monthSessionsByPass, passProgressAtMonthEnd, passProgressLine } from "./features/payroll/pass-progress.js";
+import { loadSettleChecks, saveSettleChecks, settleCheckCount, settleCheckKey, toggleSettleCheck } from "./features/payroll/settle-checks.js";
 import { PAY_REVIEW, adjustmentLabel, adjustmentsAtLocation, payReviewCounts, payReviewOf } from "./features/payroll/pay-review.js";
 import { nextAggregateSort, sortAggregateRows } from "./features/records/aggregate-table.js";
 import { listRecentMemberSummaries, readClientName, readMemberSummary } from "./data/repositories/member-summary-repository.js";
@@ -24634,10 +24635,20 @@ function PayrollPriceRow({ row }) {
 }
 
 /** 회원 한 줄. 누르면 그 회차들의 날짜가 선다. */
-function PayrollClientRow({ row, clientName, passName, progress = "", open, onToggle }) {
+function PayrollClientRow({ row, clientName, passName, progress = "", open, onToggle, settle = false, checked = false, onCheck }) {
   return (
-    <div style={{ borderTop: `1px solid ${LINE}` }}>
-      <button type="button" onClick={onToggle} className="w-full text-left" style={{ padding: "7px 0" }}>
+    <div className={settle ? "flex items-start gap-1" : ""} style={{ borderTop: `1px solid ${LINE}`, backgroundColor: settle && checked ? GOOD_S : "transparent" }} data-settle-row={settle ? (checked ? "checked" : "open") : undefined}>
+      {/* 정산 모드 (2026-12-02): 세션지와 맞춰 본 회원에 체크. 줄을 펼치는 버튼과 따로 -- 누를 자리가 겹치지 않게 44px. */}
+      {settle ? (
+        <button type="button" role="checkbox" aria-checked={checked} aria-label={`${clientName} 확인`} onClick={onCheck}
+          className="flex shrink-0 items-center justify-center" style={{ width: 44, minHeight: 44 }} data-settle-check>
+          <span className="flex items-center justify-center" style={{ width: 22, height: 22, borderRadius: 6, border: `2px solid ${checked ? GOOD : LINE}`, backgroundColor: checked ? GOOD : CARD, color: "#fff" }}>
+            {checked ? <Check size={14} strokeWidth={3} /> : null}
+          </span>
+        </button>
+      ) : null}
+      <div className={settle ? "min-w-0 flex-1" : ""}>
+      <button type="button" onClick={onToggle} className="w-full text-left" style={{ padding: "7px 0", opacity: settle && checked ? 0.6 : 1 }}>
         <div className="flex items-center gap-2">
           <ChevronRight size={12} style={{
             color: FAINT, flexShrink: 0, transform: open ? "rotate(90deg)" : "none", transition: "transform .12s",
@@ -24674,6 +24685,7 @@ function PayrollClientRow({ row, clientName, passName, progress = "", open, onTo
           ))}
         </div>
       ) : null}
+      </div>
     </div>
   );
 }
@@ -24682,8 +24694,19 @@ function PayrollInstructorRow({
   row, name, badge, open, onToggle, extras = null, statementSlot = null, review = null,
   nameOfClient = (id) => id, nameOfPass = (passId, category) => category || passId,
   onDownload, nameOfLocation = (id) => id, initialView = PAYROLL_VIEW.PRICE, initialOpenClient = "", progressOf = () => "",
+  settleKey = "", initialSettle = false,
 }) {
   const [view, setView] = useState(initialView);
+  /* 정산 모드 (2026-12-02 대표 "세션지와 이 화면을 비교"): 회원별 줄마다 체크, 확인 수, 전체 해제. 이 브라우저에만 남는다 (settle-checks.js). */
+  const [settle, setSettle] = useState(initialSettle);
+  const [checked, setChecked] = useState(() => (settleKey ? loadSettleChecks(settleKey) : new Set()));
+  const [settleSaveFailed, setSettleSaveFailed] = useState(false);
+  /* 달을 바꾸면 같은 강사 줄이 그대로 남는다 -- 그 달의 체크로 다시 읽는다. */
+  useEffect(() => { setChecked(settleKey ? loadSettleChecks(settleKey) : new Set()); }, [settleKey]);
+  const updateChecks = (next) => {
+    setChecked(next);
+    if (settleKey) setSettleSaveFailed(!saveSettleChecks(settleKey, next));
+  };
   const [openClient, setOpenClient] = useState(initialOpenClient);
   /* 이름순으로 세운다. 집계는 id 로 묶어 돌려주므로(이름을 모른다) 여기서
      다시 세운다 -- 같은 회원의 줄끼리는 집계가 이미 붙여 두었고, 그 안의
@@ -24737,6 +24760,30 @@ function PayrollInstructorRow({
             ))}
           </div>
 
+          {view === PAYROLL_VIEW.CLIENT && settleKey ? (() => {
+            const count = settleCheckCount(checked, clientRows.map((item) => item.key));
+            return (
+              <div className="flex flex-wrap items-center gap-2" style={{ padding: "6px 0" }} data-settle-bar>
+                <button type="button" aria-pressed={settle} onClick={() => setSettle(!settle)} className="h-9 px-3 font-bold"
+                  style={{ borderRadius: 8, backgroundColor: settle ? INK : CANVAS, color: settle ? "#fff" : INK2, fontSize: TYPE.caption }} data-settle-mode>
+                  {settle ? "정산 모드 끄기" : "정산 모드"}
+                </button>
+                {settle || count.done ? (
+                  <span className="tabular-nums font-bold" style={{ fontSize: TYPE.caption, color: count.done === count.total && count.total ? GOOD : INK2 }} data-settle-count>
+                    확인 {count.done} / {count.total}{count.done === count.total && count.total ? " · 다 맞춰 봄" : ""}
+                  </span>
+                ) : null}
+                {settle && count.done ? (
+                  <button type="button" onClick={() => updateChecks(new Set())} className="h-9 px-3 font-bold"
+                    style={{ borderRadius: 8, backgroundColor: CARD, color: BAD, fontSize: TYPE.caption, border: `1px solid ${LINE}` }} data-settle-clear>전체 해제</button>
+                ) : null}
+                {settle && settleSaveFailed ? (
+                  <span className="w-full" style={{ fontSize: TYPE.caption, color: WARN }}>이 브라우저가 저장을 막았어요 (코드 storage_blocked) -- 새로고침하면 체크가 사라져요.</span>
+                ) : null}
+              </div>
+            );
+          })() : null}
+
           {view === PAYROLL_VIEW.PRICE ? (
             (row.byUnitPrice || []).map((item) => (
               <PayrollPriceRow key={item.unitPrice} row={item} />
@@ -24744,6 +24791,7 @@ function PayrollInstructorRow({
           ) : (
             clientRows.map((item) => (
               <PayrollClientRow key={item.key} row={item}
+                settle={settle && Boolean(settleKey)} checked={checked.has(item.key)} onCheck={() => updateChecks(toggleSettleCheck(checked, item.key))}
                 clientName={nameOfClient(item.clientId)}
                 passName={nameOfPass(item.passId, item.category)}
                 progress={progressOf(item.passId)}
@@ -25734,6 +25782,8 @@ function PayrollSummary({
   }, [clients]);
   /* 회원권 이름. 못 찾으면 카테고리로 적는다 -- 이관 전 항목이나 그 사이에
      지워진 회원권이 그렇고, 그때 빈 칸을 두면 무슨 회원권인지 알 수 없다. */
+  /* 정산 모드 체크 (settle-checks.js) -- 센터 · 그 달 · 강사마다. 지점 탭과 전 지점 합계가 같은 체크를 본다. */
+  const settleKeyOf = (instructorId) => (organizationId && summary?.month ? settleCheckKey({ organizationId, month: summary.month, instructorId }) : "");
   /* 회원별 줄 둘째 줄 끝: "17~22회째 · 11월 끝 남은 8회 · 총 30회". */
   const monthSessions = useMemo(() => monthSessionsByPass(summary), [summary]);
   const progressOf = useCallback((passId) => {
@@ -26059,7 +26109,7 @@ function PayrollSummary({
           <PayrollInstructorRow key={`${payGroup.id}/${payRow.instructorId}`} row={payRow} extras={allGroup ? extras.get(payRow.instructorId) || null : null}
             statementSlot={statementSlotFor(payRow, allGroup ? "" : payGroup.locationId)} review={reviewOf(payRow.instructorId)}
             name={nameOfInstructor(payRow.instructorId)} badge={badgeOfInstructor(payRow.instructorId)}
-            nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation} progressOf={progressOf}
+            nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation} progressOf={progressOf} settleKey={settleKeyOf(payRow.instructorId)} initialSettle={Boolean(initialState?.settle)}
             open onToggle={() => {}}
             initialView={initialState?.view || PAYROLL_VIEW.PRICE} initialOpenClient={initialState?.openClient || ""}
             onDownload={() => download(payScope(payRow), nameOfInstructor(payRow.instructorId))} />
@@ -26239,7 +26289,7 @@ function PayrollSummary({
                     statementSlot={statementSlotFor(row, location.locationId)} review={reviewOf(row.instructorId)}
                     name={nameOfInstructor(row.instructorId)}
                     badge={badgeOfInstructor(row.instructorId)}
-                    nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation} progressOf={progressOf}
+                    nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation} progressOf={progressOf} settleKey={settleKeyOf(row.instructorId)}
                     open={open === `${location.locationId}/${row.instructorId}`}
                     initialView={initialState?.view || PAYROLL_VIEW.PRICE}
                     initialOpenClient={initialState?.openClient || ""}
@@ -26275,7 +26325,7 @@ function PayrollSummary({
                   <PayrollInstructorRow key={row.instructorId} row={row} extras={extras.get(row.instructorId) || null} statementSlot={statementSlotFor(row)} review={reviewOf(row.instructorId)}
                     name={nameOfInstructor(row.instructorId)}
                     badge={badgeOfInstructor(row.instructorId)}
-                    nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation} progressOf={progressOf}
+                    nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation} progressOf={progressOf} settleKey={settleKeyOf(row.instructorId)}
                     open={open === `all/${row.instructorId}`}
                     initialView={initialState?.view || PAYROLL_VIEW.PRICE}
                     initialOpenClient={initialState?.openClient || ""}
@@ -35120,6 +35170,16 @@ export function createAppScreenSmokeCases() {
         payMonth: null, statements: [], tax: null, errorCode: "",
         reviews: [{ instructorId: "u1", status: "confirmed" }, { instructorId: "u2", status: "held", reason: "대타 시간 확인 중" }] },
     }) },
+    /* 정산 모드 (2026-12-02): 회원별 줄마다 체크 · 확인 수 · 전체 해제 -- 세션지와 대조. */
+    { name: "급여 집계 · 정산 모드 · PC", element: payrollSummary(smokeOwner, {
+      summary: smokePayroll, ...smokePayrollNames, wide: true, selected: "u1", view: "client", settle: true,
+    }) },
+    /* 정산 모드 강사 줄만 -- 브라우저에서 체크 · 새로고침 · 전체 해제를 눌러 보는 자리 (화면 전체는 브라우저에서 서버를 다시 읽는다). */
+    { name: "급여 집계 · 정산 모드 · 강사 줄", element: (
+      <PayrollInstructorRow row={smokePayroll.byInstructor[0]} name="강사 줄" open onToggle={noop}
+        nameOfClient={(id) => smokeClients.find((item) => item.id === id)?.name || id} nameOfPass={(passId) => passId}
+        initialView={PAYROLL_VIEW.CLIENT} initialSettle settleKey="pilateacher.settleChecks.smoke|2026-09|u1" onDownload={noop} />
+    ) },
     /* 급여 계좌 (2026-12-02): u1 은 계좌 있음, u2 는 없음 -- 전 지점 합계 표에 "계좌" 칸, 오른쪽 상세에 이체 계좌. */
     { name: "급여 집계 · 계좌 · PC", element: payrollSummary(smokeOwner, {
       summary: smokePayroll, ...smokePayrollNames, wide: true, selected: "u1",

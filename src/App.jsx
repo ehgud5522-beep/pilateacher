@@ -457,8 +457,10 @@ import { EXTRA_STATE, extraPayOf, extrasByInstructor, extrasTotal } from "./feat
 import { CHECK_KIND, CHECK_KIND_LABELS, CHECK_SEVERITY, withAcks } from "../functions/shared/pay-check.mjs";
 import {
   NET_LABELS, TAX_TYPE, TAX_TYPE_LABELS, adjustmentErrors, adjustmentsOf, isCanceled, payMonthStatusView, payPeriodLabel, payStatementCsv, payStatementOf,
-  statementFromSnapshot, statementOfRevision, taxTypeOf,
+  statementFromSnapshot, statementOfRevision, taxTypeOf, branchPayStatementsOf, branchStatementFromSnapshot,
 } from "./features/payroll/pay-statement.js";
+import { lessonBranchesFromEntries, lessonBranchesFromSummary } from "./features/payroll/pay-branches.js";
+import { homeLocationOfMembership } from "../functions/shared/pay-close.mjs";
 import {
   addPayAdjustment, cancelPayAdjustment, listMyPayAdjustments, listPayAdjustments, listPayCloseRuns, listPayStatements,
   markPayMonthPaid, readPayMonth, readPayStatement, readPayTaxSettings, reopenPayMonth, savePayTaxSettings,
@@ -18051,6 +18053,8 @@ function PayStatementSection({
   onAddAdjustment, onCancelAdjustment, onTaxType,
   /* 지점 탭 (2026-12-02): 넣는 조정에 그 지점이 붙는다 -- 편집칸 제목에 지점 이름. 조정 줄에는 넣은 지점이 앞에 붙는다. */
   locationName = "", nameOfLocation = (id) => id,
+  /* 지점 탭에서 열면 그 지점 명세 한 장만 (2026-12-04). 비우면 전 지점을 한 장씩. */
+  branchId = "",
 }) {
   const [sign, setSign] = useState(-1);
   const [amount, setAmount] = useState("");
@@ -18085,11 +18089,13 @@ function PayStatementSection({
         <p className="min-w-0 flex-1" style={{ fontSize: TYPE.body, fontWeight: 800, color: INK }}>{payPeriodLabel(month)}</p>
         {status ? salesPill(status.tone, status.label, { "data-pay-month-status": status.code }) : null}
       </div>
-      <div className="mt-1">
-        {row("수업료", `₩${won(statement.lessons)}`, { code: "lessons", note: "확정된 수업만" })}
-        {row("수업료 외", signed(statement.extras), { code: "extras", note: "확정된 매출 인센 · 그룹 인센 · FC 수업료" })}
-        {/* 조정은 지우지 않고 취소 기록 (2026-11-22 외부 검토 2차) -- 취소한 줄은 줄을 그어 남기고 계산에서만 뺀다. */}
-        {statement.adjustments.map((item) => (isCanceled(item) ? (
+      {(() => {
+        /* 지점별 명세 (2026-12-04 대표: "지점마다 입금해 주는 대표자가 달라서 나눠서 보여야 함").
+           branchId 가 있으면(지점 탭) 그 지점 한 장만, 없으면 전 지점을 한 장씩. 지점 기록이 없는 예전 확정은 합친 한 장. */
+        const list = Array.isArray(statement.branches) && statement.branches.length ? statement.branches : null;
+        const picked = list && branchId ? list.filter((item) => item.locationId === branchId) : list;
+        const shown = picked && picked.length ? picked : list;
+        const adjustLines = (items) => items.map((item) => (isCanceled(item) ? (
           <div key={item.id || item.reason} className="flex items-start gap-2" style={{ padding: "7px 0", borderBottom: `1px solid ${LINE}` }} data-pay-line="adjust-canceled">
             <span className="min-w-0 flex-1" style={{ fontSize: TYPE.caption, color: FAINT, textDecoration: "line-through" }}>{adjustmentLabel(item, nameOfLocation)} {signed(Math.round(Number(item.amount) || 0))}</span>
             <span className="shrink-0" style={{ fontSize: TYPE.caption, color: SUB }}>취소됨 · {String(item.cancelReason || "")}</span>
@@ -18103,21 +18109,66 @@ function PayStatementSection({
                 <button type="button" onClick={() => { setAskDelete(""); setCancelWhy(""); }} style={{ fontSize: TYPE.caption, color: SUB }}>그만</button>
               </span>
             : <button type="button" onClick={() => setAskDelete(item.id)} className="shrink-0" style={{ fontSize: TYPE.caption, color: SUB }}>취소</button>) : null,
-        })))}
-        {row("세전 합계", `₩${won(statement.gross)}`, { code: "gross", strong: true })}
-        {row(`세금 · ${TAX_TYPE_LABELS[statement.taxType] || ""}`, statement.tax.total ? `−₩${won(statement.tax.total)}` : "₩0", { code: "tax", color: statement.tax.total ? BAD : INK })}
-      </div>
-      <div className="mt-2 flex items-end gap-2" style={{ padding: "10px 12px", borderRadius: 12, backgroundColor: TINT }} data-pay-net-total>
-        <p className="min-w-0 flex-1" style={{ fontSize: TYPE.body, fontWeight: 800, color: BRAND_D }}>{NET_LABELS[statement.taxType] || NET_LABELS[TAX_TYPE.FREELANCE]}</p>
-        <p className="shrink-0 tabular-nums" style={{ fontSize: TYPE.heading, fontWeight: 800, color: BRAND_D }}>₩{won(statement.net)}</p>
-      </div>
+        })));
+        const tail = (st) => (
+          <>
+            {row("세전 합계", `₩${won(st.gross)}`, { code: "gross", strong: true })}
+            {row(`세금 · ${TAX_TYPE_LABELS[st.taxType] || ""}`, st.tax.total ? `−₩${won(st.tax.total)}` : "₩0", { code: "tax", color: st.tax.total ? BAD : INK })}
+            <div className="mt-2 flex items-end gap-2" style={{ padding: "10px 12px", borderRadius: 12, backgroundColor: TINT }} data-pay-net-total>
+              <p className="min-w-0 flex-1" style={{ fontSize: TYPE.body, fontWeight: 800, color: BRAND_D }}>{NET_LABELS[st.taxType] || NET_LABELS[TAX_TYPE.FREELANCE]}</p>
+              <p className="shrink-0 tabular-nums" style={{ fontSize: TYPE.heading, fontWeight: 800, color: BRAND_D }}>₩{won(st.net)}</p>
+            </div>
+          </>
+        );
+        if (!shown) return (
+          <div className="mt-1">
+            {row("수업료", `₩${won(statement.lessons)}`, { code: "lessons", note: "확정된 수업만" })}
+            {row("수업료 외", signed(statement.extras), { code: "extras", note: "확정된 매출 인센 · 그룹 인센 · FC 수업료" })}
+            {/* 조정은 지우지 않고 취소 기록 (2026-11-22 외부 검토 2차) -- 취소한 줄은 줄을 그어 남기고 계산에서만 뺀다. */}
+            {adjustLines(statement.adjustments)}
+            {tail(statement)}
+          </div>
+        );
+        const others = list.filter((item) => !shown.includes(item));
+        return (
+          <>
+            {shown.map((branch) => (
+              <div key={branch.locationId || "none"} className="mt-2" data-pay-branch={branch.locationId || "none"}>
+                {list.length > 1 || branchId ? (
+                  <p className="font-bold" style={{ fontSize: TYPE.caption, color: INK, paddingTop: 4 }}>
+                    {nameOfLocation(branch.locationId) || "지점 없음"} 명세{list.length > 1 ? " · 이 지점에서 따로 입금" : ""}
+                  </p>
+                ) : null}
+                {row("PT 수업", `₩${won(branch.pt)}`, { code: "pt", note: "확정된 수업만" })}
+                {branch.group ? row("그룹 수업", `₩${won(branch.group)}`, { code: "group" }) : null}
+                {branch.parts.salesPersonal ? row("매출 인센", signed(branch.parts.salesPersonal), { code: "sales", note: "확정된 개인 매출 인센 (OT · 환수 포함)" }) : null}
+                {branch.parts.salesGroup ? row("그룹 매출 인센", signed(branch.parts.salesGroup), { code: "sales-group" }) : null}
+                {branch.parts.fc ? row("FC 복지 수업료", signed(branch.parts.fc), { code: "fc" }) : null}
+                {adjustLines(branch.adjustments || [])}
+                {tail(branch)}
+              </div>
+            ))}
+            {others.length ? (
+              <p className="mt-2 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }} data-pay-other-branches>
+                다른 지점 (따로 입금): {others.map((item) => `${nameOfLocation(item.locationId) || "지점 없음"} ₩${won(item.net)}`).join(" · ")}
+              </p>
+            ) : null}
+            {list.length > 1 && !others.length ? (
+              <p className="mt-2 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }} data-pay-all-branches>
+                전 지점 실수령 합계 ₩{won(statement.net)} · 지점마다 따로 입금
+              </p>
+            ) : null}
+          </>
+        );
+      })()}
       {locked ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>급여가 확정된 달이에요. 숫자가 바뀌지 않아요.</p>
         : <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>대표가 급여를 확정하기 전까지는 바뀔 수 있어요.</p>}
       {message ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: WARN }}>{message}</p> : null}
       {editable && !locked ? (
         <div className="mt-3 space-y-2 p-3" style={{ borderRadius: 10, backgroundColor: CANVAS }} data-pay-adjust-editor>
           <p className="font-bold" style={{ fontSize: TYPE.caption, color: INK }} data-pay-adjust-location={locationName || "all"}>{locationName ? `${locationName} 조정` : "급여 조정"} (대표 · 총괄만 · 강사에게 사유와 함께 보여요)</p>
-          {locationName ? <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>급여는 지점을 합쳐 한 번 나가요 -- 위 명세는 이 강사의 전 지점 합계이고, 여기서 넣은 조정은 {locationName} 조정으로 표시돼요.</p> : null}
+          {locationName ? <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>여기서 넣은 조정은 {locationName} 명세에 들어가요 -- {locationName}에서 입금할 금액이 바뀌어요.</p>
+            : Array.isArray(statement.branches) && statement.branches.length > 1 ? <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>전 지점 합계에서 넣은 조정은 첫 지점({nameOfLocation(statement.branches[0].locationId)}) 명세에 들어가요. 다른 지점에 넣으려면 그 지점 탭에서 넣어 주세요.</p> : null}
           <div className="grid grid-cols-2 gap-1.5">
             {[[1, "+ 더하기"], [-1, "− 빼기"]].map(([value, label]) => (
               <button key={value} type="button" aria-pressed={sign === value} onClick={() => setSign(value)} className="h-9 font-bold"
@@ -18230,6 +18281,8 @@ function InstructorPayDetail({
   extras = null,
   /* 급여 명세 (세전 → 세금 → 실수령) · 그 달 급여 상태 (payMonthStatusView). */
   statement = null, payStatus = null, statementNote = "",
+  /* 지점 이름 (2026-12-04 지점별 명세). 없으면 "지점 없음" 대신 id 를 쓰지 않도록 빈 이름. */
+  nameOfLocation = () => "",
   /* 정정 줄 · 수업 줄을 누르면 그 회원 상세로 (원래 수업 기록). 없으면 누르지 않는다. */
   onOpenClient,
   now = () => new Date(),
@@ -18334,7 +18387,7 @@ function InstructorPayDetail({
                 <p className="mt-1" style={{ fontSize: TYPE.caption, color: WARN }}>회원권이 없어 빠지지 않는 수업 {upcoming.blocked}건은 대기에 넣지 않았어요</p>
               ) : null}
             </section>
-            <PayStatementSection statement={statement} month={month} status={payStatus} />
+            <PayStatementSection statement={statement} month={month} status={payStatus} nameOfLocation={nameOfLocation} />
             {!statement && statementNote ? (
               <p className="mt-3 rounded-lg px-3 py-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: WARN, backgroundColor: WARN_S }} data-pay-statement-missing>{statementNote}</p>
             ) : null}
@@ -25906,9 +25959,15 @@ function PayrollSummary({
       const saved = payDocs.statements.find((item) => canonicalInstructorId(String(item.instructorId)) === String(row.instructorId));
       /* 되돌린 뒤 다시 확정하면 회차가 오른다 -- 지금 회차의 명세만 쓴다. */
       const current = statementOfRevision(saved, payDocs.payMonth);
-      return current ? statementFromSnapshot(current, adjustments) : null;
+      return current ? branchStatementFromSnapshot(current, adjustments) : null;
     }
-    return payStatementOf({ lessons: row.total, extrasConfirmed: extras.get(row.instructorId)?.confirmedTotal || 0, adjustments, taxType: taxTypeOf(payDocs.tax, row.instructorId) });
+    /* 지점별 명세 (2026-12-04 대표: "지점마다 입금해 주는 대표자가 달라서 나눠서 보여야 함"). 서버 확정과 같은 함수. */
+    return branchPayStatementsOf({
+      branches: lessonBranchesFromSummary(summary, row.instructorId),
+      extraLines: extras.get(row.instructorId)?.lines || [],
+      homeLocationId: homeLocationOfMembership(instructors.find((item) => canonicalInstructorId(item.userId) === row.instructorId) || null),
+      adjustments, taxType: taxTypeOf(payDocs.tax, row.instructorId),
+    });
   };
   const statements = new Map(allInstructorRows.map((row) => [row.instructorId, statementOf(row)]));
   const statementTotals = [...statements.values()].filter(Boolean).reduce((sum, item) => ({ gross: sum.gross + item.gross, tax: sum.tax + item.tax.total, net: sum.net + item.net }), { gross: 0, tax: 0, net: 0 });
@@ -25965,7 +26024,7 @@ function PayrollSummary({
   const ackCheck = (item, reason) => payWrite("check_ack", () => savePayCheckAck(organizationId, month, item, reason, { uid: currentUid }));
   const downloadStatements = () => {
     try {
-      const csv = payStatementCsv({ month, status: payStatus.label, revision: Number(payDocs.payMonth?.revision || 0),
+      const csv = payStatementCsv({ month, status: payStatus.label, revision: Number(payDocs.payMonth?.revision || 0), nameOfLocation,
         rows: allInstructorRows.map((row) => ({ name: nameOfInstructor(row.instructorId), statement: statements.get(row.instructorId), account: accounts.get(row.instructorId) || null })) });
       const url = globalThis.URL.createObjectURL(new globalThis.Blob([csv], { type: "text/csv;charset=utf-8" }));
       const anchor = globalThis.document.createElement("a");
@@ -26010,7 +26069,7 @@ function PayrollSummary({
       })
       .finally(() => setPayBusy(false));
   };
-  /* locationId: 지점 탭 · 지점 묶음에서 열면 그 지점. 명세는 사람 하나에 한 장(전 지점 합계)이고, 조정에 지점이 붙는다. */
+  /* locationId: 지점 탭 · 지점 묶음에서 열면 그 지점. 명세는 지점마다 한 장 (2026-12-04) -- 지점 탭은 그 지점 것만 보이고, 조정도 그 지점에 붙는다. */
   const statementSlotFor = (row, locationId = "") => (statements.get(row.instructorId) ? (
     <>
       <PayAccountEditor key={`account/${row.instructorId}/${payAccountLine(accounts.get(row.instructorId))}`} account={accounts.get(row.instructorId) || null}
@@ -26018,7 +26077,7 @@ function PayrollSummary({
       <PayReviewBar key={`${row.instructorId}/${reviewOf(row.instructorId).code}`} view={reviewOf(row.instructorId)} net={statements.get(row.instructorId).net}
         locked={payStatus.locked} busy={payBusy} errorCode={payDocs.reviewErrorCode || ""} onSave={saveReview(row.instructorId)} />
       <PayStatementSection compact statement={statements.get(row.instructorId)} month={month} status={payStatus} editable={!closeBlockers.length} busy={payBusy}
-        locationName={locationId ? nameOfLocation(locationId) : ""} nameOfLocation={nameOfLocation}
+        locationName={locationId ? nameOfLocation(locationId) : ""} nameOfLocation={nameOfLocation} branchId={locationId}
         onAddAdjustment={addAdjustment(row.instructorId, locationId)} onCancelAdjustment={cancelAdjustment} onTaxType={setTaxType(row.instructorId)} />
     </>
   ) : (
@@ -26149,10 +26208,10 @@ function PayrollSummary({
         </button>
       </div>
       {payGroup.id === "all" && multiLocation ? (
-        <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>지점을 가로지른 합계입니다. 지급은 이 금액으로 합니다.</p>
+        <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>지점을 가로지른 합계입니다. 입금은 지점마다 따로예요 -- 강사를 고르면 지점별 명세가 보여요.</p>
       ) : payGroup.id !== "all" ? (
         <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }} data-pay-branch-adjust-note>
-          강사를 고르면 오른쪽에서 {payGroup.name} 조정을 넣고 확정 · 보류할 수 있어요. 지급은 전 지점 합계로 한 번 나갑니다.
+          강사를 고르면 오른쪽에서 {payGroup.name} 조정을 넣고 확정 · 보류할 수 있어요. 명세는 지점마다 따로예요 -- {payGroup.name} 금액은 {payGroup.name}에서 입금해요.
         </p>
       ) : null}
       <AggregateSplit wide detail={payRow ? (
@@ -26368,7 +26427,7 @@ function PayrollSummary({
                 /* 한 강사가 두 지점에서 수업하면 위에 두 번 나온다. 급여는 한
                    번 주므로 지급할 금액은 이 줄이다. */
                 <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-                  지점을 가로지른 합계입니다. 지급은 이 금액으로 합니다.
+                  지점을 가로지른 합계입니다. 입금은 지점마다 따로예요 -- 강사를 열면 지점별 명세가 보여요.
                 </p>
               ) : null}
               <div className="mt-1">
@@ -36636,10 +36695,15 @@ export default function App() {
     const adjustments = adjustmentsOf(payDocs.adjustments, account?.id || "");
     if (payStatus?.locked) {
       const current = statementOfRevision(payDocs.statementDoc, payDocs.payMonth);
-      return current ? statementFromSnapshot(current, adjustments) : null;
+      return current ? branchStatementFromSnapshot(current, adjustments) : null;
     }
-    return payStatementOf({ lessons: instructorPay.total, extrasConfirmed: payExtras?.confirmedTotal || 0, adjustments, taxType: taxTypeOf(payDocs.tax, account?.id || "") });
-  }, [instructorPay, payDocs, payExtras, payStatus?.locked, account?.id, payMissingCode]);
+    /* 지점별 명세 (2026-12-04) -- 대표 집계 · 서버 확정과 같은 함수. 강사 화면엔 그룹 수업료가 아직 없다 (원장 PT 만). */
+    return branchPayStatementsOf({
+      branches: lessonBranchesFromEntries(instructorPay.entries || []),
+      extraLines: payExtras?.lines || [], homeLocationId: homeLocationOfMembership(organizationContext),
+      adjustments, taxType: taxTypeOf(payDocs.tax, account?.id || ""),
+    });
+  }, [instructorPay, payDocs, payExtras, payStatus?.locked, account?.id, payMissingCode, organizationContext]);
   const myStatementNote = !payDocs || myStatement ? ""
     : payMissingCode ? `일부 자료를 읽지 못해 실수령을 계산하지 않았어요 (코드 ${payMissingCode})`
       : payStatus?.locked ? "급여는 확정됐지만 내 명세가 없어요 -- 대표에게 확인해 주세요 (코드 statement_missing)" : "";
@@ -40662,6 +40726,7 @@ export default function App() {
           <AppOverlay layer="PAGE" name="이달 예상 급여" fill>
             <InstructorPayDetail organization={organizationContext} currentUserId={account?.id || ""} pay={instructorPay}
               loading={payLoading} error={payError} month={payMonth} upcoming={upcomingPay} pending={pendingPayRows} extras={payExtras} statement={myStatement} statementNote={myStatementNote} payStatus={payStatus}
+              nameOfLocation={(id) => (rosterLocations || []).find((item) => item.id === id)?.name || ""}
               memberNameOf={(memberId) => db.members.find((member) => member.id === memberId)?.name || ""}
               onOpenClient={(client) => { setPayOpen(false); setDetailClient(client); }}
               clientStore={undefined} passStore={undefined}

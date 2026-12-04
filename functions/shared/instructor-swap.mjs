@@ -161,6 +161,8 @@ export function swappedMembershipPatch(from, to) {
      거짓이 기본값이라 "비어 있다" 로 세지 않고 따로 본다. */
   if (to?.isDeputyDirector !== true && from?.isDeputyDirector === true) {
     patch.isDeputyDirector = true;
+    /* 부원장 적용 시작 달도 함께 (2026-12-04, deputy-director.mjs). 없으면 처음부터 부원장 -- 옮기지 않는다. */
+    if (typeof from?.deputyDirectorFrom === "string" && from.deputyDirectorFrom) patch.deputyDirectorFrom = from.deputyDirectorFrom;
   }
   /* 지금 uid 를 앞에 두지 않는다 -- previousUids 는 **옛 것만** 담는다.
      자기 자신이 들어가면 canonical 이 자기를 가리켜 무한히 맴돈다. */

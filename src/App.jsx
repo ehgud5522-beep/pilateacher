@@ -130,7 +130,7 @@ import {
   addMembership, fullRoomRateOf, hasUsableFullRoomRate, isActiveMembership, isDeputyDirectorOf,
   listInstructors,
   recordPasswordResetSent,
-  reportAppVersion, listMemberships, setInstructorDeputyDirector, setInstructorFullRoomRate,
+  reportAppVersion, listMemberships, setInstructorDeputyDirector, setInstructorDeputyDirectorFrom, setInstructorFullRoomRate,
   setMembershipProfile, setMembershipRole, setMembershipStatus, syncOwnMembershipName,
 } from "./data/repositories/instructor-repository.js";
 import {
@@ -318,6 +318,7 @@ import {
 import {
   NEW_TO_INSTRUCTOR_THRESHOLD, NEW_TO_INSTRUCTOR_UNIT_PRICE, netContractPriceFor, paidServiceSessionsFor, SERVICE_EXTRA_UNIT_PRICE, DIOSA_A_SERVICE_UNIT_PRICE,
 } from "./data/schema/deduction-pricing.js";
+import { DEPUTY_GROUP_FULL_RATE, deputyDirectorFromOf, isDeputyDirectorAt, kstMonthOf } from "./data/schema/deputy-director.js";
 import {
   CLIENT_STATUS, LEDGER_ENTRY_TYPE, LEDGER_REASON_MAX, MEMBERSHIP_STATUS, MEMBERSHIP_TITLE, isDiosaCategory,
   MIXED_PAYMENT_PARTS, PAYMENT_NOTE_MAX, SINGLE_PAYMENT_METHODS,
@@ -18584,8 +18585,9 @@ function AttendanceCheck({
         createdBy: currentUserId,
         occurredAt: new Date(`${day}T${time || "00:00"}:00`),
         /* 급여 판정 1 이 보는 값이다. 로그인할 때 읽은 내 membership 에서 온다 --
-           차감마다 다시 읽지 않는다 (organization-context.js 참고). */
-        isDeputyDirector: organization?.isDeputyDirector === true,
+           차감마다 다시 읽지 않는다 (organization-context.js 참고).
+           수업 날짜가 부원장 적용 시작 달 전이면 일반 강사로 (2026-12-04, deputy-director.mjs). */
+        isDeputyDirector: isDeputyDirectorAt(organization, new Date(`${day}T${time || "00:00"}:00`)),
         // 판정 1.5. 점장·팀장의 1:1 재등록(이벤트)은 31,000 이다.
         title: organization?.title || "",
       }, { store: passStore });
@@ -19947,7 +19949,7 @@ function MembershipRow({ membership, email = "", locationName, busy, onEdit }) {
         fontSize: TYPE.caption, color: deputy ? BRAND_D : usable ? SUB : WARN,
       }}>
         {deputy
-          ? "계약 금액의 5:5 (공급가액 기준)"
+          ? `계약 금액의 5:5 (공급가액 기준) · 그룹 풀방 ${wonToManwonLabel(DEPUTY_GROUP_FULL_RATE)} 고정${deputyDirectorFromOf(membership) ? ` · ${deputyDirectorFromOf(membership).replace(/^(\d{4})-0?(\d+)$/, "$1년 $2월")}부터` : ""}`
           : usable ? `풀방금액 ${wonToManwonLabel(rate)} · 회당` : "풀방금액 미설정 — 1:1 재등록(정상) 발급 불가"}
       </p>
       )}
@@ -20322,7 +20324,7 @@ function InstructorAdmin({
   const [editing, setEditing] = useState(initialState?.editing || null);
   const [draft, setDraft] = useState(initialState?.draft || {
     displayName: "", title: MEMBERSHIP_TITLE.INSTRUCTOR, locationId: "", locationIds: [],
-    rateManwon: "", deputy: false,
+    rateManwon: "", deputy: false, deputyFrom: "",
     role: ROLES.INSTRUCTOR,
   });
   /* FC매니저만 지점을 여럿 갖는다 (2026-10-26 대표 결정). 추가 시트와 수정
@@ -20444,7 +20446,7 @@ function InstructorAdmin({
     setMode("list");
     setEditing(null);
     setLookup({ email: "", found: null, error: "", busy: false });
-    setDraft({ displayName: "", title: MEMBERSHIP_TITLE.INSTRUCTOR, locationId: "", locationIds: [], rateManwon: "", deputy: false, role: ROLES.INSTRUCTOR });
+    setDraft({ displayName: "", title: MEMBERSHIP_TITLE.INSTRUCTOR, locationId: "", locationIds: [], rateManwon: "", deputy: false, deputyFrom: "", role: ROLES.INSTRUCTOR });
     setFormError("");
   };
 
@@ -20464,6 +20466,9 @@ function InstructorAdmin({
       role: picked.role || ROLES.INSTRUCTOR,
       rateManwon: rate ? String(rate / WON_PER_MANWON) : "",
       deputy: isDeputyDirectorOf(picked),
+      /* 부원장 적용 시작 달 (2026-12-04). 비어 있으면 처음부터 부원장 -- 이미 지정된 부원장은 전과 같다. */
+      deputyFrom: deputyDirectorFromOf(picked),
+      rateMonth: "",
     });
     setFormError("");
     setResetEmail("");
@@ -20472,8 +20477,9 @@ function InstructorAdmin({
     setMode("edit");
   };
 
+  /* 새로 부원장으로 고르면 시작 달은 이번 달로 채운다 -- 지난달 수업이 5:5 로 바뀌지 않게 (2026-12-04 대표). */
   const pickTitle = (choice) => setDraft((current) => (choice.deputy
-    ? { ...current, deputy: true }
+    ? { ...current, deputy: true, deputyFrom: current.deputyFrom || (isDeputyDirectorOf(editing) ? "" : kstMonthOf(new Date())) }
     : { ...current, deputy: false, title: choice.key }));
 
   const find = async (event) => {
@@ -20543,18 +20549,28 @@ function InstructorAdmin({
          순서가 중요하다: 부원장이 금액보다 세므로 먼저 쓴다. 중간에 실패해도
          "5:5 인데 금액이 옛날 값"이 남지, "금액은 새것인데 아직 부원장이 아닌"
          상태가 남지 않는다. */
+      const deputyFrom = draft.deputy ? String(draft.deputyFrom || "") : "";
       if (draft.deputy !== wasDeputy) {
         await setInstructorDeputyDirector(organizationId, editing.userId, {
           isDeputyDirector: draft.deputy,
+          ...(draft.deputy ? { deputyDirectorFrom: deputyFrom } : {}),
           previousDeputyDirector: editing.isDeputyDirector === undefined ? null : wasDeputy,
           changedBy: currentUserId,
           actorRole,
+        }, { store: rateStore });
+      } else if (draft.deputy && deputyFrom !== deputyDirectorFromOf(editing)) {
+        /* 이미 부원장인 강사의 시작 달만 바꾼다 (예: 주은 -- 12월부터). */
+        await setInstructorDeputyDirectorFrom(organizationId, editing.userId, {
+          deputyDirectorFrom: deputyFrom,
+          changedBy: currentUserId,
         }, { store: rateStore });
       }
       if (nextRate !== null && nextRate !== previousRate) {
         await setInstructorFullRoomRate(organizationId, editing.userId, {
           newRate: nextRate,
           previousRate,
+          /* "지난달부터" 를 고르면 지난달 그룹 급여도 이 금액 (2026-12-04 박문형, group-rate.mjs). 비우면 이번 달부터 -- 전과 같다. */
+          ...(draft.rateMonth ? { effectiveMonth: draft.rateMonth } : {}),
           changedBy: currentUserId,
           actorRole,
         }, { store: rateStore });
@@ -20899,12 +20915,42 @@ function InstructorAdmin({
               {" "}카테고리와 누적 횟수를 보지 않습니다. 이 강사의 앱이 소속 정보를 다시 읽는 때부터 적용됩니다.
             </p>
           ) : null}
+          {draft.deputy ? (
+            <Field label="부원장 적용 시작 달" hint="이 달 수업부터 부원장 · 그 전 달은 일반 강사 단가">
+              <input type="month" value={draft.deputyFrom || ""} className={inputCls} data-deputy-from
+                onChange={(e) => setDraft((current) => ({ ...current, deputyFrom: /^\d{4}-(0[1-9]|1[0-2])$/.test(e.target.value) ? e.target.value : "" }))} />
+            </Field>
+          ) : null}
+          {draft.deputy ? (
+            <p data-deputy-group-rate style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: BRAND_D }}>
+              부원장 그룹 단가 {wonToManwonLabel(DEPUTY_GROUP_FULL_RATE)} · 풀방 회당 (고정). 빈방은 다른 강사와 같습니다.
+            </p>
+          ) : null}
           <Field label="풀방금액 (만원)" hint="1:1 재등록(정상) 회당 단가">
             <input inputMode="decimal" value={draft.deputy ? "" : draft.rateManwon} className={inputCls}
               placeholder="4.5" disabled={draft.deputy}
               style={draft.deputy ? { opacity: 0.5 } : undefined}
               onChange={(e) => setDraft((current) => ({ ...current, rateManwon: e.target.value.replace(/[^\d.]/g, "") }))} />
           </Field>
+          {/* 풀방금액을 바꿀 때 그룹 급여에 언제부터 쓸지 (2026-12-04 대표: 박문형 11월 3.0 · 12월 3.1).
+              그룹 급여는 그 달 말일 금액이라, 지난달 안에 잘못 올렸으면 되돌려도 지난달이 안 바뀐다 -- "지난달부터" 로 되돌린다. */}
+          {!draft.deputy && draft.rateManwon !== "" && manwonToWon(Number(draft.rateManwon)) !== fullRoomRateOf(editing) ? (
+            <Field label="그룹 급여 적용" hint="1:1 재등록 발급은 저장하는 순간부터 새 금액">
+              <div className="flex gap-1.5" role="radiogroup" aria-label="풀방금액 적용 달" data-rate-month>
+                {[["", `이번 달(${Number(kstMonthOf(new Date()).slice(5))}월)부터`], [previousKstMonth(), `지난달(${Number(previousKstMonth().slice(5))}월)부터`]].map(([value, label]) => {
+                  const selected = (draft.rateMonth || "") === value;
+                  return (
+                    <button key={value || "this"} type="button" role="radio" aria-checked={selected}
+                      onClick={() => setDraft((current) => ({ ...current, rateMonth: value }))}
+                      className="h-9 flex-1 font-bold" style={{
+                        borderRadius: 10, fontSize: TYPE.caption,
+                        backgroundColor: selected ? BRAND : CANVAS, color: selected ? "#fff" : SUB,
+                      }}>{label}</button>
+                  );
+                })}
+              </div>
+            </Field>
+          ) : null}
           {formError ? <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: BAD }}>{formError}</p> : null}
           <div className="flex gap-2 pt-1">
             <button type="button" onClick={close} className="h-11 flex-1 font-bold"
@@ -23573,6 +23619,11 @@ function ClientDirectory({
    그대로 남는다. 변환은 이 파일 안 두 함수에서만 한다. */
 const WON_PER_MANWON = 10000;
 const manwonToWon = (value) => Math.round(Number(value) * WON_PER_MANWON);
+/** 한국 시각 지난달 "YYYY-MM" -- 풀방금액 "지난달부터 적용" (2026-12-04). */
+const previousKstMonth = (now = new Date()) => {
+  const [year, month] = kstMonthOf(now).split("-").map(Number);
+  return month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, "0")}`;
+};
 const wonToManwonLabel = (won) => {
   const number = Number(won);
   if (!Number.isFinite(number)) return "-";
@@ -35937,11 +35988,13 @@ export default function App() {
     passes: rosterPasses,
     totals: rosterTotals,
     instructorId: account?.id || "",
-    isDeputyDirector: organizationContext.isDeputyDirector === true,
+    /* 확정과 같은 판정 -- 수업 날짜가 부원장 적용 시작 달 전이면 일반 강사 (2026-12-04). */
+    isDeputyDirector: isDeputyDirectorAt(organizationContext, lesson?.date
+      ? new Date(`${lesson.date}T${lesson.start || "00:00"}:00`) : new Date()),
     // 판정 1.5. 미리보기가 확정과 같은 값을 써야 숫자가 갈라지지 않는다.
     title: organizationContext.title || "",
     now: new Date(),
-  }), [rosterMembers, rosterPasses, rosterTotals, account?.id, organizationContext.isDeputyDirector, organizationContext.title]);
+  }), [rosterMembers, rosterPasses, rosterTotals, account?.id, organizationContext.isDeputyDirector, organizationContext.deputyDirectorFrom, organizationContext.title]);
 
   /* 추가 관리 칩이 고를 수 있는 것만 열려면 그 회원의 디오사 회원권을 알아야
      한다. 디오사가 없는데 고르면 **PT 까지 막힌다** (반쪽 차감을 안 하므로) --
@@ -39262,7 +39315,8 @@ export default function App() {
             instructorId: account?.id || "",
             createdBy: account?.id || "",
             occurredAt,
-            isDeputyDirector: organizationContext.isDeputyDirector === true,
+            /* 수업이 일어난 달로 본다 -- 부원장 적용 시작 달 전이면 일반 강사 (2026-12-04, deputy-director.mjs). */
+            isDeputyDirector: isDeputyDirectorAt(organizationContext, occurredAt),
             /* 급여 판정 1.5 가 보는 값. 지금 이 순간의 직급이고, 그것으로
                정해진 금액이 원장에 박힌다 -- 나중에 승진해도 이 회차는
                그대로다. */

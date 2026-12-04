@@ -34,3 +34,24 @@ test("the editor shows the month rate and re-saves rows stored at another rate",
   assert.match(source, /data-group-rate-stale/);
   assert.match(source, /말일 기준/);
 });
+
+test("박문형: raised inside November by mistake, put back 'from last month', then raised for December (2026-12-04)", () => {
+  /* 11월 25일에 3.0 → 3.1 (11월 안이라 11월 말일 = 3.1). 12월 4일 3.1 → 3.0 "지난달(11월)부터", 이어서 3.0 → 3.1 이번 달. */
+  const history = [
+    raise(30000, 31000, "2026-11-25T03:00:00Z"),
+    { ...raise(31000, 30000, "2026-12-04T06:00:00Z"), effectiveMonth: "2026-11" },
+    raise(30000, 31000, "2026-12-04T06:01:00Z"),
+  ];
+  assert.equal(groupFullRateForMonth({ month: "2026-11", history, storedRate: 31000, currentRate: 31000 }), 30000);
+  assert.equal(groupFullRateForMonth({ month: "2026-12", history, currentRate: 31000 }), 31000);
+  assert.equal(groupFullRateForMonth({ month: "2026-10", history, currentRate: 31000 }), 30000);
+  // 되돌리기만 하고 "지난달부터" 를 안 고르면 전처럼 11월은 3.1 -- 그래서 고르는 칸이 필요했다.
+  const plain = [raise(30000, 31000, "2026-11-25T03:00:00Z"), raise(31000, 30000, "2026-12-04T06:00:00Z"), raise(30000, 31000, "2026-12-04T06:01:00Z")];
+  assert.equal(groupFullRateForMonth({ month: "2026-11", history: plain, storedRate: 31000, currentRate: 31000 }), 31000);
+});
+
+test("the editor offers 'from last month' when the rate changes", async () => {
+  const app = await readFile(new URL("../../src/App.jsx", import.meta.url), "utf8");
+  assert.match(app, /data-rate-month/);
+  assert.match(app, /effectiveMonth: draft\.rateMonth/);
+});

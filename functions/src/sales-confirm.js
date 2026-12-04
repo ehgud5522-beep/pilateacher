@@ -18,6 +18,8 @@
 
 const text = (value) => String(value ?? "").trim();
 const loadShared = () => import("../shared/sales-incentive.mjs");
+/* 홈 지점 = 강사 관리의 첫 지점 -- 급여 명세와 같은 함수 (shared/pay-close.mjs). */
+const loadHome = () => import("../shared/pay-close.mjs").then((module) => module.homeLocationOfMembership);
 const MONTH = /^\d{4}-\d{2}$/;
 
 class SalesConfirmError extends Error {
@@ -94,6 +96,7 @@ function createSalesConfirmService({ firestore, membershipId, isOwnerLevel, now 
    */
   async function confirm({ callerUid, organizationId, instructorId, month }) {
     const shared = await loadShared();
+    const homeOf = await loadHome();
     const org = text(organizationId);
     const instructor = text(instructorId);
     const key = text(month);
@@ -111,11 +114,14 @@ function createSalesConfirmService({ firestore, membershipId, isOwnerLevel, now 
       const current = monthSnapshot.exists ? monthSnapshot.data() : null;
       if (current?.status === "confirmed") return { kind: "already_confirmed" };
       const entries = rowsOf(await tx.get(entriesQuery(key)));
+      /* 홈 지점 (2026-12-04 지점마다 확정): 지점 칸이 빈 줄(예전 줄 · 옛 앱)은 강사 관리의 첫 지점으로 본다 -- 화면과 같은 함수. */
+      const targetMembership = await tx.get(firestore.collection("memberships").doc(membershipId(org, instructor)));
+      const homeLocationId = homeOf(targetMembership.exists ? targetMembership.data() : null);
       /* 명부 이름 (2026-12-02): 이름만 쓴 줄과 명부에서 고른 줄을 화면과 같게 짝짓는다 (shared.pairSalesEntries 4번). 줄이 가리키는 회원만 읽는다. */
       const clientIds = [...new Set(entries.map((entry) => text(entry.clientId)).filter((id) => id && !id.includes("/")))];
       const clientDocs = clientIds.length ? await tx.getAll(...clientIds.map((id) => firestore.doc(`organizations/${org}/clients/${id}`))) : [];
       const clientNames = new Map(clientDocs.filter((document) => document.exists).map((document) => [document.id, text(document.data()?.name)]));
-      const { pairs, counts, canConfirm } = shared.pairSalesEntries(entries, { nameOf: (id) => clientNames.get(text(id)) || "" });
+      const { pairs, counts, canConfirm } = shared.pairSalesEntries(entries, { nameOf: (id) => clientNames.get(text(id)) || "", homeLocationId });
       if (!canConfirm) return { kind: "sides_differ", current, pairs, counts };
       /* 그룹은 FC 반반 매출이 없다 -- 화면 · 규칙이 막지만 예전에 넣은 줄 · 옛 앱이 남았을 수 있다. */
       const halfGroups = entries.filter((entry) => shared.entryProblems(entry).includes("share_not_for_group"));
@@ -126,7 +132,7 @@ function createSalesConfirmService({ firestore, membershipId, isOwnerLevel, now 
       for (const month of shared.refundRangeMonths(mine, key)) {
         prior.push(...rowsOf(await tx.get(entriesQuery(month))).filter((entry) => entry.side === shared.SALES_SIDE.INSTRUCTOR));
       }
-      const statement = shared.monthStatement({ entries: [...mine, ...prior], month: key });
+      const statement = shared.monthStatementByBranch({ entries: [...mine, ...prior], month: key, homeLocationId });
       const snapshot = shared.confirmSnapshot(statement, mine.length);
       tx.set(monthRef, {
         organizationId: org, instructorId: instructor, month: key, status: "confirmed",

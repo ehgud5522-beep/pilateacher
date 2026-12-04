@@ -17773,9 +17773,12 @@ const PAY_SCOPE_NOTICE = "수업료만 계산합니다. 매출 인센 · FC 복�
 /* ── 수업료 외 (2026-11-21 대표: "급여 집계에 잘 포함돼서 나오는지, 강사가 이해하기 쉬워야 하고 한눈에") ──
    매출 인센 · 그룹 인센 · 환수 · FC 복지 수업료를 수업료 아래 한 장에. 확정된 것만 금액, 확정 전은 "확정 전" 표시만
    (합계에 안 듦). 맨 아래 "이번 달 받을 돈 = 확정 수업료 + 수업료 외" 한 숫자. 계산은 features/sales/extra-pay.js. */
-function PayExtrasSection({ extras, lessonConfirmed, compact = false }) {
+function PayExtrasSection({ extras, lessonConfirmed, compact = false, nameOfLocation = null }) {
   if (!extras || (!extras.has && !extras.errorCode)) return null;
   const signed = (amount) => `${amount < 0 ? "−" : ""}₩${won(Math.abs(amount))}`;
+  /* 지점마다 확정한 매출 인센 (2026-12-04): 지점이 둘 이상이면 줄 이름 옆에 지점 -- "개인 매출 인센" 이 두 번 보이면 왜인지 모른다. */
+  const branchCount = new Set((extras.lines || []).map((line) => String(line.locationId || "").trim()).filter(Boolean)).size;
+  const branchOf = (line) => (branchCount > 1 && line.locationId && typeof nameOfLocation === "function" ? ` · ${nameOfLocation(line.locationId) || line.locationId}` : "");
   return (
     <section className="mt-3" data-pay-extras-section style={{ padding: compact ? 12 : 16, borderRadius: compact ? 12 : 16, backgroundColor: CARD, border: `1px solid ${LINE}` }}>
       <p style={{ fontSize: TYPE.body, fontWeight: 800, color: INK }}>수업료 외</p>
@@ -17783,7 +17786,7 @@ function PayExtrasSection({ extras, lessonConfirmed, compact = false }) {
       {extras.lines.map((line, index) => (
         <div key={`${line.code}-${index}`} className="flex items-start gap-2" style={{ padding: "9px 0", borderBottom: `1px solid ${LINE}` }} data-pay-extra={line.code}>
           <span className="min-w-0 flex-1" style={{ wordBreak: "keep-all" }}>
-            <span style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>{line.label}</span>
+            <span style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>{line.label}{branchOf(line)}</span>
             <span className="block tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>{line.note}</span>
           </span>
           {line.state === EXTRA_STATE.WAITING
@@ -18391,7 +18394,7 @@ function InstructorPayDetail({
             {!statement && statementNote ? (
               <p className="mt-3 rounded-lg px-3 py-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: WARN, backgroundColor: WARN_S }} data-pay-statement-missing>{statementNote}</p>
             ) : null}
-            <PayExtrasSection extras={extras} lessonConfirmed={statement ? null : confirmed} />
+            <PayExtrasSection extras={extras} lessonConfirmed={statement ? null : confirmed} nameOfLocation={nameOfLocation} />
 
             {/* 회원별 차감 (2026-11-30 대표: "누가 몇 번 했는지 한눈에, 회원별로 눌러서 확인"). 아래 급여와 같은 원장이다. */}
             <div className="mt-3"><MemberDeductionBoard entries={pay?.entries || []} month={month} nameOf={clientNameOf} loading={loading && !pay} error={error ? String(error) : ""} /></div>
@@ -24852,7 +24855,7 @@ function PayrollInstructorRow({
       {open ? (
         <div className="pb-2" style={{ paddingLeft: 22 }}>
           {statementSlot}
-          {extras ? <PayExtrasSection extras={extras} lessonConfirmed={statementSlot ? null : row.total} compact /> : null}
+          {extras ? <PayExtrasSection extras={extras} lessonConfirmed={statementSlot ? null : row.total} compact nameOfLocation={nameOfLocation} /> : null}
           <div className="flex items-center gap-1.5" style={{ paddingBottom: 4 }}>
             {[[PAYROLL_VIEW.PRICE, "단가별"], [PAYROLL_VIEW.CLIENT, "회원별"]].map(([key, label]) => (
               <button key={key} type="button" onClick={() => setView(key)}
@@ -29590,7 +29593,7 @@ function sessionCountOf(label) {
 }
 
 /** 결제 한 줄 입력 · 고치기. 그룹 회원은 명부에 없어 이름을 글자로 (대표: "회원은 그룹이라서 필라티쳐에는 조회가 안됨"). */
-function SalesEntryEditor({ draft, onChange, onSave, onCancel, clients, busy, month, preview = null, nameOfInstructor = undefined }) {
+function SalesEntryEditor({ draft, onChange, onSave, onCancel, clients, busy, month, preview = null, nameOfInstructor = undefined, locations = [], homeLocationId = "" }) {
   /* 동명이인 (2026-11-30): FC 는 센터 전체 명부를 본다 -- 이름만 맞추면 늘 첫 김민서로 붙어 두 장부가 갈렸다. sales-board.js clientChoicesFor 참고. */
   const choices = useMemo(() => clientChoicesFor(clients, { instructorId: draft.instructorId, nameOfInstructor }), [clients, draft.instructorId, nameOfInstructor]);
   const typedChoice = resolveClientChoice(choices, draft.memberLabel);
@@ -29616,6 +29619,19 @@ function SalesEntryEditor({ draft, onChange, onSave, onCancel, clients, busy, mo
             className="min-h-11 px-3.5 font-bold" style={{ fontSize: TYPE.caption, borderRadius: 999, backgroundColor: active ? INK : CANVAS, color: active ? CARD : INK2 }}>{SALES_KIND_LABELS[kind]}</button>;
         })}
       </div>
+      {/* 어느 지점 매출인가 (2026-12-04 대표: 지점마다 입금하는 대표자가 다름 → 매출 줄마다 지점). 구간 인센은 지점마다 따로 센다.
+          지점이 하나뿐인 센터는 칩을 내지 않는다. 비어 있던 줄은 홈 지점으로 보인다. */}
+      {locations.length > 1 ? (
+        <div style={{ fontSize: TYPE.caption, color: SUB }} data-sales-branch-choice>어느 지점 매출인가요? <span style={{ color: FAINT }}>· 구간 인센은 지점마다 따로</span>
+          <div className="mt-1 flex flex-wrap gap-1.5" role="radiogroup" aria-label="매출 지점">
+            {locations.map((location) => {
+              const active = (String(draft.locationId || "").trim() || homeLocationId) === location.id;
+              return <button key={location.id} type="button" role="radio" aria-checked={active} onClick={() => set({ locationId: location.id })} data-sales-branch={location.id}
+                className="min-h-11 px-3.5 font-bold" style={{ fontSize: TYPE.caption, borderRadius: 999, backgroundColor: active ? BRAND_D : CANVAS, color: active ? "#fff" : INK2 }}>{location.name || location.id}</button>;
+            })}
+          </div>
+        </div>
+      ) : null}
       {fromRecord ? (
         <p style={{ fontSize: TYPE.caption, color: SUB }}>회원 <b style={{ color: INK }}>{clientName || draft.clientId}</b> · 앱 발급 기록에서 가져옴</p>
       ) : (
@@ -29700,7 +29716,7 @@ function SalesEntryEditor({ draft, onChange, onSave, onCancel, clients, busy, mo
             <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: INK2 }}>
               {view.group
                 ? `그룹 매출 ₩${won(draft.amount || 0)} × 5%`
-                : `개인 매출 합계 ₩${won(view.before.total)} → ₩${won(view.after.total)} · 구간 인센 ₩${won(view.before.bracket?.amount || 0)} → ₩${won(view.after.bracket?.amount || 0)}${view.otBonus ? ` · OT 10% +₩${won(view.otBonus)}` : ""}`}
+                : `${view.manyBranches ? `${locations.find((location) => location.id === (String(draft.locationId || "").trim() || homeLocationId))?.name || "이 지점"} ` : ""}개인 매출 합계 ₩${won(view.branchBefore.total)} → ₩${won(view.branchAfter.total)} · 구간 인센 ₩${won(view.branchBefore.bracket?.amount || 0)} → ₩${won(view.branchAfter.bracket?.amount || 0)}${view.otBonus ? ` · OT 10% +₩${won(view.otBonus)}` : ""}`}
             </p>
             {!view.group && !view.delta && view.nextBracket ? (
               <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>다음 구간(₩{won(view.nextBracket.threshold)})까지 ₩{won(view.nextBracket.needed)} 남았어요 · 넘으면 +₩{won(view.nextBracket.gain)}</p>
@@ -29719,7 +29735,7 @@ function SalesEntryEditor({ draft, onChange, onSave, onCancel, clients, busy, mo
 }
 
 /** 결제 줄 한 개 (목록). */
-function SalesEntryRow({ entry, name, flagged = false, locked, onEdit, onDelete, extra = null }) {
+function SalesEntryRow({ entry, name, flagged = false, locked, onEdit, onDelete, extra = null, branchLabel = "" }) {
   const [asking, setAsking] = useState(false);
   return (
     <div className="px-3 py-2" style={{ borderRadius: 10, backgroundColor: flagged ? WARN_S : CANVAS, border: flagged ? `1px solid ${WARN}` : "none" }} data-sales-entry={entry.id}>
@@ -29728,7 +29744,7 @@ function SalesEntryRow({ entry, name, flagged = false, locked, onEdit, onDelete,
         {flagged ? salesPill("warn", "두 장부 다름") : null}
         {extra}
       </div>
-      <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>{entryLine(entry, SALES_KIND_LABELS)}{entry.productLabel ? ` · ${entry.productLabel}` : ""}</p>
+      <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>{branchLabel ? <b style={{ color: INK2 }} data-sales-entry-branch>{branchLabel} · </b> : null}{entryLine(entry, SALES_KIND_LABELS)}{entry.productLabel ? ` · ${entry.productLabel}` : ""}</p>
       {locked ? null : (
         <div className="mt-1 flex gap-3">
           <button type="button" onClick={onEdit} className="font-bold" style={{ fontSize: TYPE.caption, color: BRAND_D }}>고치기</button>
@@ -29749,6 +29765,27 @@ function salesStatementTiles(statement) {
     { label: `그룹 인센 (그룹 매출 ${salesWon(statement.groupBase)} · 5%)`, value: salesWon(statement.groupBonus), code: "sales_group" },
     { label: statement.clawbackTotal ? `지급 예정 (환수 −${salesWon(statement.clawbackTotal)})` : "지급 예정", value: salesWon(statement.payout), color: statement.payout < 0 ? BAD : INK, code: "sales_payout" },
   ];
+}
+
+/** 지점마다 따로 센 인센 (2026-12-04). 지점이 둘 이상일 때만 -- 하나면 위 칸과 같은 숫자다. 확정된 달은 확정 숫자(bracketAmount)로. */
+function SalesBranchBreakdown({ statement, nameOfLocation }) {
+  const branches = Array.isArray(statement?.branches) ? statement.branches : [];
+  if (branches.length < 2) return null;
+  return (
+    <div className="mt-2 space-y-1 px-3 py-2" style={{ borderRadius: 10, backgroundColor: CANVAS }} data-sales-branches>
+      <p className="font-bold" style={{ fontSize: TYPE.caption, color: INK }}>지점마다 따로 · 구간 인센은 지점 매출로 정해요</p>
+      {branches.map((branch) => {
+        const bracket = branch.bracket?.amount ?? branch.bracketAmount ?? 0;
+        return (
+          <p key={branch.locationId || "home"} className="tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }} data-sales-branch-line={branch.locationId}>
+            <b style={{ color: INK }}>{nameOfLocation(branch.locationId) || "지점 없음"}</b> · 매출 {salesWon(branch.total)} · 구간 {salesWon(bracket)}
+            {branch.otBonus ? ` · OT ${salesWon(branch.otBonus)}` : ""}{branch.groupBonus ? ` · 그룹 ${salesWon(branch.groupBonus)}` : ""}
+            {branch.clawbackTotal ? ` · 환수 −${salesWon(branch.clawbackTotal)}` : ""} · <b style={{ color: INK }}>지급 {salesWon(branch.payout)}</b>
+          </p>
+        );
+      })}
+    </div>
+  );
 }
 
 /** 제출 뒤 바뀐 줄 표시 (2026-11-21 대표: "제출 이후에도 다시 수정하거나 어떤 내용을 제출했는지 확인이 돼야 함"). */
@@ -29792,17 +29829,19 @@ function MySalesScreen({ organization, currentUserId, passStore, clientStore, in
     if (!organizationId || !currentUserId) return;
     setData(null); setError("");
     try {
-      const [entries, monthDoc, ledger, passes, clients] = await Promise.all([
+      const [entries, monthDoc, ledger, passes, clients, locations] = await Promise.all([
         listSalesEntries(organizationId, { instructorId: currentUserId, month, side: "instructor" }),
         readSalesMonth(organizationId, currentUserId, month),
         toleratingReadFailure(listSalesLedger(organizationId, month)),
         toleratingReadFailure(listPasses(organizationId, { store: passStore })),
         toleratingReadFailure(listClients(organizationId, { store: clientStore, ...clientScopeFor(organization, currentUserId) })),
+        /* 매출 지점 칩 (2026-12-04) -- 못 읽으면 칩 없이 홈 지점으로 저장된다. */
+        toleratingReadFailure(listLocations(organizationId)),
       ]);
       /* 환불이 가리키는 달부터 지난달까지 -- 그 사이 달의 환불도 깎아야 환수가 맞다 (refundRangeMonths). */
       const priorMonths = refundRangeMonths(entries, month);
       const prior = (await Promise.all(priorMonths.map((value) => listSalesEntries(organizationId, { instructorId: currentUserId, month: value, side: "instructor" })))).flat();
-      setData({ entries, prior, priorMonths, monthDoc, records: salesRecordsOf({ passes: passes.items, ledger: ledger.items, month }), clients: clients.items,
+      setData({ entries, prior, priorMonths, monthDoc, records: salesRecordsOf({ passes: passes.items, ledger: ledger.items, month }), clients: clients.items, locations: locations.items || [],
         warning: ledger.errorCode || passes.errorCode ? `앱 기록을 읽지 못해 후보가 비어 있어요 (코드 ${ledger.errorCode || passes.errorCode})` : "" });
     } catch (thrown) {
       const code = String(thrown?.code || "unknown");
@@ -29824,7 +29863,12 @@ function MySalesScreen({ organization, currentUserId, passStore, clientStore, in
       .catch((thrown) => deviceLog("sales_prior_read_failed", { feature: "sales_incentive", stage: "preview_prior", errorDomain: "firestore", errorCode: String(thrown?.code || "unknown"), appBuild: APP_BUILD_LABEL }));
     return () => { alive = false; };
   }, [data, draftRefundOf, organizationId, currentUserId, month]);
-  const view = data ? mySalesView({ entries: data.entries, priorEntries: data.prior, records: data.records, instructorId: currentUserId, month, monthDoc: data.monthDoc }) : null;
+  /* 홈 지점 = 강사 관리의 첫 지점. 지점 칸이 빈 줄(예전 줄)은 이 지점으로 센다 -- 서버 확정 · 급여 명세와 같다 (2026-12-04). */
+  const homeLocationId = homeLocationOfMembership(organization);
+  const salesLocations = data?.locations || [];
+  const nameOfSalesLocation = (id) => salesLocations.find((location) => location.id === id)?.name || "";
+  const branchLabelOf = (entry) => (salesLocations.length > 1 ? nameOfSalesLocation(String(entry.locationId || "").trim() || homeLocationId) : "");
+  const view = data ? mySalesView({ entries: data.entries, priorEntries: data.prior, records: data.records, instructorId: currentUserId, month, monthDoc: data.monthDoc, homeLocationId }) : null;
   const nameOf = (entry) => (entry.clientId ? (data?.clients || []).find((item) => String(item.id) === String(entry.clientId))?.name : "") || entry.memberLabel || "";
   const save = async (entry) => {
     setBusy(true); setMessage("");
@@ -29867,7 +29911,8 @@ function MySalesScreen({ organization, currentUserId, passStore, clientStore, in
       {view ? (
         <>
           <SummaryTiles items={salesStatementTiles(view.statement)} />
-          <p className="mt-3 rounded-lg px-3 py-2 font-bold" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: BRAND_D, backgroundColor: TINT }} data-sales-cheer={view.cheer.code}>{view.cheer.text}</p>
+          <SalesBranchBreakdown statement={view.statement} nameOfLocation={nameOfSalesLocation} />
+          <p className="mt-3 rounded-lg px-3 py-2 font-bold" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: BRAND_D, backgroundColor: TINT }} data-sales-cheer={view.cheer.code}>{view.cheerLocationId ? `${nameOfSalesLocation(view.cheerLocationId) || "이 지점"} · ` : ""}{view.cheer.text}</p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {salesPill(view.status.tone, view.status.label, { "data-sales-status": view.status.code })}
             {view.check ? <span style={{ fontSize: TYPE.caption, color: WARN }}>{view.check.text} (코드 {view.check.code})</span> : null}
@@ -29902,20 +29947,21 @@ function MySalesScreen({ organization, currentUserId, passStore, clientStore, in
                       {view.suggestions.map((item) => (
                         <div key={item.recordId} className="flex items-center justify-between gap-2 px-3 py-2" style={{ borderRadius: 10, border: `1px dashed ${LINE}` }}>
                           <span className="min-w-0 flex-1 truncate tabular-nums" style={{ fontSize: TYPE.caption, color: INK }}>{nameOf(item)} · {salesWon(item.amount)} · {kstDate(item.occurredAt)}{item.kind ? ` · ${SALES_KIND_LABELS[item.kind]}` : ""}</span>
-                          <button type="button" onClick={() => setDraft(entryFromSuggestion(item, { side: "instructor", instructorId: currentUserId, month }))} className="shrink-0 font-bold" style={{ fontSize: TYPE.caption, color: BRAND_D }}>넣기</button>
+                          <button type="button" onClick={() => setDraft(entryFromSuggestion(item, { side: "instructor", instructorId: currentUserId, month, locationId: homeLocationId }))} className="shrink-0 font-bold" style={{ fontSize: TYPE.caption, color: BRAND_D }}>넣기</button>
                         </div>
                       ))}
                     </div>
                   ) : null}
                   {draft && isGroup(draft) === group ? <SalesEntryEditor draft={draft} onChange={setDraft} onSave={save} onCancel={() => setDraft(null)} clients={data.clients} busy={busy} month={month}
-                    preview={(candidate) => entryPreview({ entries: data.entries, priorEntries: data.prior, month, draft: candidate })} /> : null}
+                    locations={salesLocations} homeLocationId={homeLocationId}
+                    preview={(candidate) => entryPreview({ entries: data.entries, priorEntries: data.prior, month, draft: candidate, homeLocationId })} /> : null}
                   {list.map((entry) => (
-                    <SalesEntryRow key={entry.id} entry={entry} name={nameOf(entry)} flagged={entry.flagged} locked={view.locked}
+                    <SalesEntryRow key={entry.id} entry={entry} name={nameOf(entry)} flagged={entry.flagged} locked={view.locked} branchLabel={branchLabelOf(entry)}
                       extra={submissionPill(view.submission, entry)} onEdit={() => setDraft({ ...entry })} onDelete={() => remove(entry)} />
                   ))}
                   {!list.length ? <p style={{ fontSize: TYPE.caption, color: SUB }}>{group ? "아직 넣은 그룹 매출이 없어요." : "아직 넣은 개인 매출이 없어요."}</p> : null}
                   {view.locked ? null : (
-                    <button type="button" disabled={Boolean(draft)} onClick={() => setDraft(blankEntry({ side: "instructor", instructorId: currentUserId, month, kind: group ? "group" : "" }))}
+                    <button type="button" disabled={Boolean(draft)} onClick={() => setDraft(blankEntry({ side: "instructor", instructorId: currentUserId, month, kind: group ? "group" : "", locationId: homeLocationId }))}
                       className="h-10 w-full font-bold disabled:opacity-40" style={{ borderRadius: 8, backgroundColor: CANVAS, color: INK2, fontSize: TYPE.caption }}>{group ? "+ 그룹 회원 매출 추가" : "+ 개인 매출 추가"}</button>
                   )}
                 </div>
@@ -30018,7 +30064,12 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
   useEffect(() => { if (!initialState) load(); }, [load, initialState]);
   const clientNames = useMemo(() => new Map((data?.clients || []).map((item) => [String(item?.id || "").trim(), String(item?.name || "")])), [data]);
   const rows = data ? salesBoardRows({ instructors: data.teachers, entriesByInstructor: data.entriesByInstructor, monthsByInstructor: data.monthsByInstructor, month, viewerUid: currentUserId, alsoInclude: data.fcInstructorIds,
-    nameOfClient: (id) => clientNames.get(String(id || "").trim()) || "" }) : [];
+    nameOfClient: (id) => clientNames.get(String(id || "").trim()) || "",
+    /* 홈 지점 = 강사 관리의 첫 지점 -- 지점 칸이 빈 줄(예전 줄)을 그 지점으로 센다 (2026-12-04, 서버 확정과 같다). */
+    homeOf: homeLocationOfMembership }) : [];
+  const boardLocations = data?.locations || [];
+  const nameOfBoardLocation = (id) => boardLocations.find((location) => location.id === id)?.name || "";
+  const branchTag = (entry, row) => (boardLocations.length > 1 ? `${nameOfBoardLocation(String(entry?.locationId || "").trim() || row.homeLocationId) || "지점 없음"} · ` : "");
   const groups = data ? groupRowsByBranch(rows, { instructors: data.teachers, locations: data.locations || [], canonicalInstructorId: canonicalInstructorIdFrom(data.teachers) }) : [];
   const branchId = pickBranch(groups, branch);
   const shown = groups.length > 1 ? (groups.find((group) => group.id === branchId)?.rows || []) : rows;
@@ -30078,6 +30129,7 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
             <span className="font-bold" style={{ color: BRAND_D }}>자세히</span>
           </summary>
           <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>강사 장부 {row.mineCount}줄 · 사무실 장부 {row.officeCount}줄</p>
+          <SalesBranchBreakdown statement={row.statement} nameOfLocation={nameOfBoardLocation} />
           {row.submission.submitted ? (
             <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: row.submission.dirty ? WARN : SUB }}>
               강사 제출 {row.submission.label}{row.submission.summary ? ` · 그때 ${row.submission.summary.lines}줄 · 개인 ${salesWon(row.submission.summary.total)} · 그룹 ${salesWon(row.submission.summary.groupBase)}` : ""}
@@ -30111,8 +30163,8 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
                     {sides ? <span className="block pb-1" style={{ fontSize: TYPE.caption, color: BAD }} data-sales-member-sides>강사 쪽: {sides.instructor} · 사무실 쪽: {sides.office}</span> : null}
                   </summary>
                   <div className="pb-1.5">
-                    {pair.instructor ? <p className="tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>강사: {pair.instructor.paidOn} · {entryLine(pair.instructor, SALES_KIND_LABELS)}</p> : null}
-                    {pair.office ? <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>사무실: {pair.office.paidOn} · {entryLine(pair.office, SALES_KIND_LABELS)}</p> : null}
+                    {pair.instructor ? <p className="tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>강사: {branchTag(pair.instructor, row)}{pair.instructor.paidOn} · {entryLine(pair.instructor, SALES_KIND_LABELS)}</p> : null}
+                    {pair.office ? <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>사무실: {branchTag(pair.office, row)}{pair.office.paidOn} · {entryLine(pair.office, SALES_KIND_LABELS)}</p> : null}
                     {sides ? <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>강사가 다른 지점 회원을 친 줄이면 강사가 [다른 지점 · 명부에 없는 다른 회원] 으로 고쳐 다시 제출하면 같음이 돼요</p> : null}
                     {evidence ? <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: FAINT }}>앱 기록: {evidence.label}</p> : null}
                     {pair.office && !row.confirmed ? (
@@ -30149,15 +30201,16 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
           {!row.pairing.pairs.length ? <p style={{ fontSize: TYPE.caption, color: SUB }}>두 장부 모두 비어 있어요 -- 이 달 매출이 없으면 그대로 확정할 수 있어요.</p> : null}
         </div>
         {draft && draft.instructorId === row.instructorId ? <SalesEntryEditor draft={draft} onChange={setDraft} onSave={save} onCancel={() => setDraft(null)} clients={data.clients} busy={busy} month={month} nameOfInstructor={nameOfTeacher}
-          preview={(candidate) => entryPreview({ entries: data.entriesByInstructor.get(row.instructorId) || [], priorEntries: priorFor(row.instructorId)?.entries || [], month, draft: candidate })} /> : null}
+          locations={boardLocations} homeLocationId={row.homeLocationId}
+          preview={(candidate) => entryPreview({ entries: data.entriesByInstructor.get(row.instructorId) || [], priorEntries: priorFor(row.instructorId)?.entries || [], month, draft: candidate, homeLocationId: row.homeLocationId })} /> : null}
         {!row.confirmed && !draft && !row.ownSales ? (
           <div className="space-y-1.5">
             {/* 사무실 장부는 FC 가 **직접 친다** (2026-11-30 대표: "앱에서 가지고 오면 안 되고 강사가 입력한 걸 FC 도 똑같이 입력하게끔").
                 예전에는 "앱 기록에서 사무실 장부로 넣기" 가 결제일 · 금액을 채워 줬다 -- 그러면 두 장부가 서로를 확인하지 못한다.
                 강사와 같은 칸(SalesEntryEditor)을 같은 빈칸에서 시작한다. 앱 기록은 각 줄 아래 "앱 기록:" 한 줄로만 참고한다. */}
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => setDraft(blankEntry({ side: "office", instructorId: row.instructorId, month }))} className="h-9 px-3 font-bold" style={{ borderRadius: 8, backgroundColor: CANVAS, color: INK2, fontSize: TYPE.caption }}>+ 개인 매출 추가</button>
-              <button type="button" onClick={() => setDraft(blankEntry({ side: "office", instructorId: row.instructorId, month, kind: "group" }))} className="h-9 px-3 font-bold" style={{ borderRadius: 8, backgroundColor: CANVAS, color: INK2, fontSize: TYPE.caption }}>+ 그룹 회원 매출 추가</button>
+              <button type="button" onClick={() => setDraft(blankEntry({ side: "office", instructorId: row.instructorId, month, locationId: row.homeLocationId }))} className="h-9 px-3 font-bold" style={{ borderRadius: 8, backgroundColor: CANVAS, color: INK2, fontSize: TYPE.caption }}>+ 개인 매출 추가</button>
+              <button type="button" onClick={() => setDraft(blankEntry({ side: "office", instructorId: row.instructorId, month, kind: "group", locationId: row.homeLocationId }))} className="h-9 px-3 font-bold" style={{ borderRadius: 8, backgroundColor: CANVAS, color: INK2, fontSize: TYPE.caption }}>+ 그룹 회원 매출 추가</button>
             </div>
           </div>
         ) : null}

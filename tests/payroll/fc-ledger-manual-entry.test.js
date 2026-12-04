@@ -15,8 +15,9 @@ test("the FC board no longer offers app records to drop into the office ledger",
   assert.doesNotMatch(app, />앱 기록에서 사무실 장부로 넣기</);
   assert.doesNotMatch(app, /entryFromSuggestion\(item, \{ side: "office"/);
   // 강사와 같은 버튼 이름, 같은 빈칸에서 시작.
-  assert.match(app, /blankEntry\(\{ side: "office", instructorId: row\.instructorId, month \}\)\)\}[^>]*>\+ 개인 매출 추가</);
-  assert.match(app, /blankEntry\(\{ side: "office", instructorId: row\.instructorId, month, kind: "group" \}\)\)\}[^>]*>\+ 그룹 회원 매출 추가</);
+  // 지점 칸만 강사의 홈 지점으로 채운다 (2026-12-04 지점마다 인센) -- 나머지는 빈칸.
+  assert.match(app, /blankEntry\(\{ side: "office", instructorId: row\.instructorId, month, locationId: row\.homeLocationId \}\)\)\}[^>]*>\+ 개인 매출 추가</);
+  assert.match(app, /blankEntry\(\{ side: "office", instructorId: row\.instructorId, month, kind: "group", locationId: row\.homeLocationId \}\)\)\}[^>]*>\+ 그룹 회원 매출 추가</);
   // 강사 쪽 안내(앱이 찾은 내 담당 결제)는 그대로.
   assert.match(app, /앱이 찾은 이번 달 내 담당 결제/);
 });

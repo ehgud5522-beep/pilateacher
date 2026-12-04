@@ -1,4 +1,6 @@
-## 2026-12-04 — 그룹 급여: 총괄매니저도 지점 칸에 (주은 부원장, 급여 정산 때문에 잠깐 총괄) (PR, 병합 · 배포 전)
+## 2026-12-04 — 그룹 급여: 총괄매니저도 지점 칸에 (주은 부원장, 급여 정산 때문에 잠깐 총괄) (PR #348, 병합 · Functions · 웹 배포 완료)
+
+- 배포(대표 "병합·배포해"): #348 병합 main `e36b26a` → deploy-main 앞으로만 → Functions `manageGroupPayroll`(--project pilateacher --config firebase.ai-gateway.json) → 웹. 운영 `mx8vr7du-e36b26a`.
 
 대표: "부원장 그룹 입력하는 칸이 안 보임" · "저장하고 토월점에 입력하는 칸이 나와야 하는데 안 나옴" · "급여 정산 위해서 잠깐 총괄로 설정해 놓은 상태" → "고쳐 줘".
 - **원인(코드로 확정)**: 그룹 급여 칸은 화면(`group-payroll-people.js`) · 서버(`functions/src/group-payroll.js`) 모두 **권한 = 강사(instructor)** 만 받았다.

@@ -7006,6 +7006,44 @@ describe("강사 FC 복지 수업료 -- 지점별 지정 · 횟수만 · 8회 ·
   });
 });
 
+/* ── 간부 인센 (2026-12-04 대표 결정) ── 대표 · 총괄만 읽고 쓴다, 확정된 달은 못 바꾼다, 지우지 않는다. */
+describe("간부 인센 -- 대표 · 총괄만 · 확정된 달 잠김", () => {
+  const MONTH = "2026-12";
+  const ref = (userId, month = MONTH) => doc(dbFor(userId), "organizations", ORG_A, "executivePay", month);
+  const data = (userId, extra = {}) => ({
+    organizationId: ORG_A, month: MONTH,
+    branches: { "location-a": { sales: 30000000, target: 40000000, groupRenewal: 5000000, internalPt: 2000000, managerId: users.instructor, deputyId: "", teamLeadIds: [], bonuses: [{ instructorId: users.instructor, amount: 100000, note: "메인" }] } },
+    updatedBy: userId, updatedAt: serverTimestamp(), ...extra,
+  });
+
+  test("대표 · 총괄만 쓰고 읽는다 -- FC · 강사 거부", async () => {
+    await assertSucceeds(setDoc(ref(users.owner), data(users.owner)));
+    await assertSucceeds(setDoc(ref(users.area_manager), data(users.area_manager)));
+    await assertSucceeds(getDoc(ref(users.area_manager)));
+    await assertFails(setDoc(ref(users.manager), data(users.manager)), "FC 는 못 씀");
+    await assertFails(setDoc(ref(users.instructor), data(users.instructor)), "강사는 못 씀");
+    await assertFails(getDoc(ref(users.instructor)), "강사는 못 읽음 (확정 뒤 자기 명세로)");
+    await assertFails(getDoc(ref(users.manager)), "FC 는 못 읽음");
+    await assertFails(deleteDoc(ref(users.owner)), "지우지 않는다");
+  });
+
+  test("모양 -- 문서 id 와 달 · 다른 칸 · 남의 이름 거부", async () => {
+    await assertFails(setDoc(ref(users.owner, "2026-11"), data(users.owner)), "문서 id 와 달이 다름");
+    await assertFails(setDoc(ref(users.owner), data(users.owner, { extra: 1 })), "모르는 칸");
+    await assertFails(setDoc(ref(users.owner), data(users.owner, { updatedBy: users.area_manager })), "남의 이름");
+    await assertFails(setDoc(ref(users.owner), data(users.owner, { branches: "x" })), "branches 는 map");
+  });
+
+  test("급여 확정된 달은 못 바꾼다", async () => {
+    await assertSucceeds(setDoc(ref(users.owner), data(users.owner)));
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "organizations", ORG_A, "payMonths", MONTH), { organizationId: ORG_A, month: MONTH, status: "closed", revision: 1 });
+    });
+    await assertFails(setDoc(ref(users.owner), data(users.owner)), "확정된 달");
+    await assertSucceeds(getDoc(ref(users.owner)), "읽기는 된다");
+  });
+});
+
 /* ── 강사 급여 명세 (2026-11-21 대표 승인 · 2026-11-22 외부 검토 2차) ── 조정은 대표급 · 취소 기록만, 확정은 서버만, 되돌림 · 지급 완료는 대표급. */
 describe("강사 급여 명세 -- 대표급 조정 · 취소 기록 · 서버 확정 · 지급 완료 · 세금 설정", () => {
   const MONTH = "2026-11";

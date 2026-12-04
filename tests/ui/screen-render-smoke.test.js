@@ -698,8 +698,9 @@ test("the payroll summary is the owner's, and says out loud what it did not coun
   /* 대표가 이 숫자를 최종 급여로 읽으면 매달 정산이 어긋난다. 빠진 항목을
      이름으로 적는다 -- "일부 항목 제외" 같은 문구로는 읽히지 않는다. */
   /* 2026-11-21: 확정된 매출 인센 · FC 복지 수업료는 "수업료 외" 로 합산한다 -- 빠진 것은 셋만 남았다. */
-  assert.match(summary, /회원권 수업료 · 저장한 그룹 수업료 · 확정된 매출 인센과 FC 복지 수업료\(수업료 외\)를 합산합니다\. 아래 항목은 별도 정산입니다\./);
-  for (const missing of ["간부 인센", "바우처 조정", "노쇼"]) {
+  /* 2026-12-04: 간부 인센도 수업료 외로 들어온다 -- 빠진 것은 둘. */
+  assert.match(summary, /회원권 수업료 · 저장한 그룹 수업료 · 확정된 매출 인센과 FC 복지 수업료 · 간부 인센\(수업료 외\)을 합산합니다\. 아래 항목은 별도 정산입니다\./);
+  for (const missing of ["바우처 조정", "노쇼"]) {
     assert.match(summary, new RegExp(missing), missing);
   }
   // 숫자를 본 뒤에 읽는 단서는 이미 늦다. 안내가 합계보다 앞에 있어야 한다.
@@ -1624,7 +1625,7 @@ test("the pay screen says what it counted and what it did not", async (t) => {
   assert.match(detail, /확정 수업료/);
   assert.match(detail, /확정 대기/);
   /* 이 문구가 없으면 강사가 이 숫자를 받을 돈으로 읽는다 -- 인센티브 · 보너스 · 세금 제외를 말한다. */
-  assert.match(detail, /수업료만 계산합니다\. 매출 인센 · FC 복지 수업료는 확정된 것만 아래 수업료 외 칸에 따로 더해요\. 간부 인센 · 노쇼 · 보너스 · 세금은 따로 정산되고/);
+  assert.match(detail, /수업료만 계산합니다\. 매출 인센 · FC 복지 수업료는 확정된 것만 아래 수업료 외 칸에 따로 더해요\. 간부 인센은 급여 확정 뒤 명세에 들어가요\. 노쇼 · 그 밖의 보너스 · 세금은 따로 정산되고/);
   /* 단가별: 구분 · 건수 · 건당 단가 · 금액. 같은 구분이라도 단가가 다르면 줄이 갈린다. */
   assert.match(detail, /1:1 재등록\(정상\) · 1건/);
   assert.match(detail, /건당 ₩45,000/);

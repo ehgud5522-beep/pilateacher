@@ -142,7 +142,7 @@ const csvText = (value) => {
  */
 export function payStatementCsv({ month, status, revision = 0, rows, nameOfLocation = (id) => id }) {
   /* 은행 · 계좌번호 · 예금주 (2026-12-02): 이체할 때 이 파일 하나로 끝나게. 없으면 빈칸. 계좌번호는 적은 그대로(- 포함). */
-  const head = ["월", "지급일", "상태", "회차", "강사", "지점", "수업료", "PT 수업", "그룹 수업", "수업료 외", "매출 인센", "그룹 매출 인센", "FC 수업료", "조정", "세전", "소득세", "지방세", "공제 합", "세금 종류", "실수령(공제 없음은 지급액)", "은행", "계좌번호", "예금주"];
+  const head = ["월", "지급일", "상태", "회차", "강사", "지점", "수업료", "PT 수업", "그룹 수업", "수업료 외", "매출 인센", "그룹 매출 인센", "FC 수업료", "간부 인센", "조정", "세전", "소득세", "지방세", "공제 합", "세금 종류", "실수령(공제 없음은 지급액)", "은행", "계좌번호", "예금주"];
   const lines = [head.join(",")];
   for (const { name, statement, account } of rows || []) {
     if (!statement) continue;
@@ -151,7 +151,7 @@ export function payStatementCsv({ month, status, revision = 0, rows, nameOfLocat
       const branch = Array.isArray(statement.branches) && statement.branches.length;
       lines.push([month, paydayOf(month).date, status, revision || "", name, branch ? (nameOfLocation(piece.locationId) || piece.locationId || "") : "",
         piece.lessons, branch ? piece.pt : "", branch ? piece.group : "", piece.extras,
-        branch ? piece.parts.salesPersonal : "", branch ? piece.parts.salesGroup : "", branch ? piece.parts.fc : "",
+        branch ? piece.parts.salesPersonal : "", branch ? piece.parts.salesGroup : "", branch ? piece.parts.fc : "", branch ? (piece.parts.executive || 0) : "",
         piece.adjustTotal, piece.gross,
         piece.tax.incomeTax, piece.tax.localTax, piece.tax.total, piece.taxType === TAX_TYPE.NONE ? "공제 없음" : "3.3%", piece.net,
         String(account?.bankName || ""), String(account?.accountNumber || ""), String(account?.holder || "")].map(csvText).join(","));
@@ -171,12 +171,14 @@ export function payStatementCsv({ month, status, revision = 0, rows, nameOfLocat
 
 /** 확정된 수업료 외 줄 → 매출 인센 · 그룹 매출 인센 · FC 수업료. 환수는 매출 인센에서 뺀다. */
 export function extrasPartsOf(lines) {
-  const parts = { salesPersonal: 0, salesGroup: 0, fc: 0 };
+  const parts = { salesPersonal: 0, salesGroup: 0, fc: 0, executive: 0 };
   for (const line of lines || []) {
     if (line?.state !== "confirmed") continue;
     const amount = int(line.amount);
     if (line.code === "sales_group") parts.salesGroup += amount;
     else if (line.code === "fc_lessons") parts.fc += amount;
+    /* 간부 인센 (2026-12-04, executive-pay.mjs) -- 점장 · 부원장 · 팀장 · 메인 보너스. */
+    else if (String(line.code || "").startsWith("exec_")) parts.executive += amount;
     else parts.salesPersonal += amount;
   }
   return parts;
@@ -193,7 +195,7 @@ export function branchPayStatementsOf({ branches = [], extraLines = [], homeLoca
   const slots = new Map();
   const slot = (locationId) => {
     const key = text(locationId);
-    if (!slots.has(key)) { slots.set(key, { locationId: key, pt: 0, group: 0, parts: { salesPersonal: 0, salesGroup: 0, fc: 0 }, adjustments: [] }); order.push(key); }
+    if (!slots.has(key)) { slots.set(key, { locationId: key, pt: 0, group: 0, parts: { salesPersonal: 0, salesGroup: 0, fc: 0, executive: 0 }, adjustments: [] }); order.push(key); }
     return slots.get(key);
   };
   for (const branch of branches || []) {
@@ -212,9 +214,9 @@ export function branchPayStatementsOf({ branches = [], extraLines = [], homeLoca
   }
   for (const [where, lines] of linesByBranch) {
     const parts = extrasPartsOf(lines);
-    if (!parts.salesPersonal && !parts.salesGroup && !parts.fc) continue;
+    if (!parts.salesPersonal && !parts.salesGroup && !parts.fc && !parts.executive) continue;
     const item = slot(where);
-    item.parts = { salesPersonal: item.parts.salesPersonal + parts.salesPersonal, salesGroup: item.parts.salesGroup + parts.salesGroup, fc: item.parts.fc + parts.fc };
+    item.parts = { salesPersonal: item.parts.salesPersonal + parts.salesPersonal, salesGroup: item.parts.salesGroup + parts.salesGroup, fc: item.parts.fc + parts.fc, executive: item.parts.executive + parts.executive };
   }
   for (const adjustment of adjustments || []) {
     const where = text(adjustment?.locationId);
@@ -224,7 +226,7 @@ export function branchPayStatementsOf({ branches = [], extraLines = [], homeLoca
   if (!order.length) slot(home);
   const list = order.map((key) => {
     const item = slots.get(key);
-    const extras = item.parts.salesPersonal + item.parts.salesGroup + item.parts.fc;
+    const extras = item.parts.salesPersonal + item.parts.salesGroup + item.parts.fc + item.parts.executive;
     const statement = payStatementOf({ lessons: item.pt + item.group, extrasConfirmed: extras, adjustments: item.adjustments, taxType });
     return { ...statement, locationId: key, pt: item.pt, group: item.group, parts: item.parts, home: key === home };
   });
@@ -244,7 +246,7 @@ export function branchPayStatementsOf({ branches = [], extraLines = [], homeLoca
 /** 지점 명세 한 장 → 확정 때 남기는 숫자. */
 const branchSnapshot = (branch) => ({
   locationId: text(branch.locationId), pt: int(branch.pt), group: int(branch.group),
-  salesPersonal: int(branch.parts?.salesPersonal), salesGroup: int(branch.parts?.salesGroup), fc: int(branch.parts?.fc),
+  salesPersonal: int(branch.parts?.salesPersonal), salesGroup: int(branch.parts?.salesGroup), fc: int(branch.parts?.fc), executive: int(branch.parts?.executive),
   adjustTotal: int(branch.adjustTotal), gross: int(branch.gross), incomeTax: int(branch.tax?.incomeTax), localTax: int(branch.tax?.localTax), net: int(branch.net),
 });
 
@@ -262,12 +264,12 @@ export function branchStatementFromSnapshot(snapshot, adjustments = []) {
   const branches = snapshot.branches.map((item, index) => {
     const incomeTax = int(item.incomeTax);
     const localTax = int(item.localTax);
-    const parts = { salesPersonal: int(item.salesPersonal), salesGroup: int(item.salesGroup), fc: int(item.fc) };
+    const parts = { salesPersonal: int(item.salesPersonal), salesGroup: int(item.salesGroup), fc: int(item.fc), executive: int(item.executive) };
     /* 지점이 안 붙은 조정은 홈(첫 줄)에 -- 확정 때 그렇게 계산했다. */
     const mine = index === 0 ? [...byLocation(item.locationId), ...(adjustments || []).filter((adjustment) => !text(adjustment?.locationId) || !snapshot.branches.some((branch) => text(branch.locationId) === text(adjustment.locationId)))] : byLocation(item.locationId);
     return {
       locationId: text(item.locationId), pt: int(item.pt), group: int(item.group), parts, home: index === 0,
-      lessons: int(item.pt) + int(item.group), extras: parts.salesPersonal + parts.salesGroup + parts.fc, adjustTotal: int(item.adjustTotal), adjustments: mine,
+      lessons: int(item.pt) + int(item.group), extras: parts.salesPersonal + parts.salesGroup + parts.fc + parts.executive, adjustTotal: int(item.adjustTotal), adjustments: mine,
       gross: int(item.gross), taxType: base.taxType, tax: { incomeTax, localTax, total: incomeTax + localTax }, net: int(item.net),
     };
   });

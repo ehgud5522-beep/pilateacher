@@ -119,10 +119,11 @@ export function lessonSourceSummary({ organizationId, month, entries, groupRows 
 
 /**
  * 확정 명세 전부. 줄 = 수업료가 있는 강사 + 수업료 외가 있는 강사 + 조정이 있는 강사.
- * @param {{ lessons: Map<string, number>, lessonBranches?: Map<string, Array<{ locationId: string, pt: number, group: number }>> | null, homeLocationOf?: (id: string) => string, salesMonths?: any[], fcMonths?: any[], adjustments?: any[], tax?: any, canonicalInstructorId?: (id: unknown) => string }} input
+ * @param {{ lessons: Map<string, number>, lessonBranches?: Map<string, Array<{ locationId: string, pt: number, group: number }>> | null, homeLocationOf?: (id: string) => string, salesMonths?: any[], fcMonths?: any[], executiveMonth?: any, adjustments?: any[], tax?: any, canonicalInstructorId?: (id: unknown) => string }} input
  */
-export function buildPayClose({ lessons, lessonBranches = null, homeLocationOf = () => "", salesMonths = [], fcMonths = [], adjustments = [], tax = null, canonicalInstructorId = (id) => text(id) }) {
-  const extras = extrasByInstructor({ salesMonths, fcMonths, canonicalInstructorId });
+export function buildPayClose({ lessons, lessonBranches = null, homeLocationOf = () => "", salesMonths = [], fcMonths = [], executiveMonth = null, adjustments = [], tax = null, canonicalInstructorId = (id) => text(id) }) {
+  /* 간부 인센 (2026-12-04, executive-pay.mjs) -- executivePay/{달} 문서. 지점마다 줄이 그 지점 명세로 간다. */
+  const extras = extrasByInstructor({ salesMonths, fcMonths, executiveMonth, canonicalInstructorId });
   const ids = new Set([
     ...lessons.keys(), ...(lessonBranches ? lessonBranches.keys() : []), ...extras.keys(),
     ...(adjustments || []).filter((item) => !item?.canceledAt).map((item) => text(canonicalInstructorId(item.instructorId))),

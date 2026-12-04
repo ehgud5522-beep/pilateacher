@@ -65,7 +65,7 @@ function createPayCloseService({ firestore, membershipId, isOwnerLevel, now = ()
     return firestore.runTransaction(async (tx) => {
       /* 원장 · 수업 · 그룹 급여도 트랜잭션 안에서 읽는다 -- 재점검 뒤에 차감 · 보정이 붙었거나 그룹 급여가 바뀌었으면
          점검 때의 지문과 달라 거절한다 (2026-11-22 검토 지적 3). 원장은 고칠 수 없어도 새 항목은 붙을 수 있다. */
-      const [monthSnapshot, adjustments, salesMonths, fcMonths, tax, ledger, lessonDocs, groups, passDocs, passLedgerDocs, ackDocs] = await Promise.all([
+      const [monthSnapshot, adjustments, salesMonths, fcMonths, tax, ledger, lessonDocs, groups, passDocs, passLedgerDocs, ackDocs, executive] = await Promise.all([
         tx.get(monthRef),
         tx.get(centre.collection("payAdjustments").where("month", "==", key)),
         tx.get(centre.collection("salesMonths").where("month", "==", key)),
@@ -79,6 +79,8 @@ function createPayCloseService({ firestore, membershipId, isOwnerLevel, now = ()
         tx.get(centre.collection("passes")),
         tx.get(firestore.collectionGroup("ledger").where("organizationId", "==", org)),
         tx.get(centre.collection("payCheckAcks").where("month", "==", key)),
+        /* 간부 인센 (2026-12-04) -- 대표 · 총괄이 지점마다 넣은 그 달 한 장. */
+        tx.get(centre.collection("executivePay").doc(key)),
       ]);
       const groupRows = groups.docs.flatMap((document) => (document.data()?.rows || []).map((row) => ({ ...row, locationId: document.id })));
       const monthLedger = rows(ledger);
@@ -105,6 +107,7 @@ function createPayCloseService({ firestore, membershipId, isOwnerLevel, now = ()
         adjustments: adjustments.docs.map((document) => ({ id: document.id, ...document.data() })),
         salesMonths: salesMonths.docs.map((document) => document.data()),
         fcMonths: fcMonths.docs.map((document) => document.data()),
+        executiveMonth: executive.exists ? executive.data() : null,
         tax: tax.exists ? tax.data() : null,
       });
       if (!result.statements.length) throw new PayCloseError("failed-precondition", "nothing_to_close");
@@ -128,7 +131,7 @@ function createPayCloseService({ firestore, membershipId, isOwnerLevel, now = ()
       tx.set(centre.collection("payCloseRuns").doc(`${key}_r${revision}`), {
         organizationId: org, month: key, revision, closedBy: text(callerUid), closedAt: at, totals: result.totals,
         statements: Object.fromEntries(result.statements.map((item) => [item.instructorId, item.snapshot])),
-        sources: { ledger: ledger.size, adjustments: adjustments.size, salesMonths: salesMonths.size, fcMonths: fcMonths.size, groupLocations: groups.size },
+        sources: { ledger: ledger.size, adjustments: adjustments.size, salesMonths: salesMonths.size, fcMonths: fcMonths.size, groupLocations: groups.size, executive: executive.exists ? 1 : 0 },
         reconciliation, check: checkSummary, fingerprint,
         previous: current ? { status: text(current.status), revision: Number(current.revision || 0), reopenReason: text(current.reopenReason) } : null,
       });

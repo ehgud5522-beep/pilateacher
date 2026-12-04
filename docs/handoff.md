@@ -1,3 +1,24 @@
+## 2026-12-04 — 간부 인센: 지점마다 점장 · 부원장 · 팀장 · 메인 보너스, 대표가 지점별로 간부를 고름 (PR 대기)
+
+대표: "다음 인센 작업 진행해 줘" → 결정:
+- 지점마다 한 달 한 장, **대표 · 총괄만** 입력: 실매출 · 지점 목표 · 그룹재등록 · 내부 PT.
+- 점장 = (그룹재등록 + 내부 PT) × 1% · 부원장 = 그 지점 실매출 × 1% · 팀장 = 20만 · 3.3% 뗌.
+- 메인 보너스: "매번 달라져서 정하기 애매함, 우리가 추가로 넣을 수 있게만" → 사람 · 금액 · 메모를 직접 추가 (구간표 없음).
+- **간부는 지점마다 대표가 고른다 (소속 지점과 무관)**: "주은은 12월부터 수업은 토월에서 주로 하고 관리를 대방에서 하기 때문에 대방 인센 받음"
+  → 인센 줄은 **고른 지점 명세**에 들어가고 세금도 그 지점 명세에서.
+- **바꾼 것**:
+  - 계산 `functions/shared/executive-pay.mjs` (앱 · 서버 같이). 문서 `organizations/{센터}/executivePay/{YYYY-MM}` = `{ branches: { 지점: { sales, target, groupRenewal, internalPt, managerId, deputyId, teamLeadIds, bonuses[{instructorId, amount, note}] } } }`.
+  - 급여: `extra-pay.mjs` 가 간부 줄(코드 `exec_*`, locationId = 고른 지점)을 확정 상태로 더함 → `pay-statement.mjs` parts.executive · 명세 "간부 인센" 줄 · CSV "간부 인센" 칸.
+    서버 확정(`closePayMonth`)이 트랜잭션 안에서 그 달 문서를 읽고 `payCloseRuns.sources.executive`.
+  - 화면: 더보기 › 돈 › **간부 인센** (`src/features/payroll/ExecutivePayAdmin.jsx`, 대표 · 총괄). 지점 카드마다 숫자 4칸 · 달성률 · 점장/부원장 고르기 · 팀장 추가 · 메인 보너스 줄 추가,
+    계산된 줄 · 지점 합계 · 사람별 합계. 저장 전 입력은 이 기기(localStorage `executivePayDraft:{센터}:{달}`)에도 남김. 빈 달이면 "지난달 간부 불러오기"(점장 · 부원장 · 팀장만).
+    고를 수 있는 사람 = 활성 강사 · FC · 총괄매니저.
+  - 급여 집계 안내: "별도 정산" 목록에서 간부 인센 뺌, 강사 안내는 "간부 인센은 급여 확정 뒤 명세에 들어가요" (강사는 문서를 못 읽어서 확정 전 내 급여에는 안 보임).
+  - 규칙: `executivePay/{month}` 읽기 · 쓰기 대표 · 총괄만, 칸 고정, 급여 확정(closed · paid)된 달은 못 바꿈, 지우기 없음.
+- 배포 순서: 규칙(foundation) → Functions `closePayMonth` · `runPayCheck` · `payCheckNightly` (--project pilateacher --config firebase.ai-gateway.json) → 웹.
+- 확인: `tests/payroll/executive-pay.test.js` (8) · 규칙 테스트 3건 · 화면 문구 테스트 수정. test:node 4182 · Functions 500 · test:rules 514 · build 통과.
+  **못 본 것**: 화면 직접 눌러 보기 · 폰 · 운영 데이터.
+
 ## 2026-12-04 — 그룹 급여: 저장 전 입력을 이 기기에도 남김 -- 새로고침 · 새 버전 [새로고침] 에 사라지던 것 (PR #351, 병합 · 웹 배포 완료)
 
 - 배포(대표 "병합·배포해"): #351 병합 main `cf76f7c` → deploy-main 앞으로만 → 웹. 운영 `mx8xpvu6-cf76f7c`.

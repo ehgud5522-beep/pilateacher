@@ -319,3 +319,32 @@ export function resolveClientChoice(choices, value) {
   if (mine.length === 1) return { clientId: mine[0].id, ambiguous: 0 };
   return { clientId: "", ambiguous: same.length };
 }
+
+/* ── 다른 지점 회원 (2026-12-04 대방점 곽소형 · 김민정) ─────────────────────────────────────────────
+   강사 화면의 명부는 자기 범위(clientScopeFor)뿐이다. 다른 지점 김민정(나한흠 담당)에게 판 줄에 "김민정" 을 치면
+   강사 명부의 하나뿐인 김민정 -- 다른 사람 -- 에게 저절로 붙었다. 사무실은 센터 전체에서 나한흠 담당 김민정을 골라
+   "두 쪽이 다름 · 회원 (같은 이름 · 다른 기록)" 이 남았고, 대조 화면은 사무실 쪽 회원만 보여 줘 누가 누구인지 몰랐다.
+     - 강사 칸: 붙은 회원을 전화 뒷자리와 함께 보여 주고, [명부에 없는 다른 회원] 으로 이름만 저장할 수 있다.
+       이름만 쓴 줄은 사무실이 명부에서 고른 같은 이름 줄과 같은 회원으로 짝이 된다 (pairSalesEntries 4번).
+     - 대조 화면: 회원이 다르면 두 쪽 회원을 다 적는다. */
+
+/** 강사 칸 아래 한 줄 -- 친 이름이 명부의 어느 회원에 붙었나. 그룹 · 앱 기록 줄 · 이름만 쓴 줄은 null. */
+export function attachedMemberHint(draft, clients) {
+  if (!draft || isGroup(draft) || text(draft.recordId) || !text(draft.clientId)) return null;
+  const client = (Array.isArray(clients) ? clients : []).find((item) => text(item?.id) === text(draft.clientId));
+  if (!client) return null;
+  const tail = phoneTail(client.phone);
+  return { name: text(client.name), text: `명부의 ${text(client.name)}${tail ? ` (뒷자리 ${tail})` : ""} 회원으로 저장돼요` };
+}
+
+/** [명부에 없는 다른 회원] -- 회원 번호를 떼고 이름만 남긴다. */
+export function detachToNameOnly(draft, name) {
+  return { ...draft, clientId: "", memberLabel: text(name) };
+}
+
+/** 대조 한 줄의 회원이 두 쪽에서 다를 때 (같은 이름 · 다른 기록) 두 쪽 회원 이름표. 아니면 null. */
+export function memberSidesOf(pair, labelOf) {
+  if (!pair?.instructor || !pair?.office || !(pair.diffs || []).some((item) => item.field === "clientId")) return null;
+  const label = (entry) => text(typeof labelOf === "function" ? labelOf(entry) : "") || text(entry.memberLabel) || text(entry.clientId);
+  return { instructor: label(pair.instructor), office: label(pair.office) };
+}

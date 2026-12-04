@@ -441,7 +441,7 @@ import {
 import { groupRowsByBranch, pickBranch } from "./features/records/branch-groups.js";
 import {
   CONFIRM_NOTICE_HINT, SALES_KIND_CHOICES_BY_SECTION, blankEntry, clientChoicesFor, resolveClientChoice, entryPreview, otBonusOf, confirmFailureText, entryErrors, entryFromSuggestion, entryLine, kstDate, monthStatusView, mySalesView, salesBoardRows,
-  submissionChangeText, submittedSummaryOf, kstDateTimeLabel,
+  submissionChangeText, submittedSummaryOf, kstDateTimeLabel, attachedMemberHint, detachToNameOnly, memberSidesOf,
 } from "./features/sales/sales-board.js";
 import { MATCH_VIEW, PAIR, PAIR_VIEW, SALES_KIND_LABELS, isGroup, matchEntry, refundRangeMonths, salesRecordsOf, suggestionsFor } from "../functions/shared/sales-incentive.mjs";
 import { FC_LESSON_MONTHLY_CAP, FC_LESSON_RATE, fcLessonTotals } from "../functions/shared/fc-lessons.mjs";
@@ -29520,6 +29520,22 @@ function SalesEntryEditor({ draft, onChange, onSave, onCancel, clients, busy, mo
           {namesake ? <span className="mt-1 block" style={{ fontSize: TYPE.caption, color: WARN }} data-sales-namesake>같은 이름이 {typedChoice.ambiguous}명이에요 -- 목록에서 담당 강사 · 전화 뒷자리로 골라 주세요</span> : null}
         </label>
       )}
+      {/* 2026-12-04 대방점 곽소형 · 김민정: 다른 지점 회원 이름을 치면 내 명부의 같은 이름(다른 사람)에 저절로 붙었다. 누구에게 붙었는지 보이고, 떼어 이름만 저장한다. */}
+      {(() => {
+        const hint = fromRecord ? null : attachedMemberHint(draft, clients);
+        if (hint) return (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-sales-attached={draft.clientId}>
+            <span style={{ fontSize: TYPE.caption, color: SUB }}>{hint.text}</span>
+            {/* 강사 칸에서만 -- 사무실(FC · 대표)은 센터 전체 명부에서 고를 수 있다. */}
+            {nameOfInstructor === undefined ? <button type="button" className="min-h-11 font-bold" style={{ fontSize: TYPE.caption, color: BRAND_D }} data-sales-detach
+              onClick={() => onChange(detachToNameOnly(draft, hint.name))}>다른 지점 · 명부에 없는 다른 회원이에요</button> : null}
+          </div>
+        );
+        if (!group && !fromRecord && !draft.clientId && String(draft.memberLabel || "").trim()) return (
+          <p style={{ fontSize: TYPE.caption, color: SUB }} data-sales-name-only>이름만 저장돼요 -- 사무실이 명부에서 고른 같은 이름 회원과 맞춰 봐요</p>
+        );
+        return null;
+      })()}
       <div className="grid grid-cols-2 items-end gap-2">
         <label style={{ fontSize: TYPE.caption, color: SUB }}>결제일
           <input type="date" style={input} value={draft.paidOn} min={`${month}-01`} max={`${month}-${String(lastDay).padStart(2, "0")}`} onChange={(event) => set({ paidOn: event.target.value })} />
@@ -29971,6 +29987,16 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
                 {pair.instructor ? <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>강사: {pair.instructor.paidOn} · {entryLine(pair.instructor, SALES_KIND_LABELS)} {submissionPill(row.submission, pair.instructor)}</p> : null}
                 {pair.office ? <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>사무실: {pair.office.paidOn} · {entryLine(pair.office, SALES_KIND_LABELS)}</p> : null}
                 {pair.diffs.length ? <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: BAD }}>다른 칸: {pair.diffs.map((item) => item.label).join(" · ")}</p> : null}
+                {(() => {
+                  /* 회원이 다르면 두 쪽 회원을 다 적는다 -- 위 제목은 사무실 쪽 회원뿐이라 강사가 누구를 골랐는지 안 보였다 (2026-12-04). */
+                  const sides = memberSidesOf(pair, nameOf);
+                  return sides ? (
+                    <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: BAD }} data-sales-member-sides>
+                      강사 쪽 회원: {sides.instructor} · 사무실 쪽 회원: {sides.office}
+                      <span className="block" style={{ color: SUB }}>강사가 다른 지점 회원을 친 줄이면 강사가 [다른 지점 · 명부에 없는 다른 회원] 으로 고쳐 다시 제출하면 같음이 돼요</span>
+                    </p>
+                  ) : null;
+                })()}
                 {evidence ? <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: FAINT }}>앱 기록: {evidence.label}</p> : null}
                 {pair.office && !row.confirmed ? (
                   <div className="mt-1 flex gap-3">

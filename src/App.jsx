@@ -442,7 +442,7 @@ import {
 import { groupRowsByBranch, pickBranch } from "./features/records/branch-groups.js";
 import {
   CONFIRM_NOTICE_HINT, SALES_KIND_CHOICES_BY_SECTION, blankEntry, clientChoicesFor, resolveClientChoice, entryPreview, otBonusOf, confirmFailureText, entryErrors, entryFromSuggestion, entryLine, kstDate, monthStatusView, mySalesView, salesBoardRows,
-  submissionChangeText, submittedSummaryOf, kstDateTimeLabel, attachedMemberHint, detachToNameOnly, memberSidesOf,
+  submissionChangeText, submittedSummaryOf, kstDateTimeLabel, attachedMemberHint, detachToNameOnly, memberSidesOf, pairBrief, splitPairsForBoard,
 } from "./features/sales/sales-board.js";
 import { MATCH_VIEW, PAIR, PAIR_VIEW, SALES_KIND_LABELS, isGroup, matchEntry, refundRangeMonths, salesRecordsOf, suggestionsFor } from "../functions/shared/sales-incentive.mjs";
 import { FC_LESSON_MONTHLY_CAP, FC_LESSON_RATE, fcLessonTotals } from "../functions/shared/fc-lessons.mjs";
@@ -30011,56 +30011,79 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
           <span className="font-bold" style={{ fontSize: TYPE.body, color: INK }}>{row.name}</span>
           {salesPill(row.status.tone, row.status.label)}
         </div>
-        <p className="tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>강사 장부 {salesWon(row.mineTotal)} ({row.mineCount}줄) · 사무실 장부 {salesWon(row.officeTotal)} ({row.officeCount}줄) · 지급 예정 {salesWon(row.statement.payout)}</p>
-        {row.submission.submitted ? (
-          <p className="tabular-nums" style={{ fontSize: TYPE.caption, color: row.submission.dirty ? WARN : SUB }} data-sales-board-submitted={row.submission.dirty ? "changed" : "same"}>
-            강사 제출 {row.submission.label}{row.submission.summary ? ` · 그때 ${row.submission.summary.lines}줄 · 개인 ${salesWon(row.submission.summary.total)} · 그룹 ${salesWon(row.submission.summary.groupBase)}` : ""}
-            {row.submission.dirty ? ` · 제출 뒤 바뀜: ${submissionChangeText(row.submission)}` : ""}
-          </p>
-        ) : null}
+        {/* 2026-12-04 대표: "글이 많아서 가독성이 떨어짐" -- 합계 한 줄만 두고, 줄 수 · 제출 때 합계 · 바뀐 내용은 [자세히] 안으로. */}
+        <details data-sales-row-more>
+          <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 tabular-nums" style={{ minHeight: 32, fontSize: TYPE.caption, color: SUB }}>
+            <span>강사 {salesWon(row.mineTotal)} · 사무실 {salesWon(row.officeTotal)} · 지급 {salesWon(row.statement.payout)}</span>
+            {row.submission.submitted ? <span style={{ color: row.submission.dirty ? WARN : SUB }} data-sales-board-submitted={row.submission.dirty ? "changed" : "same"}>{row.submission.dirty ? "제출 뒤 바뀜" : "제출함"}</span> : <span style={{ color: FAINT }}>제출 전</span>}
+            <span className="font-bold" style={{ color: BRAND_D }}>자세히</span>
+          </summary>
+          <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>강사 장부 {row.mineCount}줄 · 사무실 장부 {row.officeCount}줄</p>
+          {row.submission.submitted ? (
+            <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: row.submission.dirty ? WARN : SUB }}>
+              강사 제출 {row.submission.label}{row.submission.summary ? ` · 그때 ${row.submission.summary.lines}줄 · 개인 ${salesWon(row.submission.summary.total)} · 그룹 ${salesWon(row.submission.summary.groupBase)}` : ""}
+              {row.submission.dirty ? ` · 제출 뒤 바뀜: ${submissionChangeText(row.submission)}` : ""}
+            </p>
+          ) : null}
+        </details>
         <div className="space-y-3" data-sales-pairs>
-          {[["개인 매출", false], ["그룹 매출 · 5% · 개인 인센과 따로", true]].map(([title, group]) => {
+          {[["개인 매출", false], ["그룹 매출 · 5%", true]].map(([title, group]) => {
             const list = row.pairing.pairs.filter((pair) => isGroup(pair.instructor || pair.office) === group);
             if (!list.length) return null;
+            const { attention, agreed } = splitPairsForBoard(list, PAIR.AGREED);
+            const card = (pair, index) => {
+              const view = PAIR_VIEW[pair.code];
+              const source = pair.office || pair.instructor;
+              const evidence = pair.office ? MATCH_VIEW[matchEntry(pair.office, { records: data.records, claims: [] }).code] : null;
+              /* 회원이 다르면 두 쪽 회원을 다 적는다 -- 제목은 사무실 쪽 회원뿐이라 강사가 누구를 골랐는지 안 보였다 (2026-12-04). */
+              const sides = memberSidesOf(pair, nameOf);
+              const agreedPair = pair.code === PAIR.AGREED;
+              return (
+                <details key={`${pair.instructor?.id || ""}-${pair.office?.id || ""}-${index}`} className="px-3 py-1" style={{ borderRadius: 10, backgroundColor: agreedPair ? CANVAS : WARN_S }} data-sales-pair={pair.code}>
+                  <summary className="cursor-pointer list-none" style={{ minHeight: 36 }}>
+                    <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 py-1">
+                      {agreedPair ? null : salesPill(view.tone, view.label)}
+                      <span className="font-bold" style={{ fontSize: TYPE.caption, color: INK }}>{nameOf(source)}</span>
+                      <span className="tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>{pairBrief(pair, SALES_KIND_LABELS)}</span>
+                      {pair.instructor ? submissionPill(row.submission, pair.instructor) : null}
+                      <span className="ml-auto font-bold" style={{ fontSize: TYPE.caption, color: BRAND_D }}>자세히</span>
+                    </span>
+                    {pair.diffs.length ? <span className="block pb-1" style={{ fontSize: TYPE.caption, color: BAD }}>다른 칸: {pair.diffs.map((item) => item.label).join(" · ")}</span> : null}
+                    {sides ? <span className="block pb-1" style={{ fontSize: TYPE.caption, color: BAD }} data-sales-member-sides>강사 쪽: {sides.instructor} · 사무실 쪽: {sides.office}</span> : null}
+                  </summary>
+                  <div className="pb-1.5">
+                    {pair.instructor ? <p className="tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>강사: {pair.instructor.paidOn} · {entryLine(pair.instructor, SALES_KIND_LABELS)}</p> : null}
+                    {pair.office ? <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>사무실: {pair.office.paidOn} · {entryLine(pair.office, SALES_KIND_LABELS)}</p> : null}
+                    {sides ? <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>강사가 다른 지점 회원을 친 줄이면 강사가 [다른 지점 · 명부에 없는 다른 회원] 으로 고쳐 다시 제출하면 같음이 돼요</p> : null}
+                    {evidence ? <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: FAINT }}>앱 기록: {evidence.label}</p> : null}
+                    {pair.office && !row.confirmed ? (
+                      <div className="mt-1 flex gap-3">
+                        <button type="button" onClick={() => setDraft({ ...pair.office })} className="h-9 font-bold" style={{ fontSize: TYPE.caption, color: BRAND_D }}>사무실 줄 고치기</button>
+                        {askDelete === pair.office.id
+                          ? <><button type="button" onClick={() => { setAskDelete(""); remove(pair.office); }} className="h-9 font-bold" style={{ fontSize: TYPE.caption, color: BAD }}>정말 지우기</button>
+                            <button type="button" onClick={() => setAskDelete("")} className="h-9" style={{ fontSize: TYPE.caption, color: SUB }}>그만두기</button></>
+                          : <button type="button" onClick={() => setAskDelete(pair.office.id)} className="h-9" style={{ fontSize: TYPE.caption, color: SUB }}>사무실 줄 지우기</button>}
+                      </div>
+                    ) : null}
+                  </div>
+                </details>
+              );
+            };
             return (
               <div key={title} className="space-y-1.5" data-sales-section={group ? "group" : "personal"}>
                 <p className="font-bold" style={{ fontSize: TYPE.caption, color: INK }}>{title}</p>
-                {list.map((pair, index) => {
-            const view = PAIR_VIEW[pair.code];
-            const source = pair.office || pair.instructor;
-            const evidence = pair.office ? MATCH_VIEW[matchEntry(pair.office, { records: data.records, claims: [] }).code] : null;
-            return (
-              <div key={`${pair.instructor?.id || ""}-${pair.office?.id || ""}-${index}`} className="px-3 py-2" style={{ borderRadius: 10, backgroundColor: pair.code === PAIR.AGREED ? CANVAS : WARN_S }} data-sales-pair={pair.code}>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {salesPill(view.tone, view.label)}
-                  <span className="font-bold" style={{ fontSize: TYPE.caption, color: INK }}>{nameOf(source)}</span>
-                </div>
-                {pair.instructor ? <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>강사: {pair.instructor.paidOn} · {entryLine(pair.instructor, SALES_KIND_LABELS)} {submissionPill(row.submission, pair.instructor)}</p> : null}
-                {pair.office ? <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>사무실: {pair.office.paidOn} · {entryLine(pair.office, SALES_KIND_LABELS)}</p> : null}
-                {pair.diffs.length ? <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: BAD }}>다른 칸: {pair.diffs.map((item) => item.label).join(" · ")}</p> : null}
-                {(() => {
-                  /* 회원이 다르면 두 쪽 회원을 다 적는다 -- 위 제목은 사무실 쪽 회원뿐이라 강사가 누구를 골랐는지 안 보였다 (2026-12-04). */
-                  const sides = memberSidesOf(pair, nameOf);
-                  return sides ? (
-                    <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: BAD }} data-sales-member-sides>
-                      강사 쪽 회원: {sides.instructor} · 사무실 쪽 회원: {sides.office}
-                      <span className="block" style={{ color: SUB }}>강사가 다른 지점 회원을 친 줄이면 강사가 [다른 지점 · 명부에 없는 다른 회원] 으로 고쳐 다시 제출하면 같음이 돼요</span>
-                    </p>
-                  ) : null;
-                })()}
-                {evidence ? <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: FAINT }}>앱 기록: {evidence.label}</p> : null}
-                {pair.office && !row.confirmed ? (
-                  <div className="mt-1 flex gap-3">
-                    <button type="button" onClick={() => setDraft({ ...pair.office })} className="font-bold" style={{ fontSize: TYPE.caption, color: BRAND_D }}>사무실 줄 고치기</button>
-                    {askDelete === pair.office.id
-                      ? <><button type="button" onClick={() => { setAskDelete(""); remove(pair.office); }} className="font-bold" style={{ fontSize: TYPE.caption, color: BAD }}>정말 지우기</button>
-                        <button type="button" onClick={() => setAskDelete("")} style={{ fontSize: TYPE.caption, color: SUB }}>그만두기</button></>
-                      : <button type="button" onClick={() => setAskDelete(pair.office.id)} style={{ fontSize: TYPE.caption, color: SUB }}>사무실 줄 지우기</button>}
-                  </div>
+                {attention.map(card)}
+                {agreed.length ? (
+                  /* 같은 줄은 접어 둔다 -- 어긋난 줄이 없으면 이 한 줄이 전부다. */
+                  <details data-sales-agreed-fold>
+                    <summary className="flex cursor-pointer list-none items-center gap-2 px-3" style={{ minHeight: 40, borderRadius: 10, backgroundColor: CANVAS }}>
+                      {salesPill("good", "두 쪽이 같음")}
+                      <span className="tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>{agreed.length}줄</span>
+                      <span className="ml-auto font-bold" style={{ fontSize: TYPE.caption, color: BRAND_D }}>펼치기</span>
+                    </summary>
+                    <div className="mt-1.5 space-y-1.5">{agreed.map(card)}</div>
+                  </details>
                 ) : null}
-              </div>
-            );
-          })}
               </div>
             );
           })}
@@ -30110,10 +30133,13 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
         <button type="button" aria-label="다음 달" disabled={month >= thisMonth} onClick={() => { setMonth((value) => shiftRatingMonth(value, 1)); setDraft(null); setNotice(null); }} className="flex items-center justify-center disabled:opacity-30" style={navButton}><ChevronRight size={16} /></button>
         <button type="button" onClick={load} className="h-9 px-2 font-bold" style={{ fontSize: TYPE.caption, color: BRAND_D }}>새로고침</button>
       </div>
-      <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        강사가 넣은 <b style={{ color: INK }}>강사 장부</b>와 FC · 대표가 따로 넣은 <b style={{ color: INK }}>사무실 장부</b>가 한 줄도 빠짐없이 같아야 확정돼요.
-        {" "}강사 장부는 여기서 고칠 수 없어요 -- 다르면 강사에게 알려 주세요.{ownerView ? "" : " FC 가 확정하면 대표님에게 알림이 가요."}
-      </p>
+      <details className="mt-2" data-sales-intro>
+        <summary className="cursor-pointer list-none" style={{ fontSize: TYPE.caption, color: SUB }}>두 장부가 같아야 확정돼요 <b style={{ color: BRAND_D }}>자세히</b></summary>
+        <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
+          강사가 넣은 <b style={{ color: INK }}>강사 장부</b>와 FC · 대표가 따로 넣은 <b style={{ color: INK }}>사무실 장부</b>가 한 줄도 빠짐없이 같아야 확정돼요.
+          {" "}강사 장부는 여기서 고칠 수 없어요 -- 다르면 강사에게 알려 주세요.{ownerView ? "" : " FC 가 확정하면 대표님에게 알림이 가요."}
+        </p>
+      </details>
       {error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{error}</p> : null}
       {!data && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
       {data?.warning ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{data.warning}</p> : null}

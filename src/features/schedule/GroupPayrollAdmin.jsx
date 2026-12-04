@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { EMPTY_PENDING, nextPending, pendingKey } from "./group-payroll-pending.js";
+import { EMPTY_PENDING, hasUnsaved, loadPending, nextPending, pendingKey, storePending } from "./group-payroll-pending.js";
 import { currentMonth, GROUP_EMPTY_ROOM_RATE, groupPayrollAmount } from "../../data/repositories/payroll-repository.js";
 import { fullRoomRateOf, listMemberships } from "../../data/repositories/instructor-repository.js";
 import { listLocations, scopedLocationIds } from "../../data/repositories/location-repository.js";
@@ -106,9 +106,18 @@ function GroupPayrollEditor({ organizationId, month, locationId, instructors, lo
     }
   };
 
+  const unsavedCount = Object.keys(draft || {}).length;
   return (
     <form onSubmit={save} className={panelClass}>
       {error && <p role="alert" className="text-sm">{error}</p>}
+      {/* 이 기기에 남은 저장 전 입력 (2026-12-04 저녁) -- 새로고침 뒤에도 보이지만, 저장을 눌러야 급여에 들어간다. */}
+      {record && unsavedCount > 0 && !busy ? (
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-bold" style={{ color: "var(--warn)" }} data-group-unsaved={unsavedCount}>
+          <span>저장 안 한 입력 {unsavedCount}명 -- [저장하고 급여에 반영] 을 눌러야 급여에 들어가요</span>
+          <button type="button" className="underline" style={{ color: "var(--ink2)" }} data-group-discard
+            onClick={() => { setDraft({}); setAdded([]); setSaved(false); }}>입력 버리기</button>
+        </p>
+      ) : null}
       {(!record && error || error.startsWith("다른 곳")) && (
         <button type="button" onClick={reset} className={inputClass}>최신 내역 불러오기</button>
       )}
@@ -192,11 +201,13 @@ export default function GroupPayrollAdmin({ organization, locationStore, instruc
   const [loadError, setLoadError] = useState(false);
   const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState(false);
-  /* 저장 전 입력 -- "달|지점" 마다 { draft, added }. 지점 · 달을 오가도 남고, 저장하면 그 칸만 비운다 (2026-12-04). */
-  const [pending, setPending] = useState({});
+  /* 저장 전 입력 -- "달|지점" 마다 { draft, added }. 지점 · 달을 오가도 남고, 저장하면 그 칸만 비운다 (2026-12-04).
+     이 기기에도 남겨 새로고침 · 다른 메뉴 · 새 버전 [새로고침] 뒤에도 다시 보인다 (같은 날 저녁, group-payroll-pending.js). */
+  const [pending, setPending] = useState(() => loadPending(organizationId));
+  useEffect(() => { storePending(organizationId, pending); }, [organizationId, pending]);
   const pendingOf = (key) => pending[key] || EMPTY_PENDING;
   const updatePending = (key, field) => (update) => setPending((all) => nextPending(all, key, field, update));
-  const unsaved = (key) => Object.keys(pendingOf(key).draft).length > 0;
+  const unsaved = (key) => hasUnsaved(pendingOf(key));
   useEffect(() => {
     let active = true;
     Promise.all([

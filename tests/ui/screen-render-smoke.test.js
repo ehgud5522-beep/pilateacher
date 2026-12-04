@@ -800,7 +800,7 @@ test("the payroll summary is the owner's, and says out loud what it did not coun
   assert.match(branches, /반송점/);
   assert.match(branches, /센텀점/);
   assert.match(branches, /강사별 합계 \(전 지점\)/);
-  assert.match(branches, /지급은 이 금액으로 합니다/);
+  assert.match(branches, /입금은 지점마다 따로예요/);
   assert.doesNotMatch(markupOf("급여 집계"), /강사별 합계 \(전 지점\)/, "한 지점이면 묶지 않는다");
 
   /* 0원짜리 정산과 "읽지 못했다"가 같은 화면이면 대표는 그 달에 수업이 없었다고

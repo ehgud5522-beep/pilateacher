@@ -47,7 +47,7 @@ function createPayCloseService({ firestore, membershipId, isOwnerLevel, now = ()
       checkSummary = { block: checked.counts.block, warn: checked.counts.warn, openWarns: checked.openWarns, ackedBlocks: checked.counts.block - checked.openBlocks, fingerprint: checked.fingerprint };
       checkedFingerprint = checked.fingerprint;
     }
-    const [{ kstMonthRange, lessonTotalsByInstructor, lessonSourceSummary, buildPayClose, PAYROLL_LEDGER_TYPES }, { canonicalInstructorIdFrom }, { sourceFingerprint, sameFingerprint, runPayCheck, withAcks }] = await Promise.all([loadClose(), loadSwap(), loadCheck()]);
+    const [{ kstMonthRange, lessonTotalsByInstructor, lessonBranchesByInstructor, homeLocationOfMembership, lessonSourceSummary, buildPayClose, PAYROLL_LEDGER_TYPES }, { canonicalInstructorIdFrom }, { sourceFingerprint, sameFingerprint, runPayCheck, withAcks }] = await Promise.all([loadClose(), loadSwap(), loadCheck()]);
     const centre = firestore.collection("organizations").doc(org);
     const { start, end } = kstMonthRange(key);
     const [members, demoClients] = await Promise.all([
@@ -55,6 +55,9 @@ function createPayCloseService({ firestore, membershipId, isOwnerLevel, now = ()
       centre.collection("clients").where("reviewDemo", "==", true).get(),
     ]);
     const canonicalInstructorId = canonicalInstructorIdFrom(members.docs.map((document) => document.data()));
+    /* 홈 지점 (2026-12-04 지점별 명세): 수업료 외 · 지점 없는 조정이 들어가는 지점. 지금 uid 의 소속 문서로 본다. */
+    const homeOf = new Map(members.docs.map((document) => document.data()).filter((item) => text(item?.userId))
+      .map((item) => [text(canonicalInstructorId(item.userId)), homeLocationOfMembership(item)]));
     const rows = (snapshot) => snapshot.docs.map((document) => ({ id: document.id, ...document.data() }));
 
     const monthRef = centre.collection("payMonths").doc(key);
@@ -93,11 +96,12 @@ function createPayCloseService({ firestore, membershipId, isOwnerLevel, now = ()
       }
       const sourceInput = { organizationId: org, month: key, entries: monthLedger, groupRows, excludedClientIds: new Set(demoClients.docs.map((document) => document.id)) };
       const lessons = lessonTotalsByInstructor({ ...sourceInput, canonicalInstructorId });
+      const lessonBranches = lessonBranchesByInstructor({ ...sourceInput, canonicalInstructorId });
       const sources = lessonSourceSummary(sourceInput);
       const current = monthSnapshot.exists ? monthSnapshot.data() : null;
       if (["closed", "paid"].includes(text(current?.status))) throw new PayCloseError("failed-precondition", "already_closed");
       const result = buildPayClose({
-        lessons, canonicalInstructorId,
+        lessons, lessonBranches, homeLocationOf: (id) => homeOf.get(text(id)) || "", canonicalInstructorId,
         adjustments: adjustments.docs.map((document) => ({ id: document.id, ...document.data() })),
         salesMonths: salesMonths.docs.map((document) => document.data()),
         fcMonths: fcMonths.docs.map((document) => document.data()),

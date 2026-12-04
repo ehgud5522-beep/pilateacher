@@ -6,7 +6,7 @@
  *   FC · 대표 화면 (매출 인센) : 강사별로 두 장부를 맞춰 보고, 같으면 확정 (서버). FC 가 확정하면 대표님에게 알림이 간다.
  */
 import {
-  CONFIRM_NOTICE_HINT, GROUP_BONUS_RATE, OT_BONUS_RATE, PAIR, SALES_KIND, SALES_SIDE, cheerLine, creditOf, entryProblems, isGroup, isRefund, monthStatement, nextBracketOf, pairSalesEntries, suggestionsFor,
+  CONFIRM_NOTICE_HINT, GROUP_BONUS_RATE, OT_BONUS_RATE, PAIR, SALES_KIND, SALES_SIDE, cheerLine, creditOf, entryProblems, isGroup, isRefund, monthStatementByBranch, nextBracketOf, pairSalesEntries, suggestionsFor,
 } from "../../../functions/shared/sales-incentive.mjs";
 
 const text = (value) => String(value ?? "").trim();
@@ -119,7 +119,7 @@ export function lastCheckLine(monthDoc) {
  * 후보 → 새 줄의 처음 값. 구분은 세션업이면 채우고, 발급이면 비워 둔다 (전환 · 재등록 · OT 는 강사가 안다).
  * @param {any} suggestion  suggestionsFor 의 한 줄
  */
-export function entryFromSuggestion(suggestion, { side, instructorId, month }) {
+export function entryFromSuggestion(suggestion, { side, instructorId, month, locationId = "" }) {
   return {
     instructorId: text(instructorId), side, month: text(month),
     paidOn: kstDate(suggestion.occurredAt) || `${text(month)}-01`,
@@ -127,14 +127,17 @@ export function entryFromSuggestion(suggestion, { side, instructorId, month }) {
     kind: text(suggestion.kind), amount: Math.round(Number(suggestion.amount) || 0), share: 1, ot: null,
     clientId: text(suggestion.clientId), memberLabel: "", productLabel: "", recordId: text(suggestion.recordId), passId: text(suggestion.passId),
     refundOfMonth: "", note: "",
+    /* 회원권을 발급한 지점, 없으면 강사의 홈 지점 (2026-12-04 지점마다 인센). */
+    locationId: text(suggestion.locationId) || text(locationId),
   };
 }
 
 /** 빈 줄 (앱 밖 결제 · 그룹 회원). */
-export const blankEntry = ({ side, instructorId, month, kind = "" }) => ({
+export const blankEntry = ({ side, instructorId, month, kind = "", locationId = "" }) => ({
   instructorId: text(instructorId), side, month: text(month), paidOn: `${text(month)}-01`, kind, amount: 0, share: 1,
   ot: kind === SALES_KIND.GROUP || kind === SALES_KIND.GROUP_REFUND ? false : null,
   clientId: "", memberLabel: "", productLabel: "", recordId: "", passId: "", refundOfMonth: "", note: "",
+  locationId: text(locationId),
 });
 
 /**
@@ -142,12 +145,15 @@ export const blankEntry = ({ side, instructorId, month, kind = "" }) => ({
  * 개인 매출은 구간이 정액이라 한 줄만으로는 0 일 수 있다 -- 그때는 다음 구간까지 남은 금액을 함께 준다.
  * @param {{ entries: any[], priorEntries?: any[], month: string, draft: any }} input  entries = 같은 장부의 이 달 줄들
  */
-export function entryPreview({ entries, priorEntries = [], month, draft }) {
+export function entryPreview({ entries, priorEntries = [], month, draft, homeLocationId = "" }) {
   const side = text(draft?.side);
   const others = (entries || []).filter((entry) => text(entry.side) === side && (!text(draft?.id) || text(entry.id) !== text(draft.id)));
   const candidate = { ...draft, amount: Math.max(0, Math.round(Number(draft?.amount) || 0)), ot: draft?.ot === true, month: text(month) };
-  const before = monthStatement({ entries: [...others, ...(priorEntries || [])], month });
-  const after = monthStatement({ entries: [...others, candidate, ...(priorEntries || [])], month });
+  /* 지점마다 구간 (2026-12-04) -- 이 줄의 지점 합계로 본다. */
+  const before = monthStatementByBranch({ entries: [...others, ...(priorEntries || [])], month, homeLocationId });
+  const after = monthStatementByBranch({ entries: [...others, candidate, ...(priorEntries || [])], month, homeLocationId });
+  const branch = text(candidate.locationId) || text(homeLocationId);
+  const branchOf = (statement) => statement.branches.find((item) => text(item.locationId) === branch) || { total: 0, bracket: { amount: 0 }, next: nextBracketOf(0) };
   const group = isGroup(candidate);
   return {
     group,
@@ -155,7 +161,9 @@ export function entryPreview({ entries, priorEntries = [], month, draft }) {
     before, after,
     groupBonus: group ? Math.round(creditOf(candidate) * GROUP_BONUS_RATE) : 0,
     otBonus: otBonusOf(candidate),
-    nextBracket: group ? null : nextBracketOf(after.total),
+    nextBracket: group ? null : nextBracketOf(branchOf(after).total),
+    /* 이 줄의 지점 합계 · 구간 (여러 지점이면 화면이 "율하점 합계" 로 보인다). */
+    branchBefore: branchOf(before), branchAfter: branchOf(after), manyBranches: after.branches.length > 1,
   };
 }
 
@@ -172,6 +180,7 @@ const PROBLEM_TEXT = Object.freeze({
   ot_not_for_group: "그룹 수강권에는 OT 인센이 없어요",
   ot_choice_required: "OT 10% 를 받는지 안 받는지 골라 주세요",
   share_not_for_group: "그룹 수강권에는 FC 반반 매출이 없어요",
+  location_invalid: "지점을 다시 골라 주세요",
   paid_on_month: "결제일이 이 달이 아니에요",
 });
 export function entryErrors(entry) {
@@ -186,19 +195,23 @@ export function entryErrors(entry) {
  * @param {{ entries: any[], priorEntries?: any[], records: any[], instructorId: string, month: string, monthDoc: any, canonicalInstructorId?: (id: unknown) => string }} input
  *   entries = 이 달 내 장부, priorEntries = 환불이 가리키는 지난 달 내 장부, records = salesRecordsOf(그 달)
  */
-export function mySalesView({ entries, priorEntries = [], records, instructorId, month, monthDoc, canonicalInstructorId }) {
+export function mySalesView({ entries, priorEntries = [], records, instructorId, month, monthDoc, canonicalInstructorId, homeLocationId = "" }) {
   const mine = (entries || []).filter((entry) => text(entry.side) === SALES_SIDE.INSTRUCTOR);
-  const statement = monthStatement({ entries: [...mine, ...(priorEntries || [])], month });
+  const statement = monthStatementByBranch({ entries: [...mine, ...(priorEntries || [])], month, homeLocationId });
   const check = lastCheckLine(monthDoc);
+  /* 응원은 지점 하나의 구간으로 (여러 지점이면 매출이 가장 큰 지점 -- 구간이 지점마다라 합계로 말하면 틀린다). */
+  const lead = statement.branches.length > 1 ? statement.branches.find((item) => item.locationId === statement.nextLocationId) : null;
   return {
     statement,
-    cheer: cheerLine(statement),
+    cheer: cheerLine(lead || statement),
+    cheerLocationId: lead ? lead.locationId : "",
     status: monthStatusView(monthDoc),
     locked: text(monthDoc?.status) === "confirmed",
     check,
     submission: submissionView({ entries: mine, monthDoc }),
     rows: mine.slice().sort((left, right) => text(right.paidOn).localeCompare(text(left.paidOn))).map((entry) => ({ ...entry, flagged: Boolean(check?.entryIds.has(text(entry.id))) })),
     suggestions: suggestionsFor({ instructorId, records, claims: mine, canonicalInstructorId }),
+    homeLocationId: text(homeLocationId),
   };
 }
 
@@ -207,7 +220,7 @@ export function mySalesView({ entries, priorEntries = [], records, instructorId,
  * @param {{ instructors: any[], entriesByInstructor: Map<string, any[]>, monthsByInstructor: Map<string, any>, month: string, viewerUid: string, alsoInclude?: Set<string>, nameOfClient?: ((clientId: string) => string) | null }} input
  *   alsoInclude = 매출은 없어도 줄에 세울 강사 (FC 복지 수업만 넣은 강사)
  */
-export function salesBoardRows({ instructors, entriesByInstructor, monthsByInstructor, month, viewerUid, alsoInclude = new Set(), nameOfClient = null }) {
+export function salesBoardRows({ instructors, entriesByInstructor, monthsByInstructor, month, viewerUid, alsoInclude = new Set(), nameOfClient = null, homeOf = () => "" }) {
   return (instructors || []).map((member) => {
     const instructorId = text(member.userId);
     const entries = entriesByInstructor.get(instructorId) || [];
@@ -215,11 +228,14 @@ export function salesBoardRows({ instructors, entriesByInstructor, monthsByInstr
     const mine = entries.filter((entry) => text(entry.side) === SALES_SIDE.INSTRUCTOR);
     const office = entries.filter((entry) => text(entry.side) === SALES_SIDE.OFFICE);
     /* 명부 이름 -- 이름만 쓴 줄과 명부에서 고른 줄을 짝짓는다 (2026-12-02). 서버 확정(sales-confirm.js)도 같은 이름으로 본다. */
-    const pairing = pairSalesEntries(entries, { nameOf: nameOfClient });
-    const statement = monthStatement({ entries: mine, month });
-    const officeStatement = monthStatement({ entries: office, month });
+    /* 홈 지점 = 강사 관리의 첫 지점 -- 지점 칸이 빈 줄을 그 지점으로 본다 (2026-12-04, 서버 확정과 같다). */
+    const homeLocationId = text(homeOf(member));
+    const pairing = pairSalesEntries(entries, { nameOf: nameOfClient, homeLocationId });
+    const statement = monthStatementByBranch({ entries: mine, month, homeLocationId });
+    const officeStatement = monthStatementByBranch({ entries: office, month, homeLocationId });
     return {
       instructorId,
+      homeLocationId,
       name: text(member.displayName) || instructorId,
       active: text(member.status || "active") === "active",
       monthDoc,

@@ -19,22 +19,33 @@ function salesLines(monthDoc) {
   const status = text(monthDoc.status);
   if (status === "confirmed" && monthDoc.snapshot) {
     const snapshot = monthDoc.snapshot;
-    const bracket = int(snapshot.bracketAmount);
-    const ot = int(snapshot.otBonus);
-    const lines = [{
-      code: "sales_personal", label: "개인 매출 인센", amount: bracket + ot, state: EXTRA_STATE.CONFIRMED,
-      note: `매출 ${won(snapshot.total)} · 구간 ${won(bracket)}${ot ? ` · OT 10% ${won(ot)}` : ""}`,
-    }];
-    if (int(snapshot.groupBase) || int(snapshot.groupBonus)) {
-      lines.push({ code: "sales_group", label: "그룹 인센", amount: int(snapshot.groupBonus), state: EXTRA_STATE.CONFIRMED, note: `그룹 매출 ${won(snapshot.groupBase)}` });
+    /* 지점마다 확정한 달 (2026-12-04, sales-incentive.mjs 결정 10): 지점마다 줄을 내고 locationId 를 붙인다 -- 급여 명세가 그 지점에 넣는다.
+       예전 확정(branches 없음)은 아래처럼 한 벌 -- 홈 지점에 들어간다. */
+    if (Array.isArray(snapshot.branches) && snapshot.branches.length) {
+      return snapshot.branches.flatMap((branch) => salesSnapshotLines(branch, text(branch.locationId)));
     }
-    if (int(snapshot.clawbackTotal)) {
-      lines.push({ code: "sales_clawback", label: "지난 달 환불 환수", amount: -Math.abs(int(snapshot.clawbackTotal)), state: EXTRA_STATE.CONFIRMED, note: "지난 달에 받은 인센에서 돌려받는 몫" });
-    }
-    return lines;
+    return salesSnapshotLines(snapshot, "");
   }
   const note = status === "submitted" ? "제출함 · FC · 대표 확정 전" : status === "reopened" ? "확정을 되돌림 · 다시 확정 전" : "작성 중 · 아직 제출 안 함";
   return [{ code: "sales_waiting", label: "매출 인센", amount: 0, state: EXTRA_STATE.WAITING, note }];
+}
+
+/** 확정 숫자 한 벌(달 전체 또는 한 지점) → 줄. locationId 가 있으면 줄마다 붙인다. */
+function salesSnapshotLines(snapshot, locationId) {
+  const at = locationId ? { locationId } : {};
+  const bracket = int(snapshot.bracketAmount);
+  const ot = int(snapshot.otBonus);
+  const lines = [{
+    code: "sales_personal", label: "개인 매출 인센", amount: bracket + ot, state: EXTRA_STATE.CONFIRMED, ...at,
+    note: `매출 ${won(snapshot.total)} · 구간 ${won(bracket)}${ot ? ` · OT 10% ${won(ot)}` : ""}`,
+  }];
+  if (int(snapshot.groupBase) || int(snapshot.groupBonus)) {
+    lines.push({ code: "sales_group", label: "그룹 인센", amount: int(snapshot.groupBonus), state: EXTRA_STATE.CONFIRMED, ...at, note: `그룹 매출 ${won(snapshot.groupBase)}` });
+  }
+  if (int(snapshot.clawbackTotal)) {
+    lines.push({ code: "sales_clawback", label: "지난 달 환불 환수", amount: -Math.abs(int(snapshot.clawbackTotal)), state: EXTRA_STATE.CONFIRMED, ...at, note: "지난 달에 받은 인센에서 돌려받는 몫" });
+  }
+  return lines;
 }
 
 function fcLines(monthDoc) {

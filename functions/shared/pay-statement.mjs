@@ -163,8 +163,8 @@ export function payStatementCsv({ month, status, revision = 0, rows, nameOfLocat
 /* ── 지점별 명세 (2026-12-04 대표: "지점마다 입금해 주는 대표자가 달라서 나눠서 보여야 함") ──────────────────────────
    한 강사가 두 지점에서 일하면 지점마다 명세가 한 장씩이다 -- 그 지점 대표자가 그 지점 몫만 보낸다.
    지점 명세 = 그 지점 PT 수업 + 그 지점 그룹 수업 + (홈 지점이면) 수업료 외 + 그 지점 조정 → 세전 → 세금(지점마다) → 실수령.
-     - 수업료 외(매출 인센 · 그룹 매출 인센 · FC 수업료)는 아직 지점 구분이 없다 -- 홈 지점(강사 관리의 첫 지점)에 둔다.
-       매출 줄마다 지점을 고르는 것은 다음 단계다.
+     - 수업료 외: 지점마다 확정한 매출 인센(줄에 locationId, 2026-12-04 2단계)은 그 지점에, 지점이 없는 것(예전 확정 · FC 수업료)은
+       홈 지점(강사 관리의 첫 지점)에 둔다.
      - 지점이 안 붙은 조정(2026-12-02 전, 또는 전 지점 합계에서 넣은 것)도 홈 지점에 둔다.
    세금을 지점마다 떼므로 원 단위가 합쳐서 뗄 때와 조금 다를 수 있다 -- 실제 입금이 지점마다라 이것이 맞는 숫자다.
    돌려주는 것은 예전 명세와 같은 모양(합계) + branches. 확정 · 확정/보류 · 합계 줄은 합계를 그대로 쓴다. */
@@ -203,10 +203,18 @@ export function branchPayStatementsOf({ branches = [], extraLines = [], homeLoca
     item.group += int(branch.group);
   }
   const home = text(homeLocationId) || order[0] || "";
-  const parts = extrasPartsOf(extraLines);
-  if (parts.salesPersonal || parts.salesGroup || parts.fc) {
-    const item = slot(home);
-    item.parts = parts;
+  /* 지점이 붙은 수업료 외(지점마다 확정한 매출 인센 -- 2026-12-04 2단계, extra-pay.mjs)는 그 지점, 안 붙은 것은 홈. */
+  const linesByBranch = new Map();
+  for (const line of extraLines || []) {
+    const where = text(line?.locationId) || home;
+    if (!linesByBranch.has(where)) linesByBranch.set(where, []);
+    linesByBranch.get(where).push(line);
+  }
+  for (const [where, lines] of linesByBranch) {
+    const parts = extrasPartsOf(lines);
+    if (!parts.salesPersonal && !parts.salesGroup && !parts.fc) continue;
+    const item = slot(where);
+    item.parts = { salesPersonal: item.parts.salesPersonal + parts.salesPersonal, salesGroup: item.parts.salesGroup + parts.salesGroup, fc: item.parts.fc + parts.fc };
   }
   for (const adjustment of adjustments || []) {
     const where = text(adjustment?.locationId);

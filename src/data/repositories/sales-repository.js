@@ -19,7 +19,7 @@ const load = () => import("firebase/firestore");
 const text = (value) => String(value ?? "").trim();
 
 /** 저장하는 칸 (규칙의 hasOnly 와 같은 목록). 화면이 넘긴 그 밖의 칸은 버린다. */
-const ENTRY_FIELDS = ["instructorId", "side", "month", "paidOn", "kind", "amount", "share", "ot", "clientId", "memberLabel", "productLabel", "recordId", "passId", "refundOfMonth", "note"];
+const ENTRY_FIELDS = ["instructorId", "side", "month", "paidOn", "kind", "amount", "share", "ot", "clientId", "memberLabel", "productLabel", "recordId", "passId", "refundOfMonth", "note", "locationId"];
 const entryData = (entry) => ({
   instructorId: text(entry.instructorId),
   side: text(entry.side) === "office" ? "office" : "instructor",
@@ -36,6 +36,8 @@ const entryData = (entry) => ({
   passId: text(entry.passId),
   refundOfMonth: ["refund", "group_refund"].includes(text(entry.kind)) ? text(entry.refundOfMonth) : "",
   note: text(entry.note).slice(0, 200),
+  /* 어느 지점 매출인가 (2026-12-04 지점마다 인센). 비우면 강사의 홈 지점으로 센다. */
+  locationId: text(entry.locationId).slice(0, 128),
 });
 export const SALES_ENTRY_FIELDS = Object.freeze(ENTRY_FIELDS);
 

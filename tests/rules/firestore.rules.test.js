@@ -6817,6 +6817,15 @@ describe("강사 개인매출 인센 -- 두 장부 · 서버 확정 · 잠금", 
     await assertFails(addDoc(entries(users.outsider), row(users.outsider)));
   });
 
+  test("지점 칸 (2026-12-04 지점마다 인센): 있어도 · 없어도(옛 앱) 된다, 글자만 · 128자 · / 안 됨", async () => {
+    await assertSucceeds(addDoc(entries(users.instructor), row(users.instructor, { locationId: "towol" })));
+    await assertSucceeds(addDoc(entries(users.manager), row(users.manager, { locationId: "" })));
+    await assertSucceeds(addDoc(entries(users.instructor), row(users.instructor)));
+    await assertFails(addDoc(entries(users.instructor), row(users.instructor, { locationId: 3 })));
+    await assertFails(addDoc(entries(users.instructor), row(users.instructor, { locationId: "a/b" })));
+    await assertFails(addDoc(entries(users.instructor), row(users.instructor, { locationId: "x".repeat(129) })));
+  });
+
   test("대표가 강사로 수업해도 자기 매출의 사무실 장부는 못 채운다", async () => {
     await assertSucceeds(addDoc(entries(users.owner), row(users.owner, { instructorId: users.owner, side: "instructor" })));
     await assertFails(addDoc(entries(users.owner), row(users.owner, { instructorId: users.owner, side: "office" })));

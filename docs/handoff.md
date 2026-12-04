@@ -1,3 +1,23 @@
+## 2026-12-04 — 매출 인센 2단계: 매출 줄마다 지점 · 구간 인센을 지점마다 따로 (PR, 병합 · 배포 전)
+
+대표: (#345 지점별 급여 명세 뒤) "다음 거 진행해 줘 인센 관련" -- 남은 2단계, 대표 결정 "매출 줄마다 지점 고르기" (구간제라 합쳤을 때와 금액이 달라질 수 있음 -- 승인).
+- **바꾼 것** (계산은 `functions/shared/sales-incentive.mjs` 결정 10 하나 -- 강사 화면 · 대조 화면 · 서버 확정이 같이 쓴다):
+  - 매출 줄에 `locationId`. 입력칸에 "어느 지점 매출인가요?" 칩 (센터 지점이 둘 이상일 때만). 앱 기록 후보는 **회원권 발급 지점**, 빈 줄은 **홈 지점**(강사 관리의 첫 지점)으로 채워 둔다.
+  - **빈 지점 칸 = 홈 지점** -- 예전 줄 · 옛 폰 앱 줄은 홈 지점으로 센다. 지점이 하나뿐이면 예전과 같은 숫자.
+  - `monthStatementByBranch`: 구간 · OT 10% · 그룹 5% · 환수를 **지점마다 따로**. 예) 반송 420만 + 토월 420만 = 16만 + 16만 (합쳐 840만이면 64만).
+    환수도 같은 지점의 지난 달 줄끼리.
+  - 두 장부 대조에 "지점" 칸 -- 강사 · 사무실 지점이 다르면 "두 쪽이 다름 · 다른 칸: 지점" (빈 칸과 홈 지점은 같음).
+  - 서버 확정(`confirmSalesMonth`)이 강사 소속 문서로 홈 지점을 읽고, 확정 숫자에 `snapshot.branches` (지점마다 매출 · 구간 · OT · 그룹 · 환수 · 지급).
+  - 급여: `extra-pay.mjs` 가 지점마다 줄(locationId)을 내고, `branchPayStatementsOf` 가 그 지점 명세에 넣는다 (수업이 없는 지점이어도). 예전 확정(branches 없음)은 전처럼 홈.
+    급여 화면 "수업료 외" 줄 이름 옆에 지점 (둘 이상일 때).
+  - 강사 · 대조 화면: 지점이 둘 이상이면 "지점마다 따로" 한 칸, 줄마다 지점 이름, 미리보기는 그 줄 지점 합계로, 응원 문구는 매출이 가장 큰 지점.
+  - 규칙: salesEntries 에 `locationId` (없어도 됨 -- 옛 앱, 글자 · 128자 · `/` 안 됨).
+- 배포 순서: 규칙(`firestore:rules`, foundation) → Functions `confirmSalesMonth` · `closePayMonth` · `runPayCheck` · `payCheckNightly` (config firebase.ai-gateway.json) → 웹. 폰 앱은 다음 빌드
+  (옛 폰 앱은 지점 칸이 없어 홈 지점으로 저장 -- 다른 지점 매출이면 웹에서 지점만 고쳐야 한다. 옛 앱 미리보기는 합친 구간으로 보인다).
+- 확인: `tests/payroll/sales-incentive-branches.test.js` (7) · `functions/tests/sales-confirm.test.js` 지점 2건 · 규칙 테스트 1건.
+  test:node 4172 · Functions 500 · test:rules 511 · build 통과. **못 본 것**: 화면 직접 눌러 보기 · 폰 · 운영 데이터.
+- **아직 아님**: 간부 인센 (대표 결정은 #345 항목 "그 다음" 에 있음).
+
 ## 2026-12-04 — 그룹 급여: 총괄매니저도 지점 칸에 (주은 부원장, 급여 정산 때문에 잠깐 총괄) (PR #348, 병합 · Functions · 웹 배포 완료)
 
 - 배포(대표 "병합·배포해"): #348 병합 main `e36b26a` → deploy-main 앞으로만 → Functions `manageGroupPayroll`(--project pilateacher --config firebase.ai-gateway.json) → 웹. 운영 `mx8vr7du-e36b26a`.

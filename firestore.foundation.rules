@@ -2106,7 +2106,7 @@ service cloud.firestore {
         let data = request.resource.data;
         return data.keys().hasOnly([
             "organizationId", "instructorId", "side", "month", "paidOn", "kind", "amount", "share", "ot",
-            "clientId", "memberLabel", "productLabel", "recordId", "passId", "refundOfMonth", "note",
+            "clientId", "memberLabel", "productLabel", "recordId", "passId", "refundOfMonth", "note", "locationId",
             "createdBy", "createdByRole", "createdAt", "updatedBy", "updatedAt"
           ])
           && data.keys().hasAll([
@@ -2127,6 +2127,8 @@ service cloud.firestore {
           && (data.clientId != "" || data.memberLabel != "")
           && salesShortText(data.productLabel, 60) && salesShortText(data.recordId, 200) && salesShortText(data.passId, 200)
           && salesShortText(data.note, 200)
+          /* 어느 지점 매출인가 (2026-12-04 지점마다 인센, sales-incentive.mjs 결정 10). 옛 앱은 안 보낸다 -- 없거나 빈 칸이면 홈 지점. */
+          && (!data.keys().hasAny(["locationId"]) || (salesShortText(data.locationId, 128) && !data.locationId.matches(".*/.*")))
           && (data.kind in ["refund", "group_refund"]
             ? (data.refundOfMonth == "" || (salesMonthString(data.refundOfMonth) && data.refundOfMonth <= data.month))
             : data.refundOfMonth == "")

@@ -10,6 +10,8 @@
  * 서버(group-payroll.js)와 화면(GroupPayrollAdmin)이 이 함수 하나를 쓴다.
  */
 
+import { DEPUTY_GROUP_FULL_RATE, isDeputyDirectorInMonth } from "./deputy-director.mjs";
+
 const KST_MS = 9 * 3600000;
 
 /** "YYYY-MM" 이 끝나는 순간 = 다음 달 1일 0시 (한국 시각). */
@@ -45,9 +47,11 @@ export function rateBeforeChangeAfter(history, month) {
 
 /**
  * 그 달 그룹 급여에 쓸 풀방금액.
- * @param {{ month: string, history?: any[], storedRate?: number, currentRate?: number }} input
+ * 그 달에 부원장이면 풀방금액과 상관없이 25,000원 고정 (2026-12-04 대표 "2.5 고정", deputy-director.mjs).
+ * @param {{ month: string, history?: any[], storedRate?: number, currentRate?: number, membership?: any }} input
  */
-export function groupFullRateForMonth({ month, history = [], storedRate = 0, currentRate = 0 }) {
+export function groupFullRateForMonth({ month, history = [], storedRate = 0, currentRate = 0, membership = null }) {
+  if (isDeputyDirectorInMonth(membership, month)) return DEPUTY_GROUP_FULL_RATE;
   const before = rateBeforeChangeAfter(history, month);
   if (before !== null) return before;
   return rate(storedRate) || rate(currentRate);

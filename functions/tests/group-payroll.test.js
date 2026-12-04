@@ -120,3 +120,16 @@ test("a raise during the month counts for that month; with no later record the s
   data.get(teacher).fullRoomRate = 60000;
   assert.equal((await call("fc", "list", { locationId: "east" })).monthRates.teacher, 55000);
 });
+
+test("a deputy's full-room rate is 25,000 fixed from the start month, the full-room amount before (2026-12-04)", async () => {
+  const { call, data } = fixture();
+  data.set("memberships/studio_deputy", { organizationId: "studio", userId: "deputy", status: "active", role: "instructor", locationId: "east", isDeputyDirector: true });
+  data.set("memberships/studio_juen", { organizationId: "studio", userId: "juen", status: "active", role: "instructor", locationId: "east",
+    isDeputyDirector: true, deputyDirectorFrom: "2026-12", fullRoomRate: 40000 });
+  const listed = await call("owner", "list", { locationId: "east" });
+  assert.equal(listed.monthRates.deputy, 25000, "풀방금액이 없어도 단가 미설정이 아니다");
+  assert.equal(listed.monthRates.juen, 40000, "11월은 아직 일반 강사");
+  const saved = await call("owner", "save", { locationId: "east", revision: 0, edits: [edit("deputy", 2, 1), edit("juen", 1, 0)] });
+  assert.deepEqual(saved.rows.find((row) => row.instructorId === "deputy"), { instructorId: "deputy", fullCount: 2, emptyCount: 1, fullRate: 25000 });
+  assert.equal(saved.rows.find((row) => row.instructorId === "juen").fullRate, 40000);
+});

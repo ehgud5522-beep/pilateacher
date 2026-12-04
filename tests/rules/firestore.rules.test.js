@@ -3254,6 +3254,18 @@ describe("who may name a deputy director", () => {
     }));
   });
 
+  test("the deputy start month goes through the same door (2026-12-04)", async () => {
+    /* "12월부터 부원장" -- 그 전 달 수업은 일반 강사 단가 (functions/shared/deputy-director.mjs). */
+    await assertSucceeds(updateDoc(membershipDocOf(users.owner, users.instructor), { isDeputyDirector: true, deputyDirectorFrom: "2026-12" }));
+    await assertSucceeds(updateDoc(membershipDocOf(users.owner, users.instructor), { deputyDirectorFrom: "2027-01" }));
+    await assertSucceeds(updateDoc(membershipDocOf(users.owner, users.instructor), { deputyDirectorFrom: "" }));
+    await assertFails(updateDoc(membershipDocOf(users.owner, users.instructor), { deputyDirectorFrom: "2026-13" }));
+    await assertFails(updateDoc(membershipDocOf(users.owner, users.instructor), { deputyDirectorFrom: 202612 }));
+    await assertFails(updateDoc(membershipDocOf(users.owner, users.instructor), { deputyDirectorFrom: "2026-12", fullRoomRate: 90000 }));
+    await assertFails(updateDoc(membershipDocOf(users.instructor, users.instructor), { deputyDirectorFrom: "2026-12" }));
+    await assertFails(updateDoc(membershipDocOf(users.manager, users.instructor), { deputyDirectorFrom: "2026-12" }));
+  });
+
   test("the change lands in the same history as a rate change", async () => {
     /* 별도 컬렉션을 만들지 않은 이유는 규칙 파일의 rateHistory 주석에 있다 --
        두 기록이 답하는 질문이 같고, 나누면 한쪽만 보고 "그때 단가가 안 바뀌었다"

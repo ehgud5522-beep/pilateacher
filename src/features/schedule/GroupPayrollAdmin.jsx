@@ -6,6 +6,7 @@ import { fbManageGroupPayroll } from "../../lib/firebase.js";
 import { initialPayMonth, rememberPayMonth } from "../payroll/pay-month.js";
 import { payPeriodLabel } from "../payroll/pay-statement.js";
 import { groupPayrollPeople } from "./group-payroll-people.js";
+import { DEPUTY_GROUP_FULL_RATE, isDeputyDirectorInMonth } from "../../data/schema/deputy-director.js";
 
 const won = (value) => value.toLocaleString("ko-KR");
 const numeric = (value) => Number(value || 0);
@@ -53,11 +54,13 @@ function GroupPayrollEditor({ organizationId, month, locationId, instructors, lo
     };
     /* 그 달 말일 기준 풀방금액 (2026-12-01, functions/shared/group-rate.mjs) -- 서버가 계산해 준다. 예전 서버라 없으면 전처럼. */
     const monthRate = Number(record?.monthRates?.[instructorId]) || 0;
-    const fullRate = monthRate || previous?.fullRate || fullRoomRateOf(person) || 0;
+    /* 그 달에 부원장이면 25,000원 고정 (2026-12-04 대표 "2.5 고정") -- 서버도 같은 값을 준다(deputy-director.mjs). */
+    const deputy = isDeputyDirectorInMonth(person, month);
+    const fullRate = deputy ? DEPUTY_GROUP_FULL_RATE : (monthRate || previous?.fullRate || fullRoomRateOf(person) || 0);
     /* 이미 저장한 줄이 다른 금액(예: 12월 1일에 올린 금액)으로 박혀 있으면 다시 저장 대상 -- [저장] 한 번이면 그 달 금액으로 바로잡힌다. */
     const staleRate = Boolean(previous && monthRate && previous.fullCount > 0 && previous.fullRate !== monthRate);
     return {
-      instructorId, input, name: person.displayName || instructorId,
+      instructorId, input, name: person.displayName || instructorId, deputy,
       homeLabel: person.home ? "" : (scopedLocationIds(person).map(nameOfLocation).join(" · ") || "지점 없음"),
       fullRate, staleRate, storedRate: previous?.fullRate || 0,
       fullCount: numeric(input.fullCount), emptyCount: numeric(input.emptyCount),
@@ -124,7 +127,7 @@ function GroupPayrollEditor({ organizationId, month, locationId, instructors, lo
           <div className="grid grid-cols-2 gap-2">
             {[["fullCount", "풀방", row.fullRate], ["emptyCount", "빈방", GROUP_EMPTY_ROOM_RATE]].map(([field, label, rate]) => (
               <label key={field} className="min-w-0 text-xs">
-                <span>{label} · {rate ? `${won(rate)}원/회` : "단가 미설정"}</span>
+                <span>{label} · {rate ? `${won(rate)}원/회` : "단가 미설정"}{field === "fullCount" && row.deputy ? " (부원장 고정)" : ""}</span>
                 <input type="text" inputMode="numeric" aria-label={`${row.name} ${label} 횟수`}
                   placeholder="0" value={row.input[field]} className={inputClass}
                   onChange={(event) => {

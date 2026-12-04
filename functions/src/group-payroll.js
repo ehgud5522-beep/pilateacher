@@ -105,7 +105,7 @@ async function manageGroupPayroll(firestore, uid, data, serverTimestamp) {
     const histories = new Map(await Promise.all([...instructors.keys()].map(async (instructorId) => (
       [instructorId, await historyAfter(memberships, organizationId, instructorId, month, (query) => transaction.get(query))]))));
     const rateFor = (instructorId, existing, instructor) => groupFullRateForMonth({
-      month, history: histories.get(instructorId) || [], storedRate: existing?.fullRate, currentRate: instructor?.fullRoomRate,
+      month, history: histories.get(instructorId) || [], storedRate: existing?.fullRate, currentRate: instructor?.fullRoomRate, membership: instructor,
     });
     const rows = buildRows(edits, previous.rows || [], instructors, locationId, rateFor);
     transaction.set(target, { rows, revision: revision + 1, updatedBy: uid, updatedAt: serverTimestamp() });
@@ -127,7 +127,7 @@ async function monthRatesFor(memberships, organizationId, month, locationId, row
     || (person.status === "active" && person.role === "instructor")));
   const pairs = await Promise.all(people.map(async (person) => [person.userId, groupFullRateForMonth({
     month, history: await historyAfter(memberships, organizationId, person.userId, month, (query) => query.get()),
-    storedRate: stored.get(person.userId)?.fullRate, currentRate: person.fullRoomRate,
+    storedRate: stored.get(person.userId)?.fullRate, currentRate: person.fullRoomRate, membership: person,
   })]));
   return Object.fromEntries(pairs);
 }

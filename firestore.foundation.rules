@@ -2764,8 +2764,22 @@ service cloud.firestore {
         ) || (
           mayManageMembership(resource.data.organizationId, resource.data)
           && resource.data.userId != request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["isDeputyDirector"])
-          && request.resource.data.isDeputyDirector is bool
+          // deputyDirectorFrom ("YYYY-MM", or "" for "always") is the month the
+          // deputy pay starts (2026-12-04): lessons before it are paid as an
+          // ordinary instructor's. It moves the same pay rule, so it uses the
+          // same door — owner only, never on themselves.
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["isDeputyDirector", "deputyDirectorFrom"])
+          && request.resource.data.get("isDeputyDirector", false) is bool
+          && (
+            !("deputyDirectorFrom" in request.resource.data)
+            || (
+              request.resource.data.deputyDirectorFrom is string
+              && (
+                request.resource.data.deputyDirectorFrom == ""
+                || request.resource.data.deputyDirectorFrom.matches("^[0-9]{4}-(0[1-9]|1[0-2])$")
+              )
+            )
+          )
         ) || (
           signedIn()
           && resource.data.userId == request.auth.uid

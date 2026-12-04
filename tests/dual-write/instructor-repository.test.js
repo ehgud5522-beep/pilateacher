@@ -3,7 +3,7 @@ import test from "node:test";
 import {
   addMembership, createFirestoreInstructorRateStore, createFirestoreInstructorStore, fullRoomRateOf,
   hasUsableFullRoomRate, isActiveMembership, isDeputyDirectorOf, listInstructors, listMemberships,
-  setInstructorDeputyDirector, setInstructorFullRoomRate, setMembershipProfile,
+  setInstructorDeputyDirector, setInstructorDeputyDirectorFrom, setInstructorFullRoomRate, setMembershipProfile,
   setMembershipStatus, syncOwnMembershipName,
 } from "../../src/data/repositories/instructor-repository.js";
 import { RepositoryReadError, connectRepositoryLog, disconnectRepositoryLog } from "../../src/data/repositories/repository-read.js";
@@ -212,6 +212,27 @@ test("the deputy flag and its history entry are written together", async () => {
   assert.ok(auditWrite.path.startsWith("auditLogs/"), auditWrite.path);
   assert.equal(auditWrite.data.action, "deputy_director_set");
   assert.equal(auditWrite.data.enabled, true, "켠 것인지 끈 것인지가 남아야 한다");
+});
+
+test("a deputy start month rides on the same membership write (2026-12-04)", async () => {
+  /* "12월부터 부원장" -- 그 전 달 수업은 일반 강사 단가 (functions/shared/deputy-director.mjs). */
+  const store = fakeRateStore();
+  await setInstructorDeputyDirector(ORG, "instructor-a", {
+    isDeputyDirector: true, deputyDirectorFrom: "2026-12", changedBy: "owner-a", actorRole: "owner",
+  }, { store, newId: () => "entry-1" });
+  assert.deepEqual(store.calls[0][0].data, { isDeputyDirector: true, deputyDirectorFrom: "2026-12" });
+  await assert.rejects(setInstructorDeputyDirector(ORG, "instructor-a", {
+    isDeputyDirector: true, deputyDirectorFrom: "12월", changedBy: "owner-a", actorRole: "owner",
+  }, { store: fakeRateStore() }), /Invalid deputyDirectorFrom/);
+});
+
+test("the start month of an existing deputy changes on its own, never by themselves", async () => {
+  const store = fakeRateStore();
+  await setInstructorDeputyDirectorFrom(ORG, "instructor-a", { deputyDirectorFrom: "2026-12", changedBy: "owner-a" }, { store });
+  assert.deepEqual(store.calls[0], [{ path: "memberships/center-a_instructor-a", data: { deputyDirectorFrom: "2026-12" }, operation: "update" }]);
+  await setInstructorDeputyDirectorFrom(ORG, "instructor-a", { deputyDirectorFrom: "", changedBy: "owner-a" }, { store });
+  assert.deepEqual(store.calls[1][0].data, { deputyDirectorFrom: "" }, "빈 칸 = 처음부터 부원장");
+  await assert.rejects(setInstructorDeputyDirectorFrom(ORG, "instructor-a", { deputyDirectorFrom: "2026-12", changedBy: "instructor-a" }, { store }), /Invalid userId/);
 });
 
 test("the deputy entry carries one pair, never the rate pair", async () => {

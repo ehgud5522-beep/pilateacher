@@ -2889,10 +2889,21 @@ service cloud.firestore {
         allow create: if mayManageMembershipDocument(membershipDocumentId)
           && request.resource.data.organizationId == membershipOrganizationId(membershipDocumentId)
           && request.resource.data.keys().hasOnly([
-            "organizationId", "userId", "previousRate", "newRate",
+            "organizationId", "userId", "previousRate", "newRate", "effectiveMonth",
             "previousDeputyDirector", "newDeputyDirector",
             "effectiveFrom", "changedBy", "createdAt"
           ])
+          // effectiveMonth (2026-12-04): the month group payroll starts using
+          // this rate, chosen when last month's rate has to be corrected.
+          // Only on a rate entry; absent means the month it was recorded.
+          && (
+            !("effectiveMonth" in request.resource.data)
+            || (
+              "newRate" in request.resource.data
+              && request.resource.data.effectiveMonth is string
+              && request.resource.data.effectiveMonth.matches("^[0-9]{4}-(0[1-9]|1[0-2])$")
+            )
+          )
           && request.resource.data.keys().hasAll([
             "organizationId", "userId",
             "effectiveFrom", "changedBy", "createdAt"

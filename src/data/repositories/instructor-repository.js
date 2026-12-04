@@ -535,7 +535,10 @@ export function createFirestoreInstructorRateStore() {
  *
  * @param {string} organizationId
  * @param {string} userId 강사의 uid
- * @param {{ newRate: number | string, previousRate?: number | null, changedBy: string, actorRole?: string, entryId?: string }} input
+ * effectiveMonth ("YYYY-MM", 선택): 그룹 급여가 이 금액을 쓰기 시작하는 달 (2026-12-04, functions/shared/group-rate.mjs).
+ * 비우면 바꾼 날의 달 -- 전과 같다. 지난달 그룹 금액을 바로잡을 때 "지난달부터" 를 고른다 (박문형).
+ *
+ * @param {{ newRate: number | string, previousRate?: number | null, effectiveMonth?: string, changedBy: string, actorRole?: string, entryId?: string }} input
  * @param {{ store?: InstructorRateStore, newId?: () => string }} [options]
  */
 export async function setInstructorFullRoomRate(organizationId, userId, input, options = {}) {
@@ -564,11 +567,13 @@ export async function setInstructorFullRoomRate(organizationId, userId, input, o
   const stampedAt = await store.serverTimestamp();
   const entryId = String(input?.entryId || newId());
 
+  const effectiveMonth = deputyMonth(input?.effectiveMonth);
   const entry = {
     organizationId: organization,
     userId: instructorId,
     previousRate,
     newRate,
+    ...(effectiveMonth ? { effectiveMonth } : {}),
     effectiveFrom: stampedAt,
     changedBy,
     createdAt: stampedAt,
@@ -675,11 +680,11 @@ export async function setInstructorDeputyDirector(organizationId, userId, input,
   return { userId: instructorId, entryId, newDeputyDirector, previousDeputyDirector, entry, audit };
 }
 
-/* "YYYY-MM" 만 받는다. 빈 칸은 "" (처음부터 부원장), 그 밖의 모양은 던진다 -- 엉뚱한 값이 박히면 달 비교가 틀어진다. */
+/* "YYYY-MM" 만 받는다 (부원장 시작 달 · 풀방금액 적용 달). 빈 칸은 "", 그 밖의 모양은 던진다 -- 엉뚱한 값이 박히면 달 비교가 틀어진다. */
 function deputyMonth(value) {
   const text = String(value ?? "").trim();
   if (!text) return "";
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(text)) throw new Error("Invalid deputyDirectorFrom");
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(text)) throw new Error("Invalid month");
   return text;
 }
 

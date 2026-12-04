@@ -214,6 +214,17 @@ test("the deputy flag and its history entry are written together", async () => {
   assert.equal(auditWrite.data.enabled, true, "켠 것인지 끈 것인지가 남아야 한다");
 });
 
+test("a rate change can carry the month group payroll starts using it (2026-12-04)", async () => {
+  const store = fakeRateStore();
+  await setInstructorFullRoomRate(ORG, "instructor-a", {
+    newRate: 30000, previousRate: 31000, effectiveMonth: "2026-11", changedBy: "owner-a", actorRole: "owner",
+  }, { store, newId: () => "entry-1" });
+  assert.equal(store.calls[0][1].data.effectiveMonth, "2026-11");
+  const plain = fakeRateStore();
+  await setInstructorFullRoomRate(ORG, "instructor-a", { newRate: 31000, previousRate: 30000, changedBy: "owner-a", actorRole: "owner" }, { store: plain });
+  assert.equal("effectiveMonth" in plain.calls[0][1].data, false, "고르지 않으면 전과 같은 기록");
+});
+
 test("a deputy start month rides on the same membership write (2026-12-04)", async () => {
   /* "12월부터 부원장" -- 그 전 달 수업은 일반 강사 단가 (functions/shared/deputy-director.mjs). */
   const store = fakeRateStore();
@@ -223,7 +234,7 @@ test("a deputy start month rides on the same membership write (2026-12-04)", asy
   assert.deepEqual(store.calls[0][0].data, { isDeputyDirector: true, deputyDirectorFrom: "2026-12" });
   await assert.rejects(setInstructorDeputyDirector(ORG, "instructor-a", {
     isDeputyDirector: true, deputyDirectorFrom: "12월", changedBy: "owner-a", actorRole: "owner",
-  }, { store: fakeRateStore() }), /Invalid deputyDirectorFrom/);
+  }, { store: fakeRateStore() }), /Invalid month/);
 });
 
 test("the start month of an existing deputy changes on its own, never by themselves", async () => {

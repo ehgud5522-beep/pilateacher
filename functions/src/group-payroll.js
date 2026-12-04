@@ -22,11 +22,11 @@ function authorize(caller, organizationId, uid, locationId) {
 
 const loadRate = () => import("../shared/group-rate.mjs");
 
-/* 그 강사의 풀방금액 기록 중 그 달이 끝난 뒤의 것 (group-rate.mjs 머리말). get = 트랜잭션 안이면 transaction.get. */
+/* 그 강사의 풀방금액 기록 **전부** (group-rate.mjs 머리말). 2026-12-04 부터 "지난달부터 적용" 기록이 있어 그 달 뒤의 것만으로는
+   판단이 안 된다 -- 강사 한 명의 기록은 몇 줄뿐이다. get = 트랜잭션 안이면 transaction.get. month 는 이제 쓰지 않는다. */
 async function historyAfter(memberships, organizationId, instructorId, month, get) {
-  const { monthEndInstant } = await loadRate();
-  const snapshot = await get(memberships.doc(`${organizationId}_${instructorId}`).collection("rateHistory")
-    .where("effectiveFrom", ">=", monthEndInstant(month)));
+  void month;
+  const snapshot = await get(memberships.doc(`${organizationId}_${instructorId}`).collection("rateHistory"));
   return (snapshot?.docs || []).map((doc) => doc.data());
 }
 

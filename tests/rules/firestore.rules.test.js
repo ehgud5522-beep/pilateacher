@@ -3302,6 +3302,25 @@ describe("who may name a deputy director", () => {
       changedBy: users.instructor,
     })));
   });
+
+  test("a rate entry may say which month it applies from (2026-12-04)", async () => {
+    /* 박문형: 11월 안에 올린 금액을 "지난달부터" 3.0 으로 되돌린다 (functions/shared/group-rate.mjs). */
+    const historyDocOf = (userId, entryId) => doc(
+      dbFor(userId), COLLECTIONS.MEMBERSHIPS, `${ORG_A}_${users.instructor}`, "rateHistory", entryId,
+    );
+    const rateEntry = (overrides = {}) => ({
+      organizationId: ORG_A, userId: users.instructor, previousRate: 31000, newRate: 30000,
+      effectiveFrom: serverTimestamp(), changedBy: users.owner, createdAt: serverTimestamp(), ...overrides,
+    });
+    await assertSucceeds(setDoc(historyDocOf(users.owner, "rate-month"), rateEntry({ effectiveMonth: "2026-11" })));
+    await assertFails(setDoc(historyDocOf(users.owner, "rate-month-bad"), rateEntry({ effectiveMonth: "11월" })));
+    await assertFails(setDoc(historyDocOf(users.owner, "rate-month-num"), rateEntry({ effectiveMonth: 202611 })));
+    // 부원장 기록에는 붙지 않는다.
+    await assertFails(setDoc(historyDocOf(users.owner, "deputy-month"), {
+      organizationId: ORG_A, userId: users.instructor, previousDeputyDirector: null, newDeputyDirector: true,
+      effectiveMonth: "2026-11", effectiveFrom: serverTimestamp(), changedBy: users.owner, createdAt: serverTimestamp(),
+    }));
+  });
 });
 
 describe("checking attendance against a pass", () => {

@@ -1,5 +1,5 @@
 /**
- * 그룹 급여의 풀방금액은 **그 달 말일 기준** (2026-12-01 대표).
+ * 그룹 급여의 풀방금액은 **그 달 말일 기준** (2026-12-01 대표). 2026-12-04 부터는 바꿀 때 고른 적용 달도 본다 (아래 effectiveMonth).
  *
  * 그룹 수업 수는 달이 끝난 뒤(다음 달 1일 쯤) 넣는다. 전에는 저장하는 순간의 풀방금액을 박았다 --
  * 12월 1일에 풀방금액을 올리고 11월 수를 넣으면 11월이 새 금액으로 계산됐다.
@@ -30,19 +30,40 @@ const millisOf = (value) => {
 };
 const rate = (value) => (Number.isSafeInteger(value) && value > 0 ? value : 0);
 
+/* ── 적용 달 (effectiveMonth, 2026-12-04 대표) ──
+   박문형: 11월 안에 3.0 → 3.1 로 올려서 11월 그룹이 3.1. 12월에 3.0 으로 되돌려도 그 기록은 "12월에 3.1→3.0" 이라
+   11월 말일 = 3.1 로 읽혀 바뀌지 않았다. 그래서 풀방금액을 바꿀 때 "지난달부터 적용" 을 고를 수 있다 -- 기록에 effectiveMonth.
+   기록 하나의 적용 달 = effectiveMonth (있으면) / 없으면 기록된 때의 달 (한국 시각) -- 전과 같다.
+   그 달 금액 = 적용 달이 그 달 이하인 기록 중 **가장 나중에 남긴 것**의 새 금액. 그런 기록이 없으면 가장 먼저 남긴 기록의 "바뀌기 전".
+   그 달 뒤로 적용되는 기록이 하나도 없으면 판단할 근거가 없으니 전처럼 (저장된 금액 → 지금 금액). */
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const monthOfInstant = (ms) => {
+  const kst = new Date(ms + KST_MS);
+  return `${kst.getUTCFullYear()}-${String(kst.getUTCMonth() + 1).padStart(2, "0")}`;
+};
+/** 기록 하나가 적용되는 달 "YYYY-MM". 알 수 없으면 "". */
+export function rateEntryMonth(entry) {
+  const chosen = String(entry?.effectiveMonth ?? "");
+  if (MONTH.test(chosen)) return chosen;
+  const ms = millisOf(entry?.effectiveFrom);
+  return Number.isFinite(ms) ? monthOfInstant(ms) : "";
+}
+
 /**
- * 그 달이 끝난 뒤 처음 바뀐 풀방금액 기록의 "바뀌기 전" 금액. 그런 기록이 없으면 null.
- * @param {Array<{ previousRate?: number | null, newRate?: number, effectiveFrom?: any }>} history  그 강사의 rateHistory (부원장 기록 섞여도 된다)
+ * 그 달의 풀방금액을 기록으로 정한다. 그 달 뒤로 적용되는 기록이 없으면 null.
+ * @param {Array<{ previousRate?: number | null, newRate?: number, effectiveFrom?: any, effectiveMonth?: string }>} history  그 강사의 rateHistory 전부 (부원장 기록 섞여도 된다)
  * @param {string} month
  * @returns {number | null}  0 = 그때는 풀방금액이 없었다
  */
 export function rateBeforeChangeAfter(history, month) {
-  const end = monthEndInstant(month).getTime();
-  const later = (Array.isArray(history) ? history : [])
-    .filter((entry) => Number.isInteger(entry?.newRate) && millisOf(entry.effectiveFrom) >= end)
-    .sort((left, right) => millisOf(left.effectiveFrom) - millisOf(right.effectiveFrom));
-  if (!later.length) return null;
-  return rate(later[0].previousRate);
+  const entries = (Array.isArray(history) ? history : [])
+    .filter((entry) => Number.isInteger(entry?.newRate) && rateEntryMonth(entry))
+    .map((entry, index) => ({ entry, index, at: millisOf(entry.effectiveFrom) }))
+    .sort((left, right) => ((left.at || 0) - (right.at || 0)) || (left.index - right.index));
+  if (!entries.some(({ entry }) => rateEntryMonth(entry) > month)) return null;
+  const applied = entries.filter(({ entry }) => rateEntryMonth(entry) <= month);
+  if (applied.length) return rate(applied[applied.length - 1].entry.newRate);
+  return rate(entries[0].entry.previousRate);
 }
 
 /**

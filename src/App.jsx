@@ -20468,6 +20468,7 @@ function InstructorAdmin({
       deputy: isDeputyDirectorOf(picked),
       /* 부원장 적용 시작 달 (2026-12-04). 비어 있으면 처음부터 부원장 -- 이미 지정된 부원장은 전과 같다. */
       deputyFrom: deputyDirectorFromOf(picked),
+      rateMonth: "",
     });
     setFormError("");
     setResetEmail("");
@@ -20568,6 +20569,8 @@ function InstructorAdmin({
         await setInstructorFullRoomRate(organizationId, editing.userId, {
           newRate: nextRate,
           previousRate,
+          /* "지난달부터" 를 고르면 지난달 그룹 급여도 이 금액 (2026-12-04 박문형, group-rate.mjs). 비우면 이번 달부터 -- 전과 같다. */
+          ...(draft.rateMonth ? { effectiveMonth: draft.rateMonth } : {}),
           changedBy: currentUserId,
           actorRole,
         }, { store: rateStore });
@@ -20929,6 +20932,25 @@ function InstructorAdmin({
               style={draft.deputy ? { opacity: 0.5 } : undefined}
               onChange={(e) => setDraft((current) => ({ ...current, rateManwon: e.target.value.replace(/[^\d.]/g, "") }))} />
           </Field>
+          {/* 풀방금액을 바꿀 때 그룹 급여에 언제부터 쓸지 (2026-12-04 대표: 박문형 11월 3.0 · 12월 3.1).
+              그룹 급여는 그 달 말일 금액이라, 지난달 안에 잘못 올렸으면 되돌려도 지난달이 안 바뀐다 -- "지난달부터" 로 되돌린다. */}
+          {!draft.deputy && draft.rateManwon !== "" && manwonToWon(Number(draft.rateManwon)) !== fullRoomRateOf(editing) ? (
+            <Field label="그룹 급여 적용" hint="1:1 재등록 발급은 저장하는 순간부터 새 금액">
+              <div className="flex gap-1.5" role="radiogroup" aria-label="풀방금액 적용 달" data-rate-month>
+                {[["", `이번 달(${Number(kstMonthOf(new Date()).slice(5))}월)부터`], [previousKstMonth(), `지난달(${Number(previousKstMonth().slice(5))}월)부터`]].map(([value, label]) => {
+                  const selected = (draft.rateMonth || "") === value;
+                  return (
+                    <button key={value || "this"} type="button" role="radio" aria-checked={selected}
+                      onClick={() => setDraft((current) => ({ ...current, rateMonth: value }))}
+                      className="h-9 flex-1 font-bold" style={{
+                        borderRadius: 10, fontSize: TYPE.caption,
+                        backgroundColor: selected ? BRAND : CANVAS, color: selected ? "#fff" : SUB,
+                      }}>{label}</button>
+                  );
+                })}
+              </div>
+            </Field>
+          ) : null}
           {formError ? <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: BAD }}>{formError}</p> : null}
           <div className="flex gap-2 pt-1">
             <button type="button" onClick={close} className="h-11 flex-1 font-bold"
@@ -23597,6 +23619,11 @@ function ClientDirectory({
    그대로 남는다. 변환은 이 파일 안 두 함수에서만 한다. */
 const WON_PER_MANWON = 10000;
 const manwonToWon = (value) => Math.round(Number(value) * WON_PER_MANWON);
+/** 한국 시각 지난달 "YYYY-MM" -- 풀방금액 "지난달부터 적용" (2026-12-04). */
+const previousKstMonth = (now = new Date()) => {
+  const [year, month] = kstMonthOf(now).split("-").map(Number);
+  return month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, "0")}`;
+};
 const wonToManwonLabel = (won) => {
   const number = Number(won);
   if (!Number.isFinite(number)) return "-";

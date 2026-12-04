@@ -30,7 +30,7 @@ function fixture() {
         return op === ">=" ? got.getTime() >= value.getTime() : got === value;
       }) }),
     }),
-    get: async () => path === month || path === "memberships"
+    get: async () => path === month || path === "memberships" || path.endsWith("/rateHistory")
       ? { docs: children(path) }
       : snap(path),
   });
@@ -132,4 +132,16 @@ test("a deputy's full-room rate is 25,000 fixed from the start month, the full-r
   const saved = await call("owner", "save", { locationId: "east", revision: 0, edits: [edit("deputy", 2, 1), edit("juen", 1, 0)] });
   assert.deepEqual(saved.rows.find((row) => row.instructorId === "deputy"), { instructorId: "deputy", fullCount: 2, emptyCount: 1, fullRate: 25000 });
   assert.equal(saved.rows.find((row) => row.instructorId === "juen").fullRate, 40000);
+});
+
+test("a rate put back 'from last month' is November's rate on the server too (2026-12-04, 박문형)", async () => {
+  const { call, data } = fixture();
+  const teacher = "memberships/studio_teacher";
+  data.set(teacher, { ...data.get(teacher), fullRoomRate: 31000 });
+  data.set(`${teacher}/rateHistory/a`, { previousRate: 30000, newRate: 31000, effectiveFrom: new Date("2026-11-25T03:00:00Z") });
+  data.set(`${teacher}/rateHistory/b`, { previousRate: 31000, newRate: 30000, effectiveMonth: "2026-11", effectiveFrom: new Date("2026-12-04T06:00:00Z") });
+  data.set(`${teacher}/rateHistory/c`, { previousRate: 30000, newRate: 31000, effectiveFrom: new Date("2026-12-04T06:01:00Z") });
+  assert.equal((await call("owner", "list", { locationId: "east" })).monthRates.teacher, 30000);
+  const saved = await call("owner", "save", { locationId: "east", revision: 0, edits: [edit("teacher", 3, 0)] });
+  assert.equal(saved.rows.find((row) => row.instructorId === "teacher").fullRate, 30000);
 });

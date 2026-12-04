@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { EMPTY_PENDING, nextPending, pendingKey } from "./group-payroll-pending.js";
 import { currentMonth, GROUP_EMPTY_ROOM_RATE, groupPayrollAmount } from "../../data/repositories/payroll-repository.js";
 import { fullRoomRateOf, listMemberships } from "../../data/repositories/instructor-repository.js";
 import { listLocations, scopedLocationIds } from "../../data/repositories/location-repository.js";
@@ -14,12 +15,14 @@ const validCount = (value) => /^\d{0,4}$/.test(value) && numeric(value) <= 1000;
 const inputClass = "min-w-0 w-full rounded-lg border border-[var(--line)] bg-[var(--card)] px-2 py-2 text-sm";
 const panelClass = "space-y-3 rounded-xl border border-[var(--line)] bg-[var(--card)] p-3";
 
-function GroupPayrollEditor({ organizationId, month, locationId, instructors, locations = [], busy, setBusy }) {
+/* 적은 횟수 · 추가한 강사는 부모(GroupPayrollAdmin)가 달 · 지점마다 들고 있다 (2026-12-04 대표: "다른 지점 갔다가 다시 대방으로 가면 적은 칸이 사라진다").
+   전에는 이 편집기 안에 있어서 지점 탭을 바꾸면 편집기가 새로 그려지며 저장 전 숫자가 지워졌다. */
+function GroupPayrollEditor({ organizationId, month, locationId, instructors, locations = [], busy, setBusy, draft = {}, onDraft, added = [], onAdded }) {
   const [record, setRecord] = useState(null);
   /* 다른 지점 강사 (2026-12-02 대표 "여러 지점에서 대강 뛰는 강사가 많음"): 지난달 이 지점에 저장된 강사는 저절로, 그 밖은 [추가]. */
   const [carried, setCarried] = useState([]);
-  const [added, setAdded] = useState([]);
-  const [draft, setDraft] = useState({});
+  const setDraft = (update) => onDraft?.(update);
+  const setAdded = (update) => onAdded?.(update);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [reload, setReload] = useState(0);
@@ -189,6 +192,11 @@ export default function GroupPayrollAdmin({ organization, locationStore, instruc
   const [loadError, setLoadError] = useState(false);
   const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState(false);
+  /* 저장 전 입력 -- "달|지점" 마다 { draft, added }. 지점 · 달을 오가도 남고, 저장하면 그 칸만 비운다 (2026-12-04). */
+  const [pending, setPending] = useState({});
+  const pendingOf = (key) => pending[key] || EMPTY_PENDING;
+  const updatePending = (key, field) => (update) => setPending((all) => nextPending(all, key, field, update));
+  const unsaved = (key) => Object.keys(pendingOf(key).draft).length > 0;
   useEffect(() => {
     let active = true;
     Promise.all([
@@ -238,6 +246,7 @@ export default function GroupPayrollAdmin({ organization, locationStore, instruc
                   onClick={() => setLocationId(location.id)} className="min-h-9 rounded-full px-3 text-xs font-bold disabled:opacity-50"
                   style={{ backgroundColor: active ? "var(--ink)" : "var(--canvas)", color: active ? "var(--card)" : "var(--ink2)" }}>
                   {location.name || location.id}
+                  {unsaved(pendingKey(month, location.id)) ? <span className="ml-1" style={{ color: active ? "var(--card)" : "var(--warn)" }} data-branch-unsaved>· 저장 안 함</span> : null}
                 </button>
               );
             })}
@@ -247,7 +256,9 @@ export default function GroupPayrollAdmin({ organization, locationStore, instruc
         <p className="text-xs" data-group-rate-rule>풀방 금액은 그 달 말일 기준이에요 -- 다음 달 초에 풀방금액을 올린 뒤 넣어도 지난달 금액으로 계산돼요.</p>
       </div>
       <GroupPayrollEditor key={JSON.stringify([organizationId, month, selected.id])} organizationId={organizationId}
-        month={month} locationId={selected.id} instructors={directory.instructors} locations={directory.locations} busy={busy} setBusy={setBusy} />
+        month={month} locationId={selected.id} instructors={directory.instructors} locations={directory.locations} busy={busy} setBusy={setBusy}
+        draft={pendingOf(pendingKey(month, selected.id)).draft} onDraft={updatePending(pendingKey(month, selected.id), "draft")}
+        added={pendingOf(pendingKey(month, selected.id)).added} onAdded={updatePending(pendingKey(month, selected.id), "added")} />
     </div>
   );
 }

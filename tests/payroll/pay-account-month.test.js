@@ -85,3 +85,16 @@ test("규칙: payAccounts 는 대표급만 · 계좌번호는 숫자와 - 만 ·
   assert.match(block, /accountNumber\.matches\("\^\[0-9-\]\{0,40\}\$"\)/);
   assert.match(block, /allow delete: if false/);
 });
+
+test("그룹 급여 칸: 총괄매니저도 선다 -- 소속 지점이면 그 지점 칸, 아니면 [추가] 목록 (2026-12-04 주은 부원장 · 잠깐 총괄)", () => {
+  const instructors = [
+    { userId: "home", displayName: "가 소속", role: "instructor", status: "active", locationId: "towol" },
+    { userId: "juen", displayName: "주은", role: "area_manager", status: "active", locationId: "towol", isDeputyDirector: true },
+    { userId: "area", displayName: "총괄", role: "area_manager", status: "active", locationId: "bansong" },
+    { userId: "fc", displayName: "FC", role: "manager", status: "active", locationIds: ["towol"] },
+    { userId: "boss", displayName: "대표", role: "owner", status: "active", locationId: "towol" },
+  ];
+  const { people, addable } = groupPayrollPeople({ instructors, locationId: "towol" });
+  assert.deepEqual(people.map((person) => person.userId), ["home", "juen"], "총괄매니저인 부원장도 소속 지점 칸에 선다");
+  assert.deepEqual(addable.map((person) => person.userId), ["area"], "다른 지점 총괄은 추가할 수 있고, FC · 대표는 아니다");
+});

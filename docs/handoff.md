@@ -1,3 +1,14 @@
+## 2026-12-04 — 그룹 급여: 총괄매니저도 지점 칸에 (주은 부원장, 급여 정산 때문에 잠깐 총괄) (PR, 병합 · 배포 전)
+
+대표: "부원장 그룹 입력하는 칸이 안 보임" · "저장하고 토월점에 입력하는 칸이 나와야 하는데 안 나옴" · "급여 정산 위해서 잠깐 총괄로 설정해 놓은 상태" → "고쳐 줘".
+- **원인(코드로 확정)**: 그룹 급여 칸은 화면(`group-payroll-people.js`) · 서버(`functions/src/group-payroll.js`) 모두 **권한 = 강사(instructor)** 만 받았다.
+  주은이 총괄매니저(area_manager)라 토월점 칸에도, [다른 지점 강사 추가] 목록에도 없었고 서버도 저장을 거부(`group_payroll_instructor`)했다. 부원장 2.5만원 계산은 문제 없음.
+- **고친 것**: 그룹 급여에 설 수 있는 권한 = 강사 · 총괄매니저 (`GROUP_PAYROLL_ROLES`, 화면 · 서버 같은 목록). 대표 · FC매니저는 그대로 안 됨.
+  총괄매니저도 소속 지점이면 그 지점 칸에, 아니면 [추가] 목록에. 그 달 풀방 단가(부원장 2.5만원 고정 포함)도 서버가 같이 준다. 급여 확정(`pay-close.js`)은 원래 권한을 안 봐서 그대로 들어간다.
+- 배포: Functions `manageGroupPayroll` (config firebase.ai-gateway.json) → 웹. 규칙 없음. 폰 앱은 다음 빌드.
+- 확인: `tests/payroll/pay-account-month.test.js` · `functions/tests/group-payroll.test.js` 추가, test:node 4165 · Functions 498 · build 통과. **못 본 것**: 운영 화면 · 운영 데이터(주은 소속 지점이 토월점인지).
+  주은 소속 지점이 토월점이 아니면 토월점 칸 맨 아래 [다른 지점 강사 추가] 에서 고르면 된다.
+
 ## 2026-12-04 — 급여 명세를 지점별로 (노난영 반송점 · 대원점) -- 1단계 (PR #345, 병합 · Functions · 웹 배포 완료)
 
 - 배포(대표 "둘 다 병합·배포"): #346 · #345 병합 main `b42aaf5` → deploy-main 앞으로만 → Functions `closePayMonth`(ai-gateway 설정) → 웹. 운영 `mx8syr6e-b42aaf5`, 번들에 새 표시 확인.

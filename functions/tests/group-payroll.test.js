@@ -145,3 +145,15 @@ test("a rate put back 'from last month' is November's rate on the server too (20
   const saved = await call("owner", "save", { locationId: "east", revision: 0, edits: [edit("teacher", 3, 0)] });
   assert.equal(saved.rows.find((row) => row.instructorId === "teacher").fullRate, 30000);
 });
+
+test("an area manager who teaches gets a group payroll row -- 주은 부원장, 잠깐 총괄매니저 (2026-12-04)", async () => {
+  const { call, data } = fixture();
+  data.set("memberships/studio_juen", { organizationId: "studio", userId: "juen", status: "active", role: "area_manager", locationId: "east",
+    isDeputyDirector: true, fullRoomRate: 40000 });
+  const listed = await call("owner", "list", { locationId: "east" });
+  assert.equal(listed.monthRates.juen, 25000, "총괄이어도 부원장 단가");
+  const saved = await call("owner", "save", { locationId: "east", revision: 0, edits: [edit("juen", 3, 1)] });
+  assert.deepEqual(saved.rows.find((row) => row.instructorId === "juen"), { instructorId: "juen", fullCount: 3, emptyCount: 1, fullRate: 25000 });
+  await assert.rejects(call("owner", "save", { locationId: "east", revision: 1, edits: [edit("owner", 1, 0)] }), { message: "group_payroll_instructor" },
+    "대표 · FC매니저는 여전히 안 된다");
+});

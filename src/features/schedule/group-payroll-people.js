@@ -13,7 +13,10 @@
 import { scopedLocationIds } from "../../data/repositories/location-repository.js";
 
 const text = (value) => String(value ?? "").trim();
-const activeInstructor = (person) => person?.status === "active" && person?.role === "instructor";
+/* 총괄매니저도 수업을 한다 (2026-12-04 대표: 주은 부원장을 급여 정산 때문에 잠깐 총괄로 두었더니 토월점 그룹 급여 칸이 사라짐).
+   권한이 강사 · 총괄매니저인 활성 소속이면 칸에 선다. 서버(functions/src/group-payroll.js GROUP_PAYROLL_ROLES)와 같은 목록. */
+export const GROUP_PAYROLL_ROLES = Object.freeze(["instructor", "area_manager"]);
+const activeInstructor = (person) => person?.status === "active" && GROUP_PAYROLL_ROLES.includes(person?.role);
 
 export function groupPayrollPeople({ instructors = [], locationId, storedIds = [], carriedIds = [], addedIds = [] }) {
   const byId = new Map(instructors.filter((person) => text(person?.userId)).map((person) => [text(person.userId), person]));

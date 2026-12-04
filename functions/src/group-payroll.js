@@ -5,6 +5,9 @@ const id = (value) => typeof value === "string" && value.length > 0 && value.len
   && !value.includes("/") && value !== "." && value !== "..";
 const count = (value) => Number.isInteger(value) && value >= 0 && value <= 1000;
 const rate = (value) => Number.isSafeInteger(value) && value > 0 ? value : 0;
+/* 그룹 급여 칸에 설 수 있는 권한 -- 총괄매니저도 수업한다 (2026-12-04, src/features/schedule/group-payroll-people.js 와 같은 목록). */
+const GROUP_PAYROLL_ROLES = Object.freeze(["instructor", "area_manager"]);
+const teaches = (person) => person?.status === "active" && GROUP_PAYROLL_ROLES.includes(person?.role);
 const locationsOf = (membership) => membership?.locationIds?.length && Array.isArray(membership.locationIds)
   ? membership.locationIds : [membership?.locationId].filter(Boolean);
 
@@ -40,7 +43,7 @@ function buildRows(edits, previous, instructors, locationId, rateFor) {
     seen.add(instructorId);
     /* 다른 지점 소속 강사도 넣는다 (2026-12-02 대표 "여러 지점에서 대강 뛰는 강사가 많음"). 같은 센터의 활성 강사면 된다 --
        소속 지점은 회원 보기 · 일정 범위라 그대로 두고, 그룹 급여 칸만 지점을 넘는다 (src/features/schedule/group-payroll-people.js). */
-    if (!existing && (instructor?.status !== "active" || instructor.role !== "instructor")) {
+    if (!existing && !teaches(instructor)) {
       fail("failed-precondition", "group_payroll_instructor");
     }
     if (fullCount === 0 && emptyCount === 0) {
@@ -124,7 +127,7 @@ async function monthRatesFor(memberships, organizationId, month, locationId, row
   /* 센터의 활성 강사 전부 -- 다른 지점 강사를 추가해도 그 달 금액이 바로 보이게 (2026-12-02). locationId 는 이제 쓰지 않는다. */
   void locationId;
   const people = (snapshot?.docs || []).map((doc) => doc.data()).filter((person) => person?.userId && (stored.has(person.userId)
-    || (person.status === "active" && person.role === "instructor")));
+    || teaches(person)));
   const pairs = await Promise.all(people.map(async (person) => [person.userId, groupFullRateForMonth({
     month, history: await historyAfter(memberships, organizationId, person.userId, month, (query) => query.get()),
     storedRate: stored.get(person.userId)?.fullRate, currentRate: person.fullRoomRate, membership: person,

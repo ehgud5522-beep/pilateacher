@@ -29,3 +29,39 @@ test("편집기는 입력을 부모에게서 받고, 저장 안 한 지점 탭�
   assert.match(source, /draft=\{pendingOf\(pendingKey\(month, selected\.id\)\)\.draft\}/);
   assert.match(source, /data-branch-unsaved/);
 });
+
+/* 2026-12-04 저녁 지은매니저 (웹): "또 적어 둔 게 없어졌어요 그룹 풀빈" -- 새로고침 · 새 버전 [새로고침] 에 사라졌다. 이 기기에도 남긴다. */
+import { PENDING_MAX_AGE_MS, loadPending, storePending } from "../../src/features/schedule/group-payroll-pending.js";
+
+const memoryStore = () => {
+  const map = new Map();
+  return { map, getItem: (key) => (map.has(key) ? map.get(key) : null), setItem: (key, value) => map.set(key, String(value)), removeItem: (key) => map.delete(key) };
+};
+
+test("새로고침해도 저장 전 숫자가 남는다 -- 저장해 비운 칸 · 다른 센터 · 14일 지난 것은 없다", () => {
+  const store = memoryStore();
+  const now = Date.UTC(2026, 11, 4, 11);
+  const towol = pendingKey("2026-11", "towol");
+  const daebang = pendingKey("2026-11", "daebang");
+  const all = {
+    [towol]: { draft: { juen: { fullCount: "12", emptyCount: "3" } }, added: ["juen"] },
+    [daebang]: { draft: {}, added: ["x"] },
+  };
+  storePending("studio", all, { store, now });
+  assert.deepEqual(loadPending("studio", { store, now: now + 60000 }), { [towol]: { draft: { juen: { fullCount: "12", emptyCount: "3" } }, added: ["juen"] } });
+  assert.deepEqual(loadPending("other", { store, now }), {}, "센터마다 따로");
+  assert.deepEqual(loadPending("studio", { store, now: now + PENDING_MAX_AGE_MS + 1 }), {}, "오래된 입력은 버린다");
+  storePending("studio", { [towol]: { draft: {}, added: ["juen"] } }, { store, now });
+  assert.equal(store.map.size, 0, "저장해서 비면 기기에서도 지운다");
+  store.setItem("pilateacher.groupPayrollPending.studio", "{깨짐");
+  assert.deepEqual(loadPending("studio", { store, now }), {});
+  assert.doesNotThrow(() => storePending("studio", all, { store: { setItem: () => { throw new Error("quota"); }, removeItem: () => {} }, now }));
+});
+
+test("화면: 기기에서 읽어 시작 · 바뀔 때마다 남김 · 저장 안 한 입력 안내와 [입력 버리기]", async () => {
+  const source = await readFile(new URL("../../src/features/schedule/GroupPayrollAdmin.jsx", import.meta.url), "utf8");
+  assert.match(source, /useState\(\(\) => loadPending\(organizationId\)\)/);
+  assert.match(source, /storePending\(organizationId, pending\)/);
+  assert.match(source, /data-group-unsaved/);
+  assert.match(source, /data-group-discard/);
+});

@@ -1,4 +1,16 @@
-## 2026-12-04 — 매출 인센 2단계: 매출 줄마다 지점 · 구간 인센을 지점마다 따로 (PR, 병합 · 배포 전)
+## 2026-12-04 — 그룹 급여: 저장 전 입력을 이 기기에도 남김 -- 새로고침 · 새 버전 [새로고침] 에 사라지던 것 (PR, 병합 · 배포 전)
+
+지은매니저(웹, 저녁 8:28): "또 적어 둔 게 없어졌어요 그룹 풀빈". 대표: "개인 확정해서 다시 돌아가는 건가?" → 아니다 (그룹 급여에는 확정 잠금 · 되돌림이 없다).
+- **원인(코드로 판단, 운영 데이터 못 봄)**: 저장 전 숫자는 화면 메모리에만 있었다 (#346 은 지점 탭 이동까지만). 오늘 저녁 웹을 두 번 배포했고
+  (#345 · #346, #348) 열린 탭에 "새 버전이 나왔어요 [새로고침]" 이 뜬다 -- 저장 전에 새로고침하면 사라진다. 저장 버튼은 보고 있는 지점만 저장한다.
+- **고친 것** (`src/features/schedule/group-payroll-pending.js` · `GroupPayrollAdmin.jsx`, 웹만): 저장 전 입력을 localStorage(`pilateacher.groupPayrollPending.{센터}`)에도 남긴다.
+  숫자 칸 · 추가한 강사 id 만, 저장해서 비면 지운다, 14일 지나면 버린다. 편집기에 "저장 안 한 입력 N명 -- [저장하고 급여에 반영] 을 눌러야 급여에 들어가요 · [입력 버리기]".
+- 확인: `tests/payroll/group-payroll-keep-draft.test.js` 2건 추가, test:node 4174 · build 통과. 배포: 웹만. 폰 앱은 다음 빌드.
+
+## 2026-12-04 — 매출 인센 2단계: 매출 줄마다 지점 · 구간 인센을 지점마다 따로 (PR #350, 병합 · 규칙 · Functions · 웹 배포 완료)
+
+- 배포(대표 "지금 병합하고 배포"): #350 병합 main `6584c80` → deploy-main 앞으로만 → 규칙(foundation) → Functions `confirmSalesMonth` · `closePayMonth` · `runPayCheck` · `payCheckNightly`
+  (--project pilateacher --config firebase.ai-gateway.json) → 웹. 운영 `mx8x9k5p-6584c80`.
 
 대표: (#345 지점별 급여 명세 뒤) "다음 거 진행해 줘 인센 관련" -- 남은 2단계, 대표 결정 "매출 줄마다 지점 고르기" (구간제라 합쳤을 때와 금액이 달라질 수 있음 -- 승인).
 - **바꾼 것** (계산은 `functions/shared/sales-incentive.mjs` 결정 10 하나 -- 강사 화면 · 대조 화면 · 서버 확정이 같이 쓴다):

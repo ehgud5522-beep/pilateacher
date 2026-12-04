@@ -274,6 +274,26 @@ export function entryLine(entry, kindLabels) {
   return bits.join(" · ");
 }
 
+/* ── 대조 화면을 한눈에 (2026-12-04 대표: "두 쪽이 같음 이 부분에 글이 너무 많아서 파악이 어려움 -- 필요한 정보만, 자세히 눌러야 보이게") ──
+   한 줄에는 날짜 · 구분 · 금액만 적는다. 강사 / 사무실 줄 전체 · OT 문구 · 앱 기록 · 고치기 버튼은 [자세히] 안으로.
+   같은 줄은 "두 쪽이 같음 N줄" 로 접고, 어긋난 줄만 펼쳐 둔다 -- 볼 것은 어긋난 줄이다. */
+
+/** 짝 한 개의 한 줄 요약: "11/24 · OT · 454,545원". 회원 이름 · 상태는 화면이 붙인다. */
+export function pairBrief(pair, kindLabels) {
+  const source = pair?.office || pair?.instructor;
+  if (!source) return "";
+  const [, month, day] = text(source.paidOn).split("-");
+  const bits = [month && day ? `${Number(month)}/${Number(day)}` : "", (kindLabels || {})[text(source.kind)] || "구분 없음", `${Math.round(Number(source.amount) || 0).toLocaleString("ko-KR")}원`];
+  if (Number(source.share) === 0.5) bits.push("반반");
+  return bits.filter(Boolean).join(" · ");
+}
+
+/** 어긋난 줄(먼저 보일 것)과 같은 줄(접어 둘 것)로 나눈다. 순서는 그대로. */
+export function splitPairsForBoard(pairs, agreedCode) {
+  const list = Array.isArray(pairs) ? pairs : [];
+  return { attention: list.filter((pair) => pair?.code !== agreedCode), agreed: list.filter((pair) => pair?.code === agreedCode) };
+}
+
 /* ── 회원 고르기 · 동명이인 (2026-11-30 대표) ──────────────────────────────────────────
    두 장부는 회원 이름이 아니라 회원 번호(clientId)로 짝을 맞춘다. 강사는 자기 담당 회원만 보지만 FC 는 센터 전체를 본다 --
    김민서가 3명이면 이름으로 고른 줄이 늘 목록의 첫 김민서로 붙어서, 결제일 · 금액이 다 같아도 "강사만 / FC 만 넣음" 으로 갈렸다.

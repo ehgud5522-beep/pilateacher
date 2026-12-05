@@ -1329,7 +1329,8 @@ test("the centre group stands only where there is something in it", async () => 
      "여기 뭔가 있어야 하는데 안 보인다"가 된다. */
   // FC매니저에게는 회원·회원권과 상품이 선다 -- 발급 · 회원 관리 · 상품 (2026-09-23).
   const manager = markupOf("더보기 탭 · 매니저");
-  assert.ok(manager.includes(">관리<"), "FC매니저도 발급과 회원 관리를 한다");
+  assert.ok(manager.includes(">회원 · 발급<"), "FC매니저도 발급과 회원 관리를 한다");
+  assert.equal(manager.includes(">관리<"), false, "강사 · 회원 앱 관리는 대표 · 총괄만");
   assert.match(manager, /회원권 상품/);
   assert.match(manager, />돈</);
   assert.equal(manager.includes(">현황판<"), false, "현황판은 대표 · 총괄만");
@@ -1338,6 +1339,7 @@ test("the centre group stands only where there is something in it", async () => 
   for (const name of ["더보기 탭 · 강사", "더보기 탭 · 개인 모드", "더보기 탭 · 소속 확인 실패"]) {
     const markup = markupOf(name);
     assert.equal(markup.includes(">관리<"), false, name);
+    assert.equal(markup.includes(">회원 · 발급<"), false, name);
     assert.doesNotMatch(markup, /그룹 급여 정산/, name);
     assert.match(markup, /내 설정/, `${name} — 내 설정은 모두에게`);
     assert.match(markup, /화면 설정/, name);
@@ -1381,7 +1383,7 @@ test("the monthly report and the payroll roll-up do not read alike", async () =>
   const owner = markupOf("더보기 탭 · 묶음 펼침");
   assert.match(owner, /이번 달 내 수업 활동/);
   assert.match(owner, /수업 수 · 출석 · 챙길 회원/);
-  assert.match(owner, /강사별 수업료 · 그룹 급여 포함/);
+  assert.match(owner, /강사별 수업료 · 위 인센 · 그룹 급여 다 모인 명세/);
   assert.match(owner, /그룹 급여 정산/);
   assert.doesNotMatch(owner, /이달 수업 · 성과 · 예상 급여/);
 
@@ -2845,7 +2847,7 @@ test("the settings hub groups the centre work, and folds the dangerous half", as
   const markupOf = await issueScreens(t);
   const hub = markupOf("더보기 탭");
 
-  for (const label of [">현황판<", ">돈<", ">관리<", "점검", "대표 설정"]) {
+  for (const label of [">현황판<", ">회원 · 발급<", ">돈<", ">관리<", "점검", "대표 설정"]) {
     assert.ok(hub.includes(label), `${label} 묶음 머리글이 보여야 한다`);
   }
   // 펼쳐진 묶음의 항목은 보인다.
@@ -2884,23 +2886,35 @@ test("owner-level hub puts owner work first, then 점검, then the folded instru
     }
     // 로그아웃은 접힌 묶음 안에 묻히지 않는다.
     assert.match(hub, /프로필 사진 · 이메일 계정 · 로그아웃/, folded);
-    assertInOrder(hub, ["재등록 레이더", "만료 회원", "급여 집계", "회원권 발급", "공지사항", "화면 설정", "프로필 사진 · 이메일 계정 · 로그아웃", "앱 정보", ">점검<", "강사 메뉴 · 강사 화면에 보이는 항목"], folded);
+    assertInOrder(hub, ["재등록 레이더", "만료 회원", "회원권 발급", "매출 인센", "간부 인센", "급여 집계", "공지사항", "화면 설정", "프로필 사진 · 이메일 계정 · 로그아웃", "앱 정보", ">점검<", "강사 메뉴 · 강사 화면에 보이는 항목"], folded);
 
     const expanded = markupOf(open);
     assertInOrder(expanded, [
-      "재등록 레이더", "만료 회원", "급여 집계", "회원권 발급", "대표 설정", "내 설정", "화면 설정", "데이터 이관 · 백업", "프로필 사진 · 이메일 계정 · 로그아웃",
+      "재등록 레이더", "만료 회원", "회원권 발급", "매출 인센", "간부 인센", "급여 집계", "대표 설정", "내 설정", "화면 설정", "데이터 이관 · 백업", "프로필 사진 · 이메일 계정 · 로그아웃",
       "감사 로그", "강사 메뉴 · 강사 화면에 보이는 항목",
       "새 수업 · 상담 · 휴무 추가", "회원별 수업 · 비포애프터", "이번 달 내 수업 활동", "비포애프터 설정", "일정 색상", "사용법 다시 보기", "AI 수업기록 예시", "오늘의 지식",
     ], open);
   }
 });
 
-test("instructor, FC manager and personal hubs keep today's order", async (t) => {
+/* 2026-12-05 대표 "직원들이 순서 헷갈림 -- FC · 총괄 화면 우선, 강사도 보기 편하게".
+   FC: 회원 · 발급 → 돈 → 내 수업 → 내 인센 · 복지.  강사: 내 수업 → 내 인센 · 복지. */
+test("instructor, FC manager and personal hubs put each role's daily work first", async (t) => {
   const markupOf = await issueScreens(t);
   const head = ["새 수업 · 상담 · 휴무 추가", "회원별 수업 · 비포애프터"];
   const tail = ["비포애프터 설정", "일정 색상", "화면 설정", "데이터 상태", "데이터 이관 · 백업", "사용법 다시 보기", "접근권한 안내", "AI 수업기록 예시", "오늘의 지식", "프로필 사진 · 이메일 계정 · 로그아웃", "앱 정보"];
-  assertInOrder(markupOf("더보기 탭 · 강사"), [...head, "이번 달 내 수업 활동", "만료 회원", "공지사항", ...tail], "강사");
-  assertInOrder(markupOf("더보기 탭 · 매니저"), [...head, "이번 달 내 수업 활동", "만료 회원", "공지사항", "그룹 급여 정산", "회원권 발급", ...tail], "FC매니저");
+  const instructor = markupOf("더보기 탭 · 강사");
+  assertInOrder(instructor, [">내 수업<", ...head, "이번 달 내 수업 활동", "만료 회원", "공지사항", ">내 인센 · 복지<", "이번 달 매출 인센", "지점 담당이면 진행 · 캔슬 횟수 넣기", ...tail], "강사");
+  const manager = markupOf("더보기 탭 · 매니저");
+  assertInOrder(manager, [">회원 · 발급<", "PT 발급 대기", "회원권 발급", "회원 관리", "지점 회원 현황", "만료 회원", "회원권 상품",
+    ">돈<", "강사 · 사무실 두 장부 대조 · 확정", "지점 담당 지정 · 진행 · 캔슬 횟수 확정", "그룹 급여 정산",
+    ">내 수업<", ...head, "이번 달 내 수업 활동", "공지사항", ">내 인센 · 복지<", "내가 낸 매출 · 다음 구간까지 · 제출", ...tail], "FC매니저");
+  /* FC 에게 "FC 복지 수업" 이 둘(내 것 · 확정) 서면 헷갈린다 -- 확정 쪽 하나만. */
+  assert.equal(manager.includes("지점 담당이면 진행 · 캔슬 횟수 넣기"), false);
+  assert.equal(markupOf("더보기 탭").includes("지점 담당이면 진행 · 캔슬 횟수 넣기"), false, "대표도 확정 쪽만");
+  assert.equal(instructor.includes(">우리 지점<"), false, "점장 · 부원장이 아니면 우리 지점 묶음이 없다");
+  const branchManager = markupOf("더보기 탭 · 점장");
+  assertInOrder(branchManager, [">내 수업<", ">내 인센 · 복지<", ">우리 지점<", "수업 별점", "재등록 레이더", "내 설정"], "점장");
   assertInOrder(markupOf("더보기 탭 · 개인 모드"), [...head, "월간 리포트", tail[0], "센터명 · 담당자 · 그룹 단가", ...tail.slice(1)], "개인 모드");
   for (const name of ["더보기 탭 · 강사", "더보기 탭 · 매니저", "더보기 탭 · 개인 모드"]) {
     assert.equal(markupOf(name).includes("강사 메뉴"), false, `${name}: 강사 메뉴 묶음은 대표 배치에만`);

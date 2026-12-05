@@ -32294,35 +32294,32 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
       /* 누가 보니따 앱을 깔았는지 · 아직인지 (2026-11-15 대표). 회원 앱 연결과 같은 사람(대표 · 총괄)만 본다. */
       ...(showMemberApp ? [{ key: "member-app-status", title: "보니따 앱 설치 현황", description: "누가 깔았는지 · 아직 안 깔았는지", Icon: Smartphone }] : []),
     ] },
-    /* 월말에 보는 돈. */
-    { label: "돈", items: [
-      /* 강사 개인매출 · 그룹 인센 (2026-11-21). 두 장부 대조 · 확정은 FC(맡은 지점) · 대표 · 총괄 -- FC 가 확정하면 대표에게 알림. */
-      ...(showSalesBoard ? [{ key: "sales-board", title: "매출 인센", description: "강사 · 사무실 두 장부 대조 · 확정", Icon: Ticket }] : []),
-      /* FC 복지 수업 (2026-12-05 대표 "매출 인센 볼 때 애매함" → 따로). 지점 담당 지정 · 횟수 확정. */
-      ...(showSalesBoard ? [{ key: "fc-board", title: "FC 복지 수업", description: "지점 담당 지정 · 진행 · 캔슬 횟수 확정", Icon: ClipboardList }] : []),
-      ...(showPayroll ? [{ key: "payroll", title: "급여 집계", description: "강사별 수업료 · 그룹 급여 포함", Icon: ArrowUpRight }] : []),
-      /* 간부 인센 (2026-12-04): 지점마다 실매출 · 목표 · 그룹재등록 · 내부 PT 와 그 지점 간부. 급여와 같은 사람(대표 · 총괄). */
-      ...(showPayroll ? [{ key: "executive-pay", title: "간부 인센", description: "지점별 점장 · 부원장 · 팀장 · 메인 보너스", Icon: ClipboardList }] : []),
-      /* 발급 내역도 대표만 본다. 급여와 같은 조건이다 -- 센터 전체의 매출은
-         한 사람의 것이 아니고, FC매니저에게는 자기 실적만 보이는 화면이 따로
-         필요하다 (아직 없다). */
-      ...(showIssues ? [{ key: "issues", title: "발급 내역", description: "이달 판매 · 지점별 · 발급자별", Icon: Ticket }] : []),
-      /* "월말 정산"만으로는 위의 월간 리포트와 구별되지 않는다. 무엇을 세는지가
-         둘의 차이다 -- 이쪽은 회원권 원장, 그쪽은 기기에 저장된 일정이다. */
-      ...(showClients ? [{ key: "group-payroll", title: "그룹 급여 정산", description: "지점별 강사 풀방 · 빈방 횟수 입력", Icon: ClipboardList }] : []),
-    ] },
-    /* 회원 · 회원권 · 강사 · 상품을 다루는 일. */
-    { label: "관리", items: [
+    /* 매일 하는 일 (2026-12-05 대표 "직원들이 순서 헷갈림" → FC · 총괄이 매일 여는 것을 위로).
+       FC 는 이 묶음이 맨 위다. 만료 회원은 대표 · 총괄은 현황판, FC 는 여기. */
+    { label: "회원 · 발급", items: [
       /* 플로우 업무보드에서 완료된 PT 등록 -- FC 가 원문을 확인하고 발급 (2026-11-24 대표). 매출 인센과 같은 사람. */
       ...(showSalesBoard ? [{ key: "flow-pt", title: "PT 발급 대기", description: "플로우에서 완료된 PT 등록 · 확인 후 발급", Icon: Ticket }] : []),
       ...(showClients ? [{ key: "pass-issue", title: "회원권 발급", description: "회원에게 회원권 발급", Icon: Ticket }] : []),
       ...(showClients ? [{ key: "clients", title: "회원 관리", description: "회원 등록 · 검색", Icon: UserPlus }] : []),
       ...(showClients ? [{ key: "branch-overview", title: "지점 회원 현황", description: "강사별 이름 · 연락처 · 잔여 한눈에", Icon: Users }] : []),
-      /* 회원이 자기 잔여를 보는 앱. 여기서는 연결만 다룬다 -- 자동으로 잇지
-         못한 것과, 잘못 이은 것과, 화면의 숫자가 맞는지. */
-      ...(showMemberApp ? [{ key: "member-app", title: "회원 앱", description: "연결 대기 · 끊기 · 점검", Icon: Users }] : []),
-      /* 보니따 공지 팝업 (2026-11-28 대표). 회원 앱 연결과 같은 사람(대표 · 총괄). */
-      ...(showMemberApp ? [{ key: "member-notice", title: "보니따 공지 팝업", description: "회원 앱을 열면 뜨는 공지 · 이미지", Icon: Megaphone }] : []),
+      ...(showClients && !ownerLevelHub ? expiryItems : []),
+      ...(showProducts ? [{ key: "products", title: "회원권 상품", description: "이벤트 상품 추가 · 종료", Icon: Ticket }] : []),
+    ] },
+    /* 월말에 보는 돈. **넣는 것 → 확정 → 급여 집계** 순서 (2026-12-05). 위 넷이 모두 급여 집계 명세로 들어간다. */
+    { label: "돈", items: [
+      /* 강사 개인매출 · 그룹 인센 (2026-11-21). 두 장부 대조 · 확정은 FC(맡은 지점) · 대표 · 총괄 -- FC 가 확정하면 대표에게 알림. */
+      ...(showSalesBoard ? [{ key: "sales-board", title: "매출 인센", description: "강사 · 사무실 두 장부 대조 · 확정", Icon: Ticket }] : []),
+      /* FC 복지 수업 (2026-12-05 대표 "매출 인센 볼 때 애매함" → 따로). 지점 담당 지정 · 횟수 확정. */
+      ...(showSalesBoard ? [{ key: "fc-board", title: "FC 복지 수업", description: "지점 담당 지정 · 진행 · 캔슬 횟수 확정", Icon: ClipboardList }] : []),
+      ...(showClients ? [{ key: "group-payroll", title: "그룹 급여 정산", description: "지점별 강사 풀방 · 빈방 횟수 입력", Icon: ClipboardList }] : []),
+      /* 간부 인센 (2026-12-04): 지점마다 실매출 · 목표 · 그룹재등록 · 내부 PT 와 그 지점 간부. 급여와 같은 사람(대표 · 총괄). */
+      ...(showPayroll ? [{ key: "executive-pay", title: "간부 인센", description: "지점별 점장 · 부원장 · 팀장 · 메인 보너스", Icon: ClipboardList }] : []),
+      ...(showPayroll ? [{ key: "payroll", title: "급여 집계", description: "강사별 수업료 · 위 인센 · 그룹 급여 다 모인 명세", Icon: ArrowUpRight }] : []),
+      /* 발급 내역도 대표만 본다 -- 센터 전체의 매출은 한 사람의 것이 아니다. */
+      ...(showIssues ? [{ key: "issues", title: "발급 내역", description: "이달 판매 · 지점별 · 발급자별", Icon: Ticket }] : []),
+    ] },
+    /* 강사 · 회원 앱을 다루는 일 (대표 · 총괄). */
+    { label: "관리", items: [
       ...(showInstructorAdmin ? [{ key: "instructor-admin", title: "강사 관리", description: "강사 추가 · 지점 · 직함 · 풀방금액", Icon: Users }] : []),
       /* 강사 관리와 따로 둔다. 한 강사의 회원권을 **전부** 옮기는 일이라
          직함을 고치는 일과 무게가 다르고, 되돌리려면 한 장씩 되돌려야 한다. */
@@ -32330,7 +32327,11 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
       /* 담당 강사. 강사가 보는 회원의 범위가 여기서 정해진다 -- 점검이 아니라
          강사를 다루는 일이라 이 묶음이다. */
       ...(showAudit ? [{ key: "instructor-scope", title: "담당 강사", description: "강사별 담당 회원 · 재계산", Icon: Users }] : []),
-      ...(showProducts ? [{ key: "products", title: "회원권 상품", description: "이벤트 상품 추가 · 종료", Icon: Ticket }] : []),
+      /* 회원이 자기 잔여를 보는 앱. 여기서는 연결만 다룬다 -- 자동으로 잇지
+         못한 것과, 잘못 이은 것과, 화면의 숫자가 맞는지. */
+      ...(showMemberApp ? [{ key: "member-app", title: "회원 앱", description: "연결 대기 · 끊기 · 점검", Icon: Users }] : []),
+      /* 보니따 공지 팝업 (2026-11-28 대표). 회원 앱 연결과 같은 사람(대표 · 총괄). */
+      ...(showMemberApp ? [{ key: "member-notice", title: "보니따 공지 팝업", description: "회원 앱을 열면 뜨는 공지 · 이미지", Icon: Megaphone }] : []),
     ] },
     /* 평소에 볼 것이 아니다. 셋 다 "무엇이 어긋나 있는지" 를 찾는 화면이고,
        찾을 일이 생겼을 때만 연다. */
@@ -32371,9 +32372,11 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
      넘긴 공지를 다시 볼 길이 없다 -- 한 번 뜨고 끝나는 창이기 때문이다. */
   const noticeItems = inOrganization ? [{ key: "notices", title: "공지사항", description: "센터에서 알리는 글 · 다시 보기", Icon: Bell }] : [];
   /* 내가 낸 매출 · 다음 구간까지 · 제출 (2026-11-21). 소속 강사 누구나 -- 자기 장부만. */
-  const salesMineItems = inOrganization && organization.ready && !organization.isLegacy ? [{ key: "sales-mine", title: "이번 달 매출 인센", description: "내가 낸 매출 · 다음 구간까지 · 제출", Icon: ArrowUpRight },
-    /* FC 복지 수업은 매출 인센과 따로 (2026-12-05 대표). 그 달 지점 담당으로 정해진 강사만 횟수를 넣는다. */
-    { key: "fc-mine", title: "FC 복지 수업", description: "지점 담당이면 진행 · 캔슬 횟수 넣기", Icon: ClipboardList }] : [];
+  const salesMineItems = inOrganization && organization.ready && !organization.isLegacy ? [{ key: "sales-mine", title: "이번 달 매출 인센", description: "내가 낸 매출 · 다음 구간까지 · 제출", Icon: ArrowUpRight }] : [];
+  /* FC 복지 수업은 매출 인센과 따로 (2026-12-05 대표). 그 달 지점 담당으로 정해진 강사만 횟수를 넣는다 --
+     FC · 대표 · 총괄은 돈 › FC 복지 수업에서 확정하므로 같은 이름 메뉴를 둘 보이지 않는다. */
+  const fcMineItems = salesMineItems.length && organization.role === ROLES.INSTRUCTOR
+    ? [{ key: "fc-mine", title: "FC 복지 수업", description: "지점 담당이면 진행 · 캔슬 횟수 넣기", Icon: ClipboardList }] : [];
   const assessmentItem = { key: "assessment", title: "비포애프터 설정", description: "기본 방식 · AI 분석 · 직접 포인트/그리기", Icon: Activity };
   /* 이름은 "센터"지만 센터의 설정이 아니다. 이 세 값은 기기에 저장되고 이
      기기의 일정과 레거시 급여 추정에만 쓰인다 -- 소속 센터의 이름도 단가도
@@ -32430,11 +32433,16 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
       hint: "강사 계정에서 보이는 항목입니다. 대표 업무에는 필요 없어 접어 두었어요.",
       items: [scheduleItem, recordsItem, reportItem, assessmentItem, scheduleColorsItem, onboardingItem, lessonExamplesItem, knowledgeItem] },
   ].filter((group) => group.items.length > 0) : [
-    { label: "업무", items: [scheduleItem, recordsItem, reportItem, ...salesMineItems, ...(showRatings ? [ratingsItem] : []), ...(showRadarStaff && !showAudit ? [radarStaffItem] : []), ...expiryItems, ...noticeItems] },
+    /* 강사 · FC · 개인 모드 (2026-12-05 대표 "직원들이 순서 헷갈림").
+       FC: 회원 · 발급 → 돈 → 내 수업 → 내 인센 · 복지.  강사: 내 수업 → 내 인센 · 복지 → (점장 · 부원장) 우리 지점.
+       centreGroups 는 강사에게는 비어 있어 FC 에게만 위에 선다. */
     ...centreGroups,
+    { label: "내 수업", items: [scheduleItem, recordsItem, reportItem, ...(showClients ? [] : expiryItems), ...noticeItems] },
+    { label: "내 인센 · 복지", items: [...salesMineItems, ...fcMineItems] },
+    { label: "우리 지점", items: [...(showRatings ? [ratingsItem] : []), ...(showRadarStaff && !showAudit ? [radarStaffItem] : [])] },
     { label: "내 설정", items: [assessmentItem, ...centerItems, ...pushItems, scheduleColorsItem, themeItem, dataItem, backupItem] },
     { label: "기타", items: [onboardingItem, permissionsItem, lessonExamplesItem, knowledgeItem, accountItem, appItem] },
-  ];
+  ].filter((group) => group.items.length > 0);
   const sectionStyle = { backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: "14px" };
   const openMenu = (item) => {
     if (item.action) item.action();
@@ -32995,7 +33003,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
         {view === "sales-mine" && salesMineItems.length > 0 && (
           <MySalesScreen organization={organization} currentUserId={account?.id || ""} passStore={passStore} clientStore={clientStore} />
         )}
-        {view === "fc-mine" && salesMineItems.length > 0 && (
+        {view === "fc-mine" && fcMineItems.length > 0 && (
           <MyFcLessonScreen organization={organization} currentUserId={account?.id || ""} />
         )}
         {view === "fc-board" && showSalesBoard && (

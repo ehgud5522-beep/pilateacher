@@ -436,7 +436,7 @@ import {
   recordActivityDocument, recordActivitySignature, recordBoardSummary, recordRowView,
 } from "./features/records/record-activity.js";
 import { beforeAfterBoard, shareInstructorView, shareMemberLabel } from "./features/records/before-after-board.js";
-import { beforeAfterNudge, lastSentAtOf, recordNudge } from "./features/records/record-nudges.js";
+import { beforeAfterNudge, lastSentAtOf, markMemberNudgeSeen, memberNudgeSeenToday, memberOpenNudges, MEMBER_NUDGE_CODE, recordNudge } from "./features/records/record-nudges.js";
 import {
   ABSENT_DAYS, MEMBER_NOTE_DAYS, RADAR_URGENT_DAYS, RADAR_URGENT_REMAINING, RATE_MIN_SAMPLE,
   RADAR_EXPIRY_DAYS, RADAR_REMAINING_MAX, RATE_WINDOW_DAYS, interviewSections, isAttendanceSignal, radarPassLabel, radarSignalLabel, radarSummary, renewalRadar, renewalRateLabel,
@@ -481,7 +481,7 @@ import { listRecentMemberSummaries, readClientName, readMemberSummary } from "./
 import { selectLessonBriefing } from "./features/lesson-record/briefing-view.js";
 import { RENEWAL_ALERT, livePassesOf, renewalForecast, renewalLine, renewalRates } from "../functions/shared/renewal-forecast.mjs";
 import { listRecentDeductions, listRenewalCandidates } from "./data/repositories/renewal-repository.js";
-import LessonBriefing, { Sentence } from "./features/schedule/LessonBriefing.jsx";
+import LessonBriefing, { WordChips, Sentence } from "./features/schedule/LessonBriefing.jsx";
 import { AI_SUMMARY_STATE, memberAiSummaryView } from "./features/lesson-record/member-ai-summary-view.js";
 import { lastLessonTimeOf, recentMembers, registerSummaryLine, suggestLessonKind } from "./features/schedule/register-view.js";
 import { ATTENDANCE, LESSON_STAGE, confirmBarView, doneTitle, effectiveNoshowFee, effectiveStatus, expirySuffix, expiryView, initialStage, nextConfirmStep, nextWeekLabel, remainingIsLow } from "./features/schedule/lesson-manage-view.js";
@@ -555,7 +555,7 @@ import {
   ACCOUNT_DELETION_PHASE_LABELS, ACCOUNT_DELETION_PHASES, DELETE_CONFIRMATION_PHRASE,
   collectOwnedBlobIds, runAccountDeletion,
 } from "./features/account/account-deletion.js";
-import { Users, Settings as SettingsIcon, Search, ChevronRight, ChevronLeft, Plus, Camera, MessageSquare, Check, X, Trash2, ArrowLeft, Target, ClipboardList, RotateCcw, Redo2, Palette, Sparkles, Copy, ArrowUpRight, ArrowDownRight, Loader as Loader2, Pencil, UserPlus, Activity, Ticket, Calendar, Clock, Bell, Download, Share2, TriangleAlert as AlertTriangle, CircleAlert as AlertCircle, LogOut, Mail, Star, Sun, Moon, Smartphone, Move, Crosshair, ChevronDown, ImagePlus, SlidersHorizontal, CalendarDays, ArrowUpDown, Minus, Upload, Link2, Users as Users2, Play, RefreshCw, Megaphone } from "lucide-react";
+import { Users, Settings as SettingsIcon, Search, ChevronRight, ChevronLeft, Plus, Camera, MessageSquare, Check, X, Trash2, ArrowLeft, Target, ClipboardList, RotateCcw, Redo2, Palette, Sparkles, Copy, ArrowUpRight, ArrowDownRight, Pencil, UserPlus, Activity, Ticket, Calendar, Clock, Bell, Download, Share2, TriangleAlert as AlertTriangle, CircleAlert as AlertCircle, LogOut, Mail, Star, Sun, Moon, Smartphone, Move, Crosshair, ChevronDown, ImagePlus, SlidersHorizontal, CalendarDays, ArrowUpDown, Minus, Upload, Link2, Users as Users2, Play, RefreshCw, Megaphone, BellOff } from "lucide-react";
 import { TYPE } from "./features/ui/type-scale.js";
 import { TEXT_SCALES, TEXT_SCALE_KEY, applyTextScale, normalizeTextScale } from "./features/ui/text-scale.js";
 import { overlayZ } from "./features/ui/overlay-stack.js";
@@ -2570,6 +2570,23 @@ const SPLASH_THEME = Object.freeze({
   track: "rgba(255,255,255,0.10)",
   bar: "linear-gradient(90deg, #FF6FAA 0%, #EC1A72 100%)",
 });
+/* 동그라미 로딩 (2026-12-05 대표 "로딩창 동그라미로 게이지 형태로, 고급스럽게 · 더보기에서도 동그라미 돌아가게").
+   gauge: 시작 화면처럼 호가 차오르는 게이지. 아니면 숨 쉬듯 늘었다 줄며 도는 동그라미. 움직임은 premium-motion.css. */
+function LoadingRing({ size = 16, stroke = 0, color = PRIMARY, track = "rgba(127,127,127,0.18)", gauge = false, label = "", className = "" }) {
+  const width = stroke || Math.max(2, Math.round(size / 8));
+  const radius = 20 - width / 2;
+  return (
+    <span className={`pt-ring ${gauge ? "pt-ring-gauge" : ""} ${className}`} role={label ? "status" : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : "true"}
+      style={{ width: size, height: size }} data-loading-ring={gauge ? "gauge" : "spin"}>
+      <svg viewBox="0 0 40 40" width={size} height={size} className="pt-ring-spin" style={{ display: "block" }}>
+        <circle cx="20" cy="20" r={radius} fill="none" stroke={track} strokeWidth={width} />
+        <circle cx="20" cy="20" r={radius} fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" pathLength="100" className="pt-ring-arc"
+          transform="rotate(-90 20 20)" />
+      </svg>
+    </span>
+  );
+}
+
 function Splash() {
   return (
     <div className="fixed inset-0 z-50 overflow-hidden" data-splash style={{ background: SPLASH_THEME.background }}>
@@ -2589,8 +2606,10 @@ function Splash() {
         <p className="splash-fade2 mt-2 text-center text-xs font-medium leading-relaxed" style={{ color: SPLASH_THEME.sub }}>수업 후 10초만 말하면,<br />다음 수업 전에 기억해드려요.</p>
       </div>
       <div className="absolute inset-x-0 bottom-16 flex flex-col items-center gap-3">
-        <div className="h-1 w-32 overflow-hidden rounded-full" style={{ backgroundColor: SPLASH_THEME.track }}>
-          <div className="loadbar h-full rounded-full" style={{ background: SPLASH_THEME.bar }} />
+        {/* 막대 대신 동그라미 게이지 (2026-12-05 대표) -- 로고 색 호가 둘레를 따라 차오르며 돈다. */}
+        <div className="splash-fade relative flex items-center justify-center" style={{ width: 54, height: 54 }} data-splash-gauge>
+          <LoadingRing size={54} stroke={3} gauge color={SPLASH_THEME.accent} track={SPLASH_THEME.track} label="로그인하는 중" />
+          <span className="absolute rounded-full" style={{ width: 6, height: 6, backgroundColor: SPLASH_THEME.accent, boxShadow: `0 0 12px ${SPLASH_THEME.accent}` }} aria-hidden="true" />
         </div>
         <p className="splash-fade2 text-xs" style={{ color: SPLASH_THEME.faint, letterSpacing: "0.18em" }}>PILATEACHER</p>
       </div>
@@ -2773,7 +2792,7 @@ function AuthScreen({ accounts, onLogin, onSignup, onToast }) {
                 <button key={p.key} onClick={() => handleSocial(p.key)} disabled={!!busy} aria-busy={busy === p.key}
                   className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-extrabold disabled:cursor-not-allowed disabled:opacity-55"
                   style={{ backgroundColor: p.bg, color: p.fg, border: p.border ? `1px solid ${p.border}` : "none" }}>
-                  {busy === p.key ? <Loader2 size={15} className="animate-spin" /> : null}{p.label}
+                  {busy === p.key ? <LoadingRing size={15} color={"currentColor"} /> : null}{p.label}
                 </button>
               ))}
               <div className="flex items-center gap-3 py-3">
@@ -3212,7 +3231,7 @@ function SalesBriefModal({ alert, onClose, onToast }) {
       )}
       <div className="mt-3 rounded-2xl p-4" style={{ backgroundColor: TINT }}>
         <p className="text-xs font-extrabold" style={{ color: PRIMARY }}>상담 멘트</p>
-        {loading ? <p className="mt-2 flex items-center gap-2 text-sm" style={{ color: SUB }}><Loader2 size={14} className="animate-spin" /> 회원 데이터를 분석하는 중…</p>
+        {loading ? <p className="mt-2 flex items-center gap-2 text-sm" style={{ color: SUB }}><LoadingRing size={14} color={"currentColor"} /> 회원 데이터를 분석하는 중…</p>
           : error ? <p className="mt-2 text-sm font-bold" style={{ color: WARN }}>{error}. 저장된 기록은 그대로 확인할 수 있습니다.</p>
             : <p className="mt-2 whitespace-pre-line text-sm leading-relaxed" style={{ color: INK }}>{text}</p>}
       </div>
@@ -4123,7 +4142,29 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
         </button>
       </div>
 
-      {inbox ? <InboxTicker label={inboxLabel} lines={inboxLines} error={inbox.error} triggerRef={inboxTriggerRef} onOpen={() => setInboxOpen(true)} /> : null}
+      {/* 알림 끄기 (2026-12-05 대표 "알림 끄기 버튼, 총괄 · 대표 화면에만, 너무 알람이 많음"). 끄면 맨 위 띠가 접히고 폰 푸시도 안 간다.
+          알림함은 그대로 쌓인다 -- 꺼진 줄의 [켜기] 로 되돌린다. inbox.mute 는 대표 · 총괄에게만 온다. */}
+      {inbox && inbox.mute?.on ? (
+        <div className="flex min-h-10 shrink-0 items-center gap-2 px-3" data-inbox-muted style={{ backgroundColor: CANVAS, borderBottom: `1px solid ${LINE}` }}>
+          <BellOff size={15} style={{ color: SUB, flexShrink: 0 }} aria-hidden="true" />
+          <button type="button" onClick={() => setInboxOpen(true)} className="min-w-0 flex-1 truncate text-left text-sm font-bold" style={{ color: SUB }}>
+            알림 꺼짐{inboxLabel ? ` · ${inboxLabel}` : ""} · 알림함 보기
+          </button>
+          <button type="button" disabled={inbox.mute.busy} onClick={() => inbox.mute.toggle(false)} data-inbox-unmute
+            className="h-8 shrink-0 rounded-full px-3 text-xs font-extrabold disabled:opacity-50" style={{ backgroundColor: PRIMARY, color: "#fff" }}>켜기</button>
+        </div>
+      ) : inbox ? (
+        <div className="flex shrink-0 items-stretch" style={{ backgroundColor: CARD }}>
+          <div className="min-w-0 flex-1"><InboxTicker label={inboxLabel} lines={inboxLines} error={inbox.error} triggerRef={inboxTriggerRef} onOpen={() => setInboxOpen(true)} /></div>
+          {inbox.mute ? (
+            <button type="button" disabled={inbox.mute.busy} onClick={() => inbox.mute.toggle(true)} aria-label="알림 끄기" data-inbox-mute
+              className="flex shrink-0 items-center gap-1 px-3 text-xs font-extrabold disabled:opacity-50"
+              style={{ color: SUB, backgroundColor: CANVAS, borderBottom: `1px solid ${LINE}`, borderLeft: `1px solid ${LINE}` }}>
+              <BellOff size={14} aria-hidden="true" />끄기
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <OwnerMessageBar message={ownerMessage} />
       <DailySentenceBanner />
       {onSettings && <div className="flex shrink-0 justify-end px-2" style={{ backgroundColor: CARD, borderBottom: `1px solid ${LINE}` }}>
@@ -7800,7 +7841,10 @@ function PassUsageBar({ journey }) {
    1. 지금 회원권: "N회 남음" 을 크게, 그 아래 한 회 = 한 칸(40회 이하) 또는 막대 하나, "사용 · 전체".
       미리 끊은 다음 회원권은 합치지 않고 "다음 회원권 · N회 대기" 한 줄 (회원 카드의 PassUsageBar 와 같은 판정)
    2. 등록 이력(접힘): 회원권마다 한 줄 -- "3차 · 32회 (서비스 2) · 18회 남음", 최근 것이 위 (passHistoryRows) */
-const PASS_CELL_LIMIT = 40;
+/* 칸으로 통일 (2026-12-05 대표 "칸 수 나오는 사람도 있고 게이지 나오는 사람도 있고 왜 달라, 칸 수로 체크하게 통일").
+   한 줄 10칸 -- 70회권이면 7줄, 줄 수로 세기 쉽다. 아주 큰 회원권(200회 넘음)만 막대. */
+const PASS_CELL_LIMIT = 200;
+const PASS_CELLS_PER_ROW = 10;
 const PASS_HISTORY_TONE = Object.freeze({
   using: () => ({ color: BRAND_D, fontWeight: 800 }),
   waiting: () => ({ color: PRIMARY, fontWeight: 700 }),
@@ -7824,12 +7868,12 @@ function MemberPassProgress({ journey }) {
               <span style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK2 }}>회 남음</span>
             </span>
           </div>
-          <div role="img" aria-label={`${usage.usage}, ${usage.remaining}회 남음`} className="mt-2 flex w-full min-w-0"
-            style={{ gap: cells ? (usage.total > 24 ? 1.5 : 2.5) : 0 }} data-pass-cells={cells ? usage.total : undefined}>
+          <div role="img" aria-label={`${usage.usage}, ${usage.remaining}회 남음`} className={`mt-2 w-full min-w-0 ${cells ? "grid" : "flex"}`}
+            style={cells ? { gridTemplateColumns: `repeat(${PASS_CELLS_PER_ROW}, minmax(0, 1fr))`, gap: 3 } : undefined} data-pass-cells={cells ? usage.total : undefined}>
             {cells
               ? Array.from({ length: usage.total }, (_, index) => (
-                <span key={index} aria-hidden="true" className="min-w-0 flex-1"
-                  style={{ height: 12, borderRadius: 3, backgroundColor: index < usage.used ? BRAND : TINT, border: index < usage.used ? "none" : `1px solid ${RING}`, boxSizing: "border-box" }} />
+                <span key={index} aria-hidden="true" className="min-w-0"
+                  style={{ height: 14, borderRadius: 3, backgroundColor: index < usage.used ? BRAND : TINT, border: index < usage.used ? "none" : `1px solid ${RING}`, boxSizing: "border-box" }} />
               ))
               : (
                 <span aria-hidden="true" className="w-full overflow-hidden" style={{ height: 12, borderRadius: 6, backgroundColor: TINT }}>
@@ -8020,7 +8064,7 @@ function MemberAiSummaryCard({ member, sessions, onConsult = null }) {
       </div>
       {/* 동의가 없으면 아래 동의 칸이 "왜 없는지 · 어떻게 받는지" 를 말한다 -- 같은 말을 위에서 또 하지 않는다. */}
       {!granted ? null : view.state === AI_SUMMARY_STATE.LOADING ? (
-        <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p>
+        <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p>
       ) : view.state === AI_SUMMARY_STATE.ERROR ? (
         <p role="status" className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: WARN }}>요약을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요 (코드 {view.statusCode})</p>
       ) : view.state === AI_SUMMARY_STATE.EMPTY ? (
@@ -8131,6 +8175,39 @@ function MemberDataConsentCard({ member, sectionStyle, embedded = false }) {
         </div>
       )}
     </section>
+  );
+}
+
+/* 회원을 열 때 독려 알림창 (2026-12-05). 할 일만 짧게, [확인] 하나 -- 동의가 빠졌으면 [동의 받으러 가기]. */
+function MemberNudgeDialog({ name, lines, onClose, onConsent }) {
+  useBackClose(true, onClose);
+  const hasConsent = lines.some((line) => line.code === MEMBER_NUDGE_CODE.CONSENT);
+  return createPortal(
+    <div className="fixed inset-0 flex items-center justify-center p-5" style={{ zIndex: 80, backgroundColor: "rgba(15, 23, 42, 0.45)" }}
+      role="dialog" aria-modal="true" aria-label="회원 독려 알림" onClick={onClose} data-member-nudge-dialog>
+      <div className="pt-detail-in w-full max-w-sm rounded-2xl p-5" style={{ backgroundColor: CARD, boxShadow: "0 18px 50px rgba(0,0,0,0.25)" }} onClick={(event) => event.stopPropagation()}>
+        <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: BRAND_D }}>{name} 회원</p>
+        <p className="mt-1" style={{ fontSize: TYPE.title, fontWeight: 800, color: INK }}>잠깐, 챙겨 주세요</p>
+        <div className="mt-3 space-y-2">
+          {lines.map((line) => (
+            <div key={line.code} className="rounded-xl p-3" style={{ backgroundColor: line.code === MEMBER_NUDGE_CODE.CONSENT ? WARN_S : TINT }} data-member-nudge={line.code}>
+              <p style={{ fontSize: TYPE.body, fontWeight: 800, color: line.code === MEMBER_NUDGE_CODE.CONSENT ? WARN : INK }}>{line.title}</p>
+              <p className="mt-0.5" style={{ fontSize: TYPE.caption, lineHeight: 1.55, color: INK2 }}>{line.text}</p>
+            </div>
+          ))}
+        </div>
+        <div className={`mt-4 grid gap-2 ${hasConsent ? "grid-cols-2" : "grid-cols-1"}`}>
+          <button type="button" onClick={onClose} className="h-12 font-extrabold" data-member-nudge-ok
+            style={{ borderRadius: 12, backgroundColor: hasConsent ? CANVAS : BRAND, color: hasConsent ? INK : "#fff", fontSize: TYPE.body }}>확인</button>
+          {hasConsent ? (
+            <button type="button" onClick={onConsent} className="h-12 font-extrabold" data-member-nudge-consent
+              style={{ borderRadius: 12, backgroundColor: BRAND, color: "#fff", fontSize: TYPE.body }}>동의 받으러 가기</button>
+          ) : null}
+        </div>
+        <p className="mt-2 text-center" style={{ fontSize: TYPE.caption, color: SUB }}>이 회원은 오늘 다시 뜨지 않아요</p>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -8284,6 +8361,21 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
   /* 5단계: 재등록 상담 소재 초안. 누를 때만 서버(AI)를 부르고, 결과는 초안 -- 강사가 고쳐 상담 메모로 저장한다. */
   const consultContext = useContext(ServerNotesContext);
   const consultClientId = consultContext.consultOn ? String(member?.orgClientId || "") : "";
+  /* 독려 알림창 (2026-12-05 대표: "회원 동의 안 누른 · 수업기록 안 하는 · 비포애프터 안 보내는 강사들한테 그 회원 누를 때 독려 알림창").
+     판정은 record-nudges.js (3번에 1번 · 한 달에 한 장, 동의는 서버 동의 카드와 같은 판정). 같은 회원은 하루 한 번. 막지 않는다. */
+  const nudgeClientId = consultContext.organizationId ? String(member?.orgClientId || "") : "";
+  useEffect(() => { if (nudgeClientId) consultContext.requestBeforeAfter?.(nudgeClientId); }, [nudgeClientId, consultContext]);
+  const nudgeShare = nudgeClientId ? consultContext.beforeAfterFor?.(nudgeClientId) || null : null;
+  const openNudges = useMemo(() => (nudgeClientId ? memberOpenNudges({
+    member, schedule, consentOn: Boolean(consultContext.consentOn), consentGranted: memberDataConsentGranted(member), share: nudgeShare,
+  }) : []), [nudgeClientId, member, schedule, consultContext.consentOn, nudgeShare]);
+  const [nudgeOpen, setNudgeOpen] = useState(false);
+  useEffect(() => {
+    if (!nudgeClientId || nudgeOpen || !openNudges.length || memberNudgeSeenToday(member?.id)) return;
+    setNudgeOpen(true);
+    markMemberNudgeSeen(member?.id);
+  }, [nudgeClientId, openNudges.length, member?.id, nudgeOpen]);
+  useEffect(() => { setNudgeOpen(false); }, [member?.id]);
   const [consult, setConsult] = useState({ busy: false, points: null, message: "" });
   const runConsultPoints = async () => {
     setSheet("consult-points");
@@ -8369,8 +8461,6 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
   };
   const holdHistory = member.holdHistory || [];
   const sectionStyle = { backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: "12px 14px" };
-  const statusSurface = detailStatus.risk === "critical" ? BAD_S : detailStatus.risk === "warning" ? WARN_S : TINT;
-  const statusInk = detailStatus.risk === "critical" ? BAD : detailStatus.risk === "warning" ? WARN : BRAND_D;
   const openBodyPhotoCard = () => {
     if (!bodyPhotoSurface.comparisonPairAvailable) return;
     if (!bodyPhotoSurface.beforeAssessmentId || !bodyPhotoSurface.afterAssessmentId || bodyPhotoSurface.beforeAssessmentId === bodyPhotoSurface.afterAssessmentId) {
@@ -8388,33 +8478,26 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
   const Section = ({ title, action, children }) => <section style={sectionStyle}><div className="mb-2 flex items-center gap-2"><h2 className="min-w-0 flex-1" style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>{title}</h2>{action}</div>{children}</section>;
   return (
     <div ref={layoutRootRef} className="relative flex h-full min-h-0 flex-col" style={{ backgroundColor: PAGE }}>
+      {nudgeOpen && openNudges.length ? (
+        <MemberNudgeDialog name={member.name || "이 회원"} lines={openNudges} onClose={() => setNudgeOpen(false)}
+          onConsent={() => {
+            setNudgeOpen(false);
+            setTimeout(() => document.querySelector('[data-member-section="data-consent"]')?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+          }} />
+      ) : null}
       <header className="flex shrink-0 items-center" style={{ height: 52, padding: "0 8px", backgroundColor: CARD, borderBottom: `1px solid ${LINE}` }}>
         <button type="button" onClick={onBack} aria-label="회원 목록" className="pt-member-back flex h-11 w-11 items-center justify-center" style={{ color: SUB }}><ChevronLeft size={19} /></button>
         <div className="min-w-0 flex-1"><div className="flex min-w-0 items-center gap-2"><h1 className="truncate" style={{ fontSize: TYPE.title, fontWeight: 600, color: INK }}>{member.name || "이름 미입력"}</h1>{member.isSample === true && <span className="shrink-0 rounded-full px-2 py-0.5 text-body font-bold" style={{ backgroundColor: TINT, color: BRAND_D, border: `1px solid ${RING}` }}>예시</span>}</div><p style={{ fontSize: TYPE.body, color: SUB }}>{isHold(member) ? "홀딩" : isEnded(member) ? "종료" : "활성"}{singleInstructorMode ? "" : ` · 담당 ${member.instructor || "미지정"}`}</p></div>
       </header>
       <main ref={scrollContainerRef} data-member-detail-scroll className="pt-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden" style={{ padding: "8px 12px calc(18px + max(env(safe-area-inset-bottom, 0px), 12px))" }}>
         <div data-member-detail-content className="min-w-0 max-w-full space-y-2">
-          {/* 한눈에 셋 (2026-11-16). 전에는 "잔여 · 다음 예약 · 만료" 를 한 줄로 이어 써서 폰에서 두세 줄로 접혔다. */}
-          <section ref={firstSummaryRef} data-member-section="status" style={{ ...sectionStyle, padding: "10px 12px", backgroundColor: statusSurface, borderColor: statusInk }}>
-            <div className="grid min-w-0 grid-cols-3 gap-2">
-              {[
-                ["잔여", `${detailStatus.remaining}회`, statusInk, ""],
-                ["다음 예약", detailStatus.nextLesson ? formatMemberLessonDate(detailStatus.nextLesson.date) : "없음", INK, ""],
-                /* 만료일 강조 (2026-12-05 대표): 잔여와 같은 크기, 가까우면 색 · D-day. */
-                ["만료", detailStatus.expiry ? formatMemberLessonDate(detailStatus.expiry) : "없음", expiryInk(daysUntilExpiry(detailStatus.expiry)), expiryTag(daysUntilExpiry(detailStatus.expiry))],
-              ].map(([label, value, ink, tag]) => (
-                <div key={label} className="min-w-0" data-member-status={label}>
-                  <p className="font-bold" style={{ fontSize: TYPE.body, color: SUB }}>{label}</p>
-                  <p className="mt-0.5 truncate font-extrabold tabular-nums" style={{ fontSize: TYPE.heading, lineHeight: 1.25, color: ink }}>{value}</p>
-                  {tag ? <p className="truncate font-extrabold tabular-nums" style={{ fontSize: TYPE.body, color: ink }}>{tag}</p> : null}
-                </div>
-              ))}
-            </div>
-            {pendingSessionCount > 0 && <p className="mt-2 text-body font-extrabold" style={{ color: WARN }}>확인할 수업 기록 {pendingSessionCount}건</p>}
-            {MEMBER_DETAIL_BODY_CARD && detailStatus.risk !== "normal" && bodyPhotoSurface.latest && bodyPhotoSurface.daysSinceLatest !== null && <p className="mt-1.5 text-body font-medium tabular-nums" style={{ color: INK2, opacity: 0.78 }}>최근 체형사진 · {bodyPhotoSurface.daysSinceLatest}일 전</p>}
-          </section>
+          {/* 맨 위 상태 칸(잔여 · 다음 예약 · 만료)을 뺐다 (2026-12-05 대표 "맨 위에 노란색은 중복 표시니까 빼 줘") --
+              셋 다 바로 아래 회원권 카드(잔여 · 만료 D-day)와 최근 수업일 · 다음 예약일 칸에 있다. 확인할 기록만 한 줄 남긴다. */}
+          {pendingSessionCount > 0 ? (
+            <p data-member-pending-records className="rounded-xl px-3 py-2 font-extrabold" style={{ fontSize: TYPE.body, color: WARN, backgroundColor: WARN_S }}>확인할 수업 기록 {pendingSessionCount}건</p>
+          ) : null}
           {/* 이용권 · 결제는 잔여 바로 아래 (2026-12-05 대표 "회원 탭에서 이용권 결제 칸 잔여 바로 아래에"). 전에는 수업 기록 · 체형 아래 맨 끝. */}
-          <details open data-member-management-card="membership" style={{ ...sectionStyle, padding: 0, overflow: "hidden", backgroundColor: TINT, borderColor: "#D5D1EB" }}>
+          <details ref={firstSummaryRef} open data-member-management-card="membership" style={{ ...sectionStyle, padding: 0, overflow: "hidden", backgroundColor: TINT, borderColor: "#D5D1EB" }}>
             <summary aria-label="이용권·결제 관리 카드 열기" className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-3.5 py-3"><span className="min-w-0 flex-1"><span className="block truncate font-extrabold" style={{ fontSize: TYPE.title, color: INK }}>이용권·결제</span><span className="mt-0.5 block truncate" style={{ fontSize: TYPE.body, color: SUB }}>{passCards ? passCards.summary : `${member.passName || "이용권 없음"} · 잔여 ${left(member)}회 (정규 ${num(member.regular)} · 서비스 ${num(member.service)}) · ${member.contractEnd ? ymd(member.contractEnd) : "만료일 미설정"}`}</span></span><ChevronDown size={16} style={{ color: SUB }} /></summary>
             <div data-member-management-content="membership" style={{ padding: "0 12px 12px" }}>
           {/* 바깥 카드가 이미 같은 색의 틀이다 -- 안에서 다시 테두리를 두르면 상자 속 상자가 된다. */}
@@ -8525,7 +8608,7 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
           ) : null}
           <section ref={recentCardRef} data-member-section="next-preparation" aria-label="다음 수업 준비" style={sectionStyle}>
             <div className="mb-2 flex min-w-0 items-center gap-2">{/* AI 요약 카드가 있는 계정에서는 반짝이 표시를 뺀다 -- AI 표시는 그 카드 하나로. */}{consultContext.consentOn ? null : <Sparkles size={14} className="shrink-0" style={{ color: BRAND_D }} />}<h2 className="min-w-0 flex-1 truncate text-sm font-extrabold" style={{ color: INK }}>다음 수업 준비</h2>{latestLessonSession?.source === "ai" && <span className="shrink-0 text-body font-bold" style={{ color: BRAND_D }}>AI 요약 · {formatMemberLessonDate(latestLessonSession.date)}{latestLessonSession.confirmationState !== "confirmed" ? " · 확인 필요" : ""}</span>}</div>
-            <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] gap-x-2 gap-y-2"><span className="text-body font-bold" style={{ color: SUB }}>지난 수업</span><span className="min-w-0 break-words text-sm font-bold" style={{ color: INK2 }}>{latestLessonSession ? `${formatMemberLessonDate(latestLessonSession.date)} · ${latestLessonRepresentative.display}` : "기록 없음"}</span><span className="text-body font-bold" style={{ color: SUB }}>다음 확인</span><span className="min-w-0 break-words text-sm font-bold" style={{ color: BRAND_D }}>{preparation.next}</span></div>
+            <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] gap-x-2 gap-y-2"><span className="pt-1 text-body font-bold" style={{ color: SUB }}>지난 수업</span>{/* 날짜를 빼고 단어 칩으로 크게 (2026-12-05 대표 "앞에 날짜 빼고 단어에 집중, 색깔로 강조"). */}<span className="min-w-0" data-member-prep-last>{latestLessonSession ? <WordChips text={latestLessonRepresentative.display} size={TYPE.body} /> : <span className="text-sm font-bold" style={{ color: SUB }}>기록 없음</span>}</span><span className="pt-1 text-body font-bold" style={{ color: BRAND_D }}>다음 확인</span><span className="min-w-0" data-member-prep-next><WordChips text={preparation.next} tone="next" size={TYPE.title} /></span></div>
             {hasMemoryOverview && <details className="mt-2 min-w-0 border-t pt-2" style={{ borderColor: LINE }}><summary className="cursor-pointer list-none text-body font-bold" style={{ color: SUB }}>변화·회원 반응 자세히 보기</summary><div className="mt-2 grid min-w-0 grid-cols-[72px_minmax(0,1fr)] gap-2"><span className="text-body font-bold" style={{ color: SUB }}>변화</span><span className="break-words text-sm" style={{ color: INK2 }}>{preparation.change}</span><span className="text-body font-bold" style={{ color: SUB }}>회원 반응</span><span className="break-words text-sm" style={{ color: INK2 }}>{preparation.reaction}</span></div></details>}
           </section>
           {/* 차감 달력 (2026-11-30): 아래 "수업 기록" 은 이 기기에서 쓴 기록이라 기기마다 다르다 -- 달력은 센터 원장이라 어디서나 같다. */}
@@ -9318,7 +9401,7 @@ function PhotoCompare({ member, photos, briefing, onSavePhoto, onRemove, onSaveM
       {loading && (
         <div className="safe-all fixed inset-0 z-50 flex items-center justify-center px-6" style={{ backgroundColor: "rgba(0,0,0,0.55)" }}>
           <div className="flex max-w-full flex-col items-center gap-3 rounded-3xl px-8 py-7" style={{ backgroundColor: CARD }}>
-            <Loader2 size={26} className="animate-spin" style={{ color: PRIMARY }} />
+            <LoadingRing size={26} color={PRIMARY} />
             <p className="text-sm font-extrabold" style={{ color: INK }}>사진을 불러오는 중…</p>
             <Sub>큰 사진은 몇 초 걸릴 수 있어요</Sub>
           </div>
@@ -9597,7 +9680,7 @@ function OverallReview({ member, briefing, onToast, schedule }) {
           <button onClick={() => make(tab)} disabled={loading}
             className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-2xl py-3.5 text-sm font-extrabold text-white disabled:opacity-60"
             style={{ backgroundColor: tab === "coach" ? INK : PRIMARY }}>
-            {loading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+            {loading ? <LoadingRing size={16} color={"currentColor"} /> : <Sparkles size={16} />}
             {loading ? "분석 중" : tab === "coach" ? "강사용 코칭노트 만들기" : "회원용 멘트 만들기"}
           </button>
         )}
@@ -10247,7 +10330,7 @@ function ResultCardMaker({ member, saved, centerName, onToast, onGoAnalyze, init
                     </button>
                   ) : keys.length ? (
                     <div className="flex items-center justify-center gap-2 rounded-2xl py-10" style={{ backgroundColor: CANVAS }}>
-                      <Loader2 size={16} className="animate-spin" style={{ color: PRIMARY }} /><Sub>미리보기 만드는 중…</Sub>
+                      <LoadingRing size={16} color={PRIMARY} /><Sub>미리보기 만드는 중…</Sub>
                     </div>
                   ) : (
                     <Sub className="block rounded-2xl py-10 text-center" style={{ backgroundColor: CANVAS }}>아래에서 보여줄 항목을 1개 이상 고르세요</Sub>
@@ -10291,7 +10374,7 @@ function ResultCardMaker({ member, saved, centerName, onToast, onGoAnalyze, init
                     </Field>
                   ))}
                   <PrimaryBtn disabled={busy || !keys.length} onClick={build}>
-                    {busy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} 크게 보고 저장하기
+                    {busy ? <LoadingRing size={15} color={"currentColor"} /> : <Download size={15} />} 크게 보고 저장하기
                   </PrimaryBtn>
                   {!keys.length && <Sub className="block text-center">보여줄 항목을 1개 이상 고르세요</Sub>}
                 </>
@@ -11296,7 +11379,7 @@ function PostureCaptureScreen({
               화면에 가려지면 그 대기가 다시 소리 없이 지나간다. */}
           {(transferLabel || iosStableCaptureFallback || ["starting", "error", "paused"].includes(cameraStatus)) && !pendingCapture && (transferLabel || !captureCompleteIdle) && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0D1016]/88 px-7 text-center">
-              {transferLabel || cameraStatus === "starting" ? <Loader2 size={30} className="animate-spin" /> : cameraStatus === "error" || cameraStatus === "paused" ? <AlertTriangle size={30} style={{ color: "#F2B84B" }} /> : <Camera size={30} />}
+              {transferLabel || cameraStatus === "starting" ? <LoadingRing size={30} color={"currentColor"} /> : cameraStatus === "error" || cameraStatus === "paused" ? <AlertTriangle size={30} style={{ color: "#F2B84B" }} /> : <Camera size={30} />}
               <div><p className="text-sm font-extrabold">{transferLabel || (iosStableCaptureFallback ? "사진 촬영 또는 선택" : cameraStatus === "starting" ? "카메라 준비 중" : cameraStatus === "paused" ? "카메라가 일시 중지되었습니다" : "카메라를 열 수 없습니다")}</p>{!transferLabel && (iosStableCaptureFallback || cameraError) && <p className="mt-1 text-xs leading-relaxed text-white/65">{iosStableCaptureFallback ? (ghost ? "이 빌드의 아이폰에서는 겹쳐 찍기를 쓸 수 없어요. 기본 카메라로 찍은 뒤 변화 카드에서 [자동으로 맞추기]를 눌러 주세요." : "App Store 안정화 빌드에서는 iOS 기본 사진 선택 화면을 사용합니다.") : cameraError}</p>}</div>
               {/* 진행 중에는 아무 버튼도 내주지 않는다. 다시 시도할 것이 없다. */}
               {!transferLabel && cameraStatus !== "starting" && (iosStableCaptureFallback
@@ -11315,7 +11398,7 @@ function PostureCaptureScreen({
       <footer className="safe-b shrink-0 px-3 pt-2" style={{ background: "linear-gradient(0deg, rgba(13,16,22,1), rgba(13,16,22,.9))" }}>
         {(cameraError || captureImportError) && <p className="mb-2 rounded-lg px-3 py-2 text-center text-caption font-bold" style={{ backgroundColor: "rgba(179,57,46,.24)", color: "#FFB8B1" }}>{cameraError || captureImportError}</p>}
         {pendingCapture ? (
-          <div className="grid grid-cols-2 gap-2 pb-1"><button type="button" onClick={retakePending} disabled={busy} className="flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold disabled:opacity-40" style={{ border: "1px solid rgba(255,255,255,.22)" }}><RotateCcw size={16} />다시 촬영</button><button type="button" onClick={usePending} disabled={busy} className="flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-extrabold text-white disabled:opacity-40" style={{ backgroundColor: BRAND }}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}사용하기</button></div>
+          <div className="grid grid-cols-2 gap-2 pb-1"><button type="button" onClick={retakePending} disabled={busy} className="flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold disabled:opacity-40" style={{ border: "1px solid rgba(255,255,255,.22)" }}><RotateCcw size={16} />다시 촬영</button><button type="button" onClick={usePending} disabled={busy} className="flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-extrabold text-white disabled:opacity-40" style={{ backgroundColor: BRAND }}>{busy ? <LoadingRing size={16} color={"currentColor"} /> : <Check size={16} />}사용하기</button></div>
         ) : captureCompleteIdle ? (
           <div className="grid gap-2 pb-1"><button type="button" onClick={onContinue} disabled={busy} className="flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-extrabold text-white disabled:opacity-40" style={{ backgroundColor: BRAND }}><ChevronRight size={17} />다음 분석 단계</button><button type="button" onClick={() => iosStableCaptureFallback ? onOpenAlbum(activeView) : startCamera()} disabled={busy} className="h-10 text-xs font-bold text-white/70 disabled:opacity-40"><RotateCcw size={13} className="mr-1 inline" />{postureViewLabel(activeView)} 다시 촬영</button></div>
         ) : iosStableCaptureFallback ? (
@@ -12341,7 +12424,7 @@ function PoseAnalyzer({ member, photos, onSavePose, onUpdatePose, onDeletePose, 
           }} />
           {analysisStarted && busy && (
             <section role="status" aria-live="polite" className="py-8 text-center" style={{ borderRadius: 16, backgroundColor: LAVENDER_S, border: `1px solid #D5D1EB` }}>
-              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full" style={{ backgroundColor: CARD, color: BRAND_D }}><Loader2 size={24} className="animate-spin" /></span>
+              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full" style={{ backgroundColor: CARD, color: BRAND_D }}><LoadingRing size={24} color={"currentColor"} /></span>
               <h2 className="mt-4 text-lg font-extrabold" style={{ color: INK }}>AI 분석 중</h2>
               <p className="mt-1 text-xs leading-relaxed" style={{ color: INK2 }}>{postureViewLabel(view)} 사진에서 관절점을 찾고 실제 측정값을 계산하고 있습니다.</p>
               <p className="mt-2 text-caption" style={{ color: SUB }}>사진과 초안은 이미 기기에 저장되어 있습니다.</p>
@@ -13055,7 +13138,7 @@ function SequenceCard({ members, schedule, photos, onWriteNote, onToast, compact
               영상을 불러오지 못했습니다{String(err.reason) === "forbidden" || /referer|referrer|API key/i.test(String(err.message)) ? " · 유튜브 키의 리퍼러 제한에 이 주소를 추가해 주세요" : " · 네트워크를 확인해 주세요"}
             </Sub>
           )}
-          {!err && !pool && <div className="flex justify-center py-6"><Loader2 size={18} className="animate-spin" style={{ color: PRIMARY }} /></div>}
+          {!err && !pool && <div className="flex justify-center py-6"><LoadingRing size={18} color={PRIMARY} /></div>}
           {!err && pool && vids.length === 0 && !busy && <Sub className="block py-3 text-center">'{kw}' 영상이 아직 없습니다 · 다른 키워드를 눌러 보세요</Sub>}
           {busy && <Sub className="block text-center">'{kw}' 영상을 채널에서 찾는 중…</Sub>}
           <div className="grid grid-cols-2 gap-2">
@@ -13430,7 +13513,7 @@ function AssessmentComparisonViewer({ beforeSet, afterSet, view, showGuides, mem
       {mode !== "side" && <div className="mt-2 flex items-center gap-2 rounded-xl px-3 py-2" style={{ backgroundColor: alignment.available ? GOOD_S : CANVAS }}><span className="min-w-0 flex-1"><span className="block text-xs font-extrabold" style={{ color: alignment.available ? GOOD : INK2 }}>신체 자동 정렬</span><span className="block text-caption" style={{ color: SUB }}>{alignment.available ? "신체 높이와 중심 위치를 Before에 맞춥니다" : "두 사진의 저장된 관절점이 부족합니다"}</span></span><button type="button" disabled={!alignment.available} aria-pressed={alignEnabled && alignment.available} onClick={() => setAlignEnabled((value) => !value)} className="h-9 min-w-14 rounded-full px-2 text-caption font-extrabold disabled:opacity-45" style={{ backgroundColor: alignEnabled && alignment.available ? GOOD : CARD, color: alignEnabled && alignment.available ? "#fff" : SUB, border: `1px solid ${alignment.available ? GOOD : LINE}` }}>{alignEnabled && alignment.available ? "ON" : "OFF"}</button></div>}
       {mode === "overlay" && <div className="mt-3 flex items-center gap-2"><span className="text-caption font-bold" style={{ color: SUB }}>After 투명도</span><input aria-label="After 투명도" type="range" min="0" max="100" value={opacity} onChange={(event) => setOpacity(Number(event.target.value))} className="min-w-0 flex-1" style={{ accentColor: BRAND }} /><span className="w-8 text-right text-caption font-bold tabular-nums" style={{ color: BRAND_D }}>{opacity}%</span></div>}
       {mode !== "side" && <p className="mt-2 text-caption font-bold" style={{ color: SUB }}>{zoom > 1.02 ? `${zoom.toFixed(1)}× · 두 번 두드리면 원래 크기` : "두 손가락으로 확대·이동할 수 있습니다"}</p>}
-      {mode === "side" && <button type="button" disabled={savingSide || !beforePhoto?.src || !afterPhoto?.src} onClick={async () => { setSavingSide(true); await shareBeforeAfter(beforePhoto, afterPhoto, memberName, onToast, true); setSavingSide(false); }} className="mt-3 flex h-11 w-full items-center justify-center gap-2 text-xs font-extrabold text-white disabled:opacity-45" style={{ borderRadius: 10, backgroundColor: BRAND }}>{savingSide ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}나란히 이미지 저장</button>}
+      {mode === "side" && <button type="button" disabled={savingSide || !beforePhoto?.src || !afterPhoto?.src} onClick={async () => { setSavingSide(true); await shareBeforeAfter(beforePhoto, afterPhoto, memberName, onToast, true); setSavingSide(false); }} className="mt-3 flex h-11 w-full items-center justify-center gap-2 text-xs font-extrabold text-white disabled:opacity-45" style={{ borderRadius: 10, backgroundColor: BRAND }}>{savingSide ? <LoadingRing size={14} color={"currentColor"} /> : <Download size={14} />}나란히 이미지 저장</button>}
       {sameDayComparison && <p className="mt-2 text-center text-caption font-bold" style={{ color: SUB }}>같은 날 촬영</p>}
       {!!metrics.length && <div className="mt-3" style={{ padding: 11, borderRadius: 11, backgroundColor: CANVAS }}>
         <p className="text-xs font-extrabold" style={{ color: INK }}>측정값 변화</p>
@@ -13998,7 +14081,7 @@ function AssessmentWorkspace({ member, photos, settings, diagnosticAccountId = n
       {(draftGuard?.step === "confirm" || draftGuard?.step === "discarding") && <ScheduleBottomSheet title="진행 중인 비포애프터를 삭제하고 새로 시작할까요?" subtitle="현재 저장된 사진과 기록을 정리한 뒤 새 비포애프터를 시작합니다." onClose={closeDraftGuard} dismissible={draftGuard.step !== "discarding"} aboveTabBar>
         <div className="grid grid-cols-2 gap-2">
           <button type="button" disabled={draftGuard.step === "discarding"} onClick={() => setDraftGuard(null)} className="h-12 text-sm font-bold disabled:opacity-50" style={{ borderRadius: 11, backgroundColor: CANVAS, color: SUB }}>취소</button>
-          <button type="button" disabled={draftGuard.step === "discarding"} onClick={confirmDiscardAndStartNew} className="flex h-12 items-center justify-center gap-2 text-sm font-extrabold text-white disabled:opacity-60" style={{ borderRadius: 11, backgroundColor: BAD }}>{draftGuard.step === "discarding" ? <><Loader2 size={15} className="animate-spin" />정리 중</> : "삭제하고 새로 시작"}</button>
+          <button type="button" disabled={draftGuard.step === "discarding"} onClick={confirmDiscardAndStartNew} className="flex h-12 items-center justify-center gap-2 text-sm font-extrabold text-white disabled:opacity-60" style={{ borderRadius: 11, backgroundColor: BAD }}>{draftGuard.step === "discarding" ? <><LoadingRing size={15} color={"currentColor"} />정리 중</> : "삭제하고 새로 시작"}</button>
         </div>
       </ScheduleBottomSheet>}
       {roleSheet && <ChoiceBottomSheet title="촬영 구분 선택" subtitle="이 촬영 세트를 비포·애프터 비교에서 어떻게 사용할지 선택해 주세요" value={pendingRole} options={[{ value: "before", label: "비포", description: "비교 기준이 되는 촬영" }, { value: "after", label: "에프터", description: "변화를 비교할 촬영" }, { value: "unassigned", label: "나중에 선택", description: "촬영 후에도 구분할 수 있습니다" }]} onClose={() => setRoleSheet(false)} onSelect={saveSelectedRole} />}
@@ -16689,10 +16772,10 @@ function VoiceNote({ onApply, onDraftChange = null, savedNote = null, highlight,
         ) : voicePhase === "waiting" && (starting || voiceAvailability === "checking") ? (
           <div className="flex shrink-0 gap-1.5">
             {userAttemptedStart && <button type="button" onClick={cancelRecording} className="min-h-11 rounded-full px-3 text-xs font-extrabold" style={{ backgroundColor: CARD, color: SUB, border: `1px solid ${LINE}` }}>취소</button>}
-            <button type="button" disabled className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-extrabold text-white opacity-60" style={{ backgroundColor: BRAND }}><Loader2 size={12} className="animate-spin" /> 대기 중…</button>
+            <button type="button" disabled className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-extrabold text-white opacity-60" style={{ backgroundColor: BRAND }}><LoadingRing size={12} color={"currentColor"} /> 대기 중…</button>
           </div>
         ) : voicePhase === "organizing" ? (
-          <button type="button" disabled className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-extrabold text-white opacity-60" style={{ backgroundColor: BRAND }}><Loader2 size={12} className="animate-spin" /> 정리 중…</button>
+          <button type="button" disabled className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-extrabold text-white opacity-60" style={{ backgroundColor: BRAND }}><LoadingRing size={12} color={"currentColor"} /> 정리 중…</button>
         ) : voicePhase === "result" ? (
           <span className="flex min-h-11 shrink-0 items-center rounded-full px-3 text-xs font-extrabold" style={{ backgroundColor: GOOD_S, color: GOOD }}>결과</span>
         ) : voicePhase === "failed" ? (
@@ -16727,7 +16810,7 @@ function VoiceNote({ onApply, onDraftChange = null, savedNote = null, highlight,
         <p className="mt-2 text-caption leading-relaxed" style={{ color: INK2 }}>음성은 기록 정리를 위해 서버로 전송된 뒤 즉시 삭제되며 보관하지 않습니다.</p>
         <a href="https://pilateacher.vercel.app/privacy.html" target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-11 items-center text-caption font-extrabold underline" style={{ color: BRAND_D }}>개인정보처리방침 보기</a>
         {consentGate.error && <p role="alert" className="mt-1 text-caption font-bold leading-relaxed" style={{ color: BAD }}>{consentGate.error}</p>}
-        <div className="mt-2 grid grid-cols-2 gap-1.5"><button type="button" onClick={declineVoiceConsent} disabled={consentGate.busy} className="h-11 rounded-lg text-xs font-extrabold disabled:opacity-40" style={{ backgroundColor: CANVAS, color: INK2 }}>직접 입력</button><button type="button" onClick={approveVoiceConsent} disabled={consentGate.busy} className="flex h-11 items-center justify-center gap-1.5 rounded-lg text-xs font-extrabold text-white disabled:opacity-50" style={{ backgroundColor: BRAND }}>{consentGate.busy && <Loader2 size={12} className="animate-spin" />}동의하고 계속</button></div>
+        <div className="mt-2 grid grid-cols-2 gap-1.5"><button type="button" onClick={declineVoiceConsent} disabled={consentGate.busy} className="h-11 rounded-lg text-xs font-extrabold disabled:opacity-40" style={{ backgroundColor: CANVAS, color: INK2 }}>직접 입력</button><button type="button" onClick={approveVoiceConsent} disabled={consentGate.busy} className="flex h-11 items-center justify-center gap-1.5 rounded-lg text-xs font-extrabold text-white disabled:opacity-50" style={{ backgroundColor: BRAND }}>{consentGate.busy && <LoadingRing size={12} color={"currentColor"} />}동의하고 계속</button></div>
       </div>}
       {!consentGate && !text && ["waiting", "permission_required"].includes(voicePhase) && <div className="mt-3 rounded-xl p-3" style={{ backgroundColor: CARD, border: `1px solid ${LINE}` }}>
         <p className="text-sm font-extrabold" style={{ color: INK }}>수업 내용을 편하게 말해주세요</p>
@@ -17553,7 +17636,7 @@ function HandoffCard({ db, photos, account, onImport, onToast }) {
             <Sub>기본 미포함 · 용량 증가</Sub>
           </button>
           <button onClick={make} disabled={busy} className="flex w-full items-center justify-center gap-1.5 rounded-2xl py-3.5 text-sm font-extrabold text-white disabled:opacity-60" style={{ backgroundColor: BRAND }}>
-            {busy ? <Loader2 size={15} className="animate-spin" /> : <Ticket size={15} />} 인계 코드 만들기
+            {busy ? <LoadingRing size={15} color={"currentColor"} /> : <Ticket size={15} />} 인계 코드 만들기
           </button>
           <button onClick={() => exportAll(false)} className="flex w-full items-center justify-center gap-1.5 rounded-2xl py-3 text-sm font-bold" style={{ backgroundColor: CANVAS, color: INK }}>
             <Download size={14} /> 비상 백업 파일 내보내기 (.json)
@@ -17587,7 +17670,7 @@ function HandoffCard({ db, photos, account, onImport, onToast }) {
             <div className="flex gap-1.5">
               <input value={code} onChange={(e) => setCode(fmtCode(e.target.value))} placeholder="ABCD-2345" className={inputCls} style={{ letterSpacing: "0.12em" }} />
               <button onClick={take} disabled={busy || normCode(code).length < 8} className="shrink-0 rounded-2xl px-4 text-sm font-extrabold text-white disabled:opacity-50" style={{ backgroundColor: BRAND }}>
-                {busy ? <Loader2 size={15} className="animate-spin" /> : "받기"}
+                {busy ? <LoadingRing size={15} color={"currentColor"} /> : "받기"}
               </button>
             </div>
           </Field>
@@ -17742,7 +17825,7 @@ function SettingsTab({ db, photos, account, savedAt, demoMode, onChangeSettings,
           <button onClick={() => albumRef.current?.click()} className="relative shrink-0" aria-label="프로필 사진 변경">
             <Avatar src={account?.photo} name={account?.name} size={52} radius={16} />
             <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white" style={{ background: GRAD }}>
-              {busy ? <Loader2 size={11} color="#fff" className="animate-spin" /> : <Camera size={11} color="#fff" />}
+              {busy ? <LoadingRing size={11} color={"#fff"} /> : <Camera size={11} color="#fff" />}
             </span>
           </button>
           <div className="min-w-0 flex-1">
@@ -18357,7 +18440,7 @@ function PayCorrectionsAdmin({ organizationId, onOpenMonth }) {
       <div className="flex flex-wrap gap-1.5">
         {salesPill("warn", `정정 요청 ${counts.correction || 0}`)}{salesPill("muted", `확인 대기 ${counts.sent || 0}`)}{salesPill("good", `확인 완료 ${counts.agreed || 0}`)}
       </div>
-      {state.loading ? <p style={{ fontSize: TYPE.body, color: SUB }}>불러오는 중…</p> : null}
+      {state.loading ? <p style={{ fontSize: TYPE.body, color: SUB }}><LoadingRing size={16} className="mr-1.5" />불러오는 중…</p> : null}
       {state.errorCode ? <p style={{ fontSize: TYPE.body, color: WARN }}>명세서를 읽지 못했어요 (코드 {state.errorCode}).</p> : null}
       {!state.loading && !state.errorCode && !sorted.length ? <p style={{ fontSize: TYPE.body, color: SUB }}>최근 3달 보낸 급여명세서가 없어요.</p> : null}
       {sorted.map((item) => {
@@ -18567,7 +18650,7 @@ function InstructorPayCard({ pay, loading, error, upcoming = null, extras = null
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
         <div className="min-w-0" style={{ flex: "1 1 10rem" }}>
           {loading ? (
-            <p style={{ fontSize: TYPE.body, fontWeight: 600, color: SUB }}>이번 달 급여 불러오는 중…</p>
+            <p style={{ fontSize: TYPE.body, fontWeight: 600, color: SUB }}><LoadingRing size={15} className="mr-1.5" />이번 달 급여 불러오는 중…</p>
           ) : error ? (
             // 0원으로 보이면 강사가 "이번 달 수업이 없었나" 하고 넘어간다.
             <p style={{ fontSize: TYPE.body, color: BAD }}>이번 달 급여를 불러오지 못했습니다 (코드 {error})</p>
@@ -18692,7 +18775,7 @@ function InstructorPayDetail({
       </header>
 
       <div className="pt-scroll min-h-0 flex-1 overflow-y-auto" style={{ padding: "12px 12px calc(env(safe-area-inset-bottom, 0px) + 24px)" }}>
-        {loading ? <p style={{ fontSize: TYPE.body, color: SUB }}>불러오는 중…</p> : null}
+        {loading ? <p style={{ fontSize: TYPE.body, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
         {!loading && error ? (
           <div style={{ padding: 14, borderRadius: 14, backgroundColor: CARD }}>
             <p style={{ fontSize: TYPE.body, color: BAD }}>급여를 불러오지 못했습니다 (코드 {error})</p>
@@ -19044,7 +19127,7 @@ function AttendanceCheck({
         ) : null}
       </div>
 
-      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
       {!loading && loadError
         ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: BAD }}>회원권을 불러오지 못했습니다 (코드 {loadError}).</p>
         : null}
@@ -19855,7 +19938,7 @@ function PassIssue({
           </button>
         ) : null}
       </div>
-      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
       {!loading && loadError
         ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: BAD }}>발급에 필요한 정보를 불러오지 못했습니다 (코드 {loadError}).</p>
         : null}
@@ -20618,7 +20701,7 @@ function InstructorHandoverScreen({
         <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>그만두는 강사</h2>
         <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>고르면 그 강사가 맡은 회원권이 모두 나옵니다.<MoreInfo>잔여가 남아 있고 만료되지 않은 것만입니다 — 끝난 회원권의 지난 수업료는 그대로 그 강사의 급여로 남습니다.</MoreInfo></div>
         {loading ? (
-          <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p>
+          <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p>
         ) : (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {instructors.filter((item) => String(item?.status || "") === "active").map((item) => {
@@ -21518,7 +21601,7 @@ function InstructorAdmin({
       {locationDraft?.error ? <p className="mt-1.5" style={{ fontSize: TYPE.caption, color: BAD }}>{locationDraft.error}</p> : null}
       <LocationFilter locations={scopedLocations} counts={locationCounts} value={locationFilter} onChange={setLocationFilter} />
       <div className="mt-3">
-        {loading ? <p style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+        {loading ? <p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
         {!loading && loadError
           ? <p style={{ fontSize: TYPE.caption, color: BAD }}>강사 목록을 불러오지 못했습니다 (코드 {loadError}).</p>
           : null}
@@ -22849,7 +22932,7 @@ function InstructorTotalSection({ organizationId, clientId, passes, nameOfInstru
         return (
           <div key={instructorId} className="mt-2" data-instructor-total={instructorId} style={{ padding: 10, borderRadius: 10, backgroundColor: CANVAS }}>
             <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK }}>{nameOfInstructor(instructorId)} 강사</p>
-            {!row ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+            {!row ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
             {row?.error ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: BAD }}>누적을 읽지 못했어요 (코드 {row.error})</p> : null}
             {row && !row.error ? row.found.map(({ id, sessions }) => {
               const editing = edit && edit.instructorId === instructorId && edit.clientId === id;
@@ -23352,7 +23435,7 @@ function ClientDetail({
         ) : null}
       </div>
 
-      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
       {!loading && error ? (
         <div className="mt-3">
           <p style={{ fontSize: TYPE.caption, color: BAD }}>회원권을 불러오지 못했습니다 (코드 {error}).</p>
@@ -23920,7 +24003,7 @@ function ClientDirectory({
         </p>
       ) : null}
       <div className="mt-3">
-        {loading ? <p style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+        {loading ? <p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
         {!loading && loadError ? <p style={{ fontSize: TYPE.caption, color: BAD }}>{loadError}</p> : null}
         {!loading && !loadError && clients.length === 0
           ? <p style={{ fontSize: TYPE.caption, color: SUB }}>등록된 회원이 없습니다. 등록을 눌러 첫 회원을 추가하세요.</p>
@@ -24357,7 +24440,7 @@ function ProductCatalog({ organization, currentUserId, store, onRetryOrganizatio
           style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>추가</button>
       </div>
       <div className="mt-3">
-        {loading ? <p style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+        {loading ? <p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
         {!loading && loadError ? <p style={{ fontSize: TYPE.caption, color: BAD }}>{loadError}</p> : null}
         {!loading && !loadError && products.length === 0
           ? <p style={{ fontSize: TYPE.caption, color: SUB }}>등록된 상품이 없습니다. 추가를 눌러 첫 상품을 만드세요.</p>
@@ -24864,7 +24947,7 @@ function CenterMigration({
             : `양식의 "2. 회원권" 시트를 올립니다. 1차에서 만든 회원에 이름과 연락처로 붙습니다.`}
         </p>
 
-        {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+        {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
         {!loading && loadError ? (
           <div className="mt-3">
             <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: BAD }}>
@@ -25446,7 +25529,7 @@ function IssueReport({
       </section>
 
       {loading ? (
-        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p></section>
+        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p></section>
       ) : null}
 
       {!loading && loadError ? (
@@ -25639,7 +25722,7 @@ function TeacherPushSettingsView({ organizationId, call = fbTeacherPushSettings,
           </button>
         </div>
         <p className="mt-3 rounded-lg px-3 py-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: INK2, backgroundColor: CANVAS }}>
-          {state.loading ? "설정을 불러오는 중…"
+          {state.loading ? <><LoadingRing size={14} className="mr-1.5" />설정을 불러오는 중…</>
             : !state.enabled ? "꺼져 있어요. 알림은 앱 안 알림함에만 쌓여요."
             : !isNative ? "알림은 폰 앱에서 받아요. 이 설정은 폰에도 그대로 적용돼요."
             : state.devices > 0 ? "이 계정의 폰으로 알림이 가요."
@@ -25704,7 +25787,7 @@ function MemberNoticeAdmin({ organization, store = undefined, initialNotice = un
       setSaving(false);
     }
   };
-  if (loading) return <p className="text-xs" style={{ color: SUB }}>공지를 불러오는 중…</p>;
+  if (loading) return <p className="text-xs" style={{ color: SUB }}><LoadingRing size={14} className="mr-1.5" />공지를 불러오는 중…</p>;
   const refused = memberNoticeError(draft);
   return (
     <div className="space-y-3" data-member-notice-admin>
@@ -25850,7 +25933,7 @@ function MemberAppAdmin({
       </section>
 
       {loading ? (
-        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p></section>
+        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p></section>
       ) : null}
 
       {!loading && loadError ? (
@@ -26634,7 +26717,7 @@ function PayrollSummary({
       ) : null}
 
       {loading ? (
-        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p></section>
+        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p></section>
       ) : null}
 
       {!loading && loadError ? (
@@ -27071,7 +27154,7 @@ function ClientPhoneCheck({ organization, onList, onOpenClient, onRetryOrganizat
       </p>
 
       {state.stage === "loading" ? (
-        <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p>
+        <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p>
       ) : null}
 
       {state.stage === "failed" ? (
@@ -27276,7 +27359,7 @@ function ExpiryReportScreen({
         </div>
 
         {state.stage === "loading" ? (
-          <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p>
+          <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p>
         ) : null}
         {state.stage === "failed" ? (
           <p className="mt-3" style={{ fontSize: TYPE.caption, color: BAD }}>
@@ -27505,7 +27588,7 @@ function DuetUnmarkedReview({ organization, locationStore, instructorStore, onRe
       </h2>
       <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>최근 60일 확정된 듀엣 중 한 회원이 출석 · 노쇼 · 취소 없이 "예약" 으로 남은 수업입니다.<MoreInfo>차감은 맞게 나갔습니다. 여기서는 바꾸지 않습니다 — 담당 강사에게 확인해 주세요.</MoreInfo></div>
       {error ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: BAD }}>불러오지 못했어요 (코드 {error})</p> : null}
-      {!error && !rows ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {!error && !rows ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
       {!error && rows && rows.length === 0 ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>확인할 수업이 없습니다.</p> : null}
       {!error && rows && rows.length > 0 ? (
         <div className="mt-3">
@@ -27760,7 +27843,7 @@ export function OwnerMessageAdmin({ organization, noticeStore, onManage, onToast
     <section data-owner-message-admin style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>이사님 전달사항</h2>
       <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>강사 앱 · 웹 일정 탭 맨 위에 한 줄로 보입니다.<MoreInfo>비워 두면 아무것도 보이지 않습니다. 이사님(대표 계정)만 바꿀 수 있습니다.</MoreInfo></div>
-      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
       {!loading && loadError ? (
         <div className="mt-3">
           <p role="alert" style={{ fontSize: TYPE.caption, color: BAD }}>불러오지 못했습니다 (코드 {loadError}).</p>
@@ -28003,7 +28086,7 @@ function NoticeCentre({
           : "다시 표시하지 않기를 누른 공지도 여기서 읽을 수 있습니다."}
       </p>
 
-      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
       {!loading && loadError ? (
         <p role="alert" className="mt-3" style={{ fontSize: TYPE.caption, color: BAD }}>
           불러오지 못했습니다 (코드 {loadError}).
@@ -30193,7 +30276,7 @@ function MySalesScreen({ organization, currentUserId, passStore, clientStore, in
         <b style={{ color: INK }}>내가 낸 매출만</b> 넣어요. FC · 대표도 같은 결제를 따로 넣고, 두 쪽이 같아야 확정돼요. 금액은 실제로 받은 현금가.
       </p>
       {error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{error}</p> : null}
-      {!view && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {!view && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
       {view ? (
         <>
           <SummaryTiles items={salesStatementTiles(view.statement)} />
@@ -30534,7 +30617,7 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
         </p>
       </details>
       {error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{error}</p> : null}
-      {!data && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {!data && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
       {data?.warning ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{data.warning}</p> : null}
       {notice ? <p className="mt-2 font-bold" style={{ fontSize: TYPE.caption, color: notice.tone === "good" ? GOOD : notice.tone === "bad" ? BAD : WARN }} data-sales-notice>{notice.text}</p> : null}
       {data ? (
@@ -30651,7 +30734,7 @@ function FcLessonSection({ organization, currentUserId, month, initialState = nu
       <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>이번 달 FC 수업 담당이에요</p>
       <MoreInfo>한 달 진행 + 캔슬 {FC_LESSON_MONTHLY_CAP}회까지 넣을 수 있어요. 매출 인센과 따로 정산돼요.</MoreInfo>
       {error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{error}</p> : null}
-      {!state && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {!state && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
       {view && fromSchedule.scheduled ? (
         <div className="mt-2 rounded-lg p-3" style={{ backgroundColor: fromSchedule.uncheckedPast ? WARN_S : CANVAS }} data-fc-from-schedule>
           <p className="font-bold tabular-nums" style={{ fontSize: TYPE.body, color: INK }}>
@@ -30796,7 +30879,7 @@ function FcDesignationEditor({ organization, month, teachers, locations, current
     <div className="mt-3 p-3" style={{ borderRadius: 10, backgroundColor: CANVAS }} data-fc-designation>
       <p className="font-bold" style={{ fontSize: TYPE.caption, color: INK }}>{ratingMonthLabel(month)} FC 복지 수업 담당 (지점마다 한 명)</p>
       <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>정한 강사만 그 달 FC 수업 진행 · 캔슬 횟수를 넣을 수 있어요.</p>
-      {!loaded ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : (
+      {!loaded ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : (
         <div className="mt-2 space-y-1.5">
           {places.map((place) => (
             <label key={place.id} className="flex items-center gap-2" style={{ fontSize: TYPE.caption, color: INK2 }} data-fc-designate-branch={place.id}>
@@ -30889,7 +30972,7 @@ function FcLessonBoardScreen({ organization, currentUserId, instructorStore, ini
       <FcMonthNav month={month} setMonth={setMonth} />
       <MoreInfo>지점마다 담당 강사 한 명이 진행 · 캔슬 횟수를 넣고, 여기서 확정하면 급여의 "FC 복지 수업료" 로 들어가요.</MoreInfo>
       {error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{error}</p> : null}
-      {!data && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {!data && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
       {data && ownerView ? <FcDesignationEditor key={month} organization={organization} month={month} teachers={data.teachers} locations={data.locations} currentUserId={currentUserId} initialState={initialState?.designation || null} /> : null}
       {data ? (
         <div className="mt-3 space-y-2">
@@ -31404,7 +31487,7 @@ function InstructorScopeAdmin({
         </p>
 
         {check.stage === "loading" ? (
-          <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p>
+          <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p>
         ) : null}
 
         {check.stage === "failed" ? (
@@ -31949,7 +32032,7 @@ function AuditLog({
       </section>
 
       {loading ? (
-        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p></section>
+        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p></section>
       ) : null}
 
       {!loading && loadError ? (
@@ -32993,7 +33076,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
                 <section style={sectionStyle}>
                   <p style={{ fontSize: TYPE.caption, color: SUB }}>{monthLabel(`${reportMonth}-01`)}</p>
                   {payLoading ? (
-                    <p className="mt-1" style={{ fontSize: TYPE.title, fontWeight: 600, color: SUB }}>불러오는 중…</p>
+                    <p className="mt-1" style={{ fontSize: TYPE.title, fontWeight: 600, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p>
                   ) : payError ? (
                     /* 0건으로 보이면 "이번 달 수업이 없었나" 하고 넘어간다. */
                     <p className="mt-1" style={{ fontSize: TYPE.body, fontWeight: 600, color: BAD }}>불러오지 못했습니다 (코드 {payError})</p>
@@ -33506,7 +33589,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
         {view === "account" && (
           <div className="space-y-3">
             <section style={sectionStyle}><div className="flex items-center gap-3">
-              <button type="button" onClick={() => albumRef.current?.click()} className="relative shrink-0" aria-label="프로필 사진 변경"><Avatar src={account?.photo} name={account?.name} size={52} radius={13} /><span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full" style={{ backgroundColor: BRAND, color: "#fff" }}>{busy ? <Loader2 size={10} className="animate-spin" /> : <Camera size={10} />}</span></button>
+              <button type="button" onClick={() => albumRef.current?.click()} className="relative shrink-0" aria-label="프로필 사진 변경"><Avatar src={account?.photo} name={account?.name} size={52} radius={13} /><span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full" style={{ backgroundColor: BRAND, color: "#fff" }}>{busy ? <LoadingRing size={10} color={"currentColor"} /> : <Camera size={10} />}</span></button>
               <div className="min-w-0 flex-1"><h2 className="truncate" style={{ fontSize: TYPE.body, fontWeight: 650, color: INK }}>{account?.name || "계정"}</h2><p className="mt-0.5 truncate" style={{ fontSize: TYPE.caption, color: SUB }}>{account?.email || "이메일 미등록"}</p><p className="mt-0.5 truncate" style={{ fontSize: TYPE.caption, color: SUB }}>{PROVIDER_LABEL[account?.provider] || "로그인"} 계정</p></div>
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5"><button type="button" onClick={() => albumRef.current?.click()} style={{ height: 36, padding: "0 11px", borderRadius: 8, backgroundColor: TINT, color: BRAND, fontSize: TYPE.caption, fontWeight: 650 }}>사진 {account?.photo ? "변경" : "등록"}</button><button type="button" onClick={() => cameraRef.current?.click()} style={{ height: 36, padding: "0 11px", borderRadius: 8, backgroundColor: CANVAS, color: SUB, fontSize: TYPE.caption, fontWeight: 600 }}>촬영</button>{account?.photo && <button type="button" onClick={() => onChangePhoto(null)} style={{ height: 36, padding: "0 11px", borderRadius: 8, color: SUB, fontSize: TYPE.caption }}>삭제</button>}</div>
@@ -33536,7 +33619,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
                   <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>{account?.provider === "apple" ? "최종 삭제 전에 Apple로 본인 확인합니다." : account?.provider === "google" ? "최종 삭제 전에 Google로 본인 확인합니다." : "최종 삭제 전에 비밀번호로 본인 확인합니다."}</p>
                   {deleteError && <div role="alert" className="rounded-lg p-3" style={{ backgroundColor: BAD_S, color: BAD, fontSize: TYPE.caption, lineHeight: 1.5 }}>{deleteError}</div>}
                   {busy && <p aria-live="polite" style={{ fontSize: TYPE.caption, color: SUB }}>삭제 단계: {ACCOUNT_DELETION_PHASE_LABELS[deletePhase] || deletePhase}</p>}
-                  <div className="grid grid-cols-2 gap-2"><button type="button" disabled={busy} onClick={() => setView("account")} className="h-11" style={{ borderRadius: 9, border: `1px solid ${LINE}`, color: INK2, fontSize: TYPE.caption, fontWeight: 650 }}>취소</button><button type="button" disabled={busy || deletePhrase.trim() !== DELETE_CONFIRMATION_PHRASE || (account?.provider === "email" && !deletePassword)} onClick={submitAccountDeletion} className="flex h-11 items-center justify-center gap-1.5 disabled:opacity-40" style={{ borderRadius: 9, backgroundColor: BAD, color: "#fff", fontSize: TYPE.caption, fontWeight: 700 }}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}영구 삭제</button></div>
+                  <div className="grid grid-cols-2 gap-2"><button type="button" disabled={busy} onClick={() => setView("account")} className="h-11" style={{ borderRadius: 9, border: `1px solid ${LINE}`, color: INK2, fontSize: TYPE.caption, fontWeight: 650 }}>취소</button><button type="button" disabled={busy || deletePhrase.trim() !== DELETE_CONFIRMATION_PHRASE || (account?.provider === "email" && !deletePassword)} onClick={submitAccountDeletion} className="flex h-11 items-center justify-center gap-1.5 disabled:opacity-40" style={{ borderRadius: 9, backgroundColor: BAD, color: "#fff", fontSize: TYPE.caption, fontWeight: 700 }}>{busy ? <LoadingRing size={14} color={"currentColor"} /> : <Trash2 size={14} />}영구 삭제</button></div>
                 </div>
               )}
             </section>
@@ -33550,7 +33633,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
               <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK }}>AI 수업기록 진단</p>
               <div className="mt-1 flex items-center gap-2"><p className="min-w-0 flex-1" style={{ fontSize: TYPE.caption, color: SUB }}>상태 {aiRecording.status} · 대기 {diagnosticQueue.length}건</p><button type="button" onClick={clearDiagnosticQueue} disabled={!diagnosticQueue.length} className="min-h-11 shrink-0 rounded-lg px-3 text-caption font-extrabold disabled:opacity-40" style={{ backgroundColor: CARD, color: BAD, border: `1px solid ${LINE}` }}>대기 비우기</button></div>
               <p className="mt-1 break-all" style={{ fontSize: TYPE.caption, lineHeight: 1.45, color: SUB }}>Gateway: {aiProvider.getStatus().gatewayUrl || "미설정"}</p>
-              <button type="button" aria-label="진단 보내기" disabled={diagnosticSending} onClick={sendRemoteDiagnostics} className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-lg text-xs font-extrabold text-white disabled:opacity-45" style={{ backgroundColor: BRAND }}>{diagnosticSending ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}진단 보내기</button>
+              <button type="button" aria-label="진단 보내기" disabled={diagnosticSending} onClick={sendRemoteDiagnostics} className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-lg text-xs font-extrabold text-white disabled:opacity-45" style={{ backgroundColor: BRAND }}>{diagnosticSending ? <LoadingRing size={14} color={"currentColor"} /> : <Upload size={14} />}진단 보내기</button>
               <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.45, color: SUB }}>최근 진단 50건과 앱·기기 정보만 전송합니다.<MoreInfo>음성·말한 내용은 보내지 않습니다.</MoreInfo></div>
               <div className="mt-3 rounded-lg p-2.5" style={{ backgroundColor: CARD, border: `1px solid ${LINE}` }}>
                 <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK }}>로그인 단계 진단</p>
@@ -38160,6 +38243,31 @@ export default function App() {
       record: (entry) => deviceLog("teacher_push_register", { feature: "teacher_push", ...entry }),
     }).catch((error) => deviceLog("teacher_push_register", { feature: "teacher_push", stage: "register", errorDomain: "capacitor_plugin", errorCode: error?.code || "unknown", message: error?.message }));
   }, [teacherPushOrg, account?.id]);
+  /* 알림 끄기 (2026-12-05 대표, 대표 · 총괄만). 폰 푸시 스위치(teacherPush/{uid}.enabled, 더보기 → 알림 설정과 같은 값)를 끄고
+     맨 위 알림 띠를 접는다. 앱 안 알림함은 그대로 쌓인다. */
+  const inboxMuteOn = Boolean(teacherPushOrg && account?.id && isOwnerLevelRole(organizationContext.role));
+  const [inboxMute, setInboxMute] = useState({ on: false, busy: false });
+  useEffect(() => {
+    if (!inboxMuteOn) return undefined;
+    let alive = true;
+    fbTeacherPushSettings({ action: "get", organizationId: teacherPushOrg })
+      .then((result) => { if (alive) setInboxMute({ on: result?.enabled === false, busy: false }); })
+      .catch((error) => deviceLog("teacher_push_settings_failed", { feature: "teacher_push", stage: "mute_get", errorDomain: "functions", errorCode: String(error?.details?.code || error?.code || "unknown"), message: error?.message }));
+    return () => { alive = false; };
+  }, [inboxMuteOn, teacherPushOrg]);
+  const toggleInboxMute = useCallback(async (mute) => {
+    setInboxMute({ on: mute, busy: true });
+    try {
+      const result = await fbTeacherPushSettings({ action: "set", organizationId: teacherPushOrg, enabled: !mute });
+      setInboxMute({ on: result?.enabled === false, busy: false });
+      setToast({ ok: true, msg: mute ? "알림을 껐어요 · 알림함에는 계속 쌓여요" : "알림을 켰어요" });
+    } catch (error) {
+      const code = String(error?.details?.code || error?.code || "unknown").replace(/^functions\//, "");
+      deviceLog("teacher_push_settings_failed", { feature: "teacher_push", stage: "mute_set", errorDomain: "functions", errorCode: code, message: error?.message });
+      setInboxMute({ on: !mute, busy: false });
+      setToast({ ok: false, msg: `알림 설정을 바꾸지 못했어요 (코드 ${code})` });
+    }
+  }, [teacherPushOrg]);
   const readInboxItem = useCallback((item) => {
     const uid = account?.id;
     if (!uid || !item?.id || item.readAt) return;
@@ -38211,8 +38319,10 @@ export default function App() {
     if (/^\d{4}-\d{2}$/.test(String(item?.month || ""))) setPayMonth(String(item.month));
     setPayOpen(true);
   }, []);
-  const inboxProps = useMemo(() => (inboxOn ? { items: inboxItems, error: inboxError, onRead: readInboxItem, onOpenPayslip: openPayslipInbox } : null),
-    [inboxOn, inboxItems, inboxError, readInboxItem, openPayslipInbox]);
+  const inboxProps = useMemo(() => (inboxOn ? {
+    items: inboxItems, error: inboxError, onRead: readInboxItem, onOpenPayslip: openPayslipInbox,
+    mute: inboxMuteOn ? { on: inboxMute.on, busy: inboxMute.busy, toggle: toggleInboxMute } : null,
+  } : null), [inboxOn, inboxItems, inboxError, readInboxItem, openPayslipInbox, inboxMuteOn, inboxMute, toggleInboxMute]);
   const rosterRealtimeOn = Boolean(organizationRoster) && rosterRealtimeEnabledFor(scheduleSyncConfig, account?.id);
   const realtimeScope = useMemo(() => (rosterRealtimeOn
     ? rosterRealtimeScope({
@@ -41490,7 +41600,7 @@ export default function App() {
       {restoreOffer && <div className="fixed inset-0 z-[85] flex items-center justify-center px-5" role="dialog" aria-modal="true" aria-label="기존 기록 불러오기" style={{ backgroundColor: PAGE }}><section className="w-full max-w-[520px] rounded-2xl p-5" style={{ backgroundColor: CARD, boxShadow: SHADOW }}><h2 className="text-xl font-extrabold" style={{ color: INK }}>이 계정의 기록을 불러올까요?</h2><p className="mt-1 text-xs tabular-nums" style={{ color: SUB }}>{`지난 백업 ${backupTimeLabel(restoreOffer.cloud?.at)} · 회원 ${restoreOffer.cloud?.counts?.members ?? restoreOffer.cloud?.members ?? 0}명 · 수업 ${restoreOffer.cloud?.counts?.sessions ?? restoreOffer.cloud?.data?.schedule?.length ?? 0}건`}</p>
         <div className="mt-5 space-y-3">
           <p className="text-sm leading-relaxed" style={{ color: INK2 }}>불러오기 전에는 이 기기의 내용이 클라우드에 올라가지 않아요.</p>
-          {!restoreStartConfirm ? <><button type="button" disabled={restoreBusy} onClick={() => applyCloudRestore(restoreOffer)} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-extrabold text-white disabled:opacity-50" style={{ backgroundColor: BRAND }}>{restoreBusy ? <><Loader2 size={16} className="animate-spin" />불러오는 중…</> : "기록 불러오기"}</button><button type="button" disabled={restoreBusy} onClick={() => setRestoreStartConfirm(true)} className="h-12 w-full rounded-xl text-sm font-extrabold" style={{ backgroundColor: CANVAS, color: INK }}>새로 시작하기</button></> : <div className="rounded-xl p-3" style={{ backgroundColor: CANVAS }}><p className="text-sm font-bold leading-relaxed" style={{ color: INK }}>기존 기록은 클라우드에 그대로 남아요. 이 기기에서만 새로 시작할까요?</p><div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={() => setRestoreStartConfirm(false)} className="h-11 rounded-lg text-xs font-extrabold" style={{ backgroundColor: CARD, color: INK2 }}>돌아가기</button><button type="button" onClick={startFreshOnDevice} className="h-11 rounded-lg text-xs font-extrabold text-white" style={{ backgroundColor: BRAND }}>이 기기에서 시작</button></div></div>}
+          {!restoreStartConfirm ? <><button type="button" disabled={restoreBusy} onClick={() => applyCloudRestore(restoreOffer)} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-extrabold text-white disabled:opacity-50" style={{ backgroundColor: BRAND }}>{restoreBusy ? <><LoadingRing size={16} color={"currentColor"} />불러오는 중…</> : "기록 불러오기"}</button><button type="button" disabled={restoreBusy} onClick={() => setRestoreStartConfirm(true)} className="h-12 w-full rounded-xl text-sm font-extrabold" style={{ backgroundColor: CANVAS, color: INK }}>새로 시작하기</button></> : <div className="rounded-xl p-3" style={{ backgroundColor: CANVAS }}><p className="text-sm font-bold leading-relaxed" style={{ color: INK }}>기존 기록은 클라우드에 그대로 남아요. 이 기기에서만 새로 시작할까요?</p><div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={() => setRestoreStartConfirm(false)} className="h-11 rounded-lg text-xs font-extrabold" style={{ backgroundColor: CARD, color: INK2 }}>돌아가기</button><button type="button" onClick={startFreshOnDevice} className="h-11 rounded-lg text-xs font-extrabold text-white" style={{ backgroundColor: BRAND }}>이 기기에서 시작</button></div></div>}
         </div></section></div>}
       {lessonExamplesOpen && <LessonRecordExamplesModal onClose={() => setLessonExamplesOpen(false)} onPractice={(speech) => { setLessonExamplesOpen(false); window.dispatchEvent(new CustomEvent("pilateacher:practice-record-example", { detail: { speech } })); }} />}
       {onboardingOpen && <Onboarding replay={onboardingReplay} onSkip={completeAndCloseOnboarding} onRegisterMember={finishOnboardingAndRegister} onExploreSample={finishOnboardingWithSample} onLater={finishOnboardingToMembers} />}

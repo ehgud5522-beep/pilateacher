@@ -14,10 +14,10 @@ const requiredIndex = (needle) => {
   return index;
 };
 
-/* 2026-12-05 대표 "이용권 결제 칸 잔여 바로 아래에": 상태 → 이용권·결제 → 준비 → 기록 → 체형 → 기본정보. */
-test("member detail follows state, membership, preparation, history, then the other management cards", () => {
+/* 2026-12-05 대표: 맨 위 상태 칸은 중복이라 뺐다 → 이용권·결제 → 준비 → 기록 → 체형 → 기본정보. */
+test("member detail follows membership, preparation, history, then the other management cards", () => {
+  assert.doesNotMatch(detail, /data-member-section="status"/);
   const orderedAnchors = [
-    'data-member-section="status"',
     'data-member-management-card="membership"',
     'data-member-section="next-preparation"',
     'data-member-section="lesson-history"',
@@ -26,7 +26,7 @@ test("member detail follows state, membership, preparation, history, then the ot
   ];
   const positions = orderedAnchors.map(requiredIndex);
   positions.slice(1).forEach((position, index) => assert.ok(position > positions[index], `${orderedAnchors[index + 1]} must follow ${orderedAnchors[index]}`));
-  ["상태", "다음 수업 준비", "수업 기록", "체형 변화", "이용권·결제", "기본정보·상담메모"].forEach((label) => assert.match(detail, new RegExp(label)));
+  ["다음 수업 준비", "수업 기록", "체형 변화", "이용권·결제", "기본정보·상담메모"].forEach((label) => assert.match(detail, new RegExp(label)));
 });
 
 test("member detail keeps compact empty history and render-only provenance dates", () => {

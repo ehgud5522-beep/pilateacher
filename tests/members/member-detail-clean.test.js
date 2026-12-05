@@ -19,15 +19,11 @@ const detail = source.slice(source.indexOf("function ReferenceMemberDetail("), s
 test("체형 변화 카드는 플래그 하나로 꺼져 있다 -- 코드는 남는다", () => {
   assert.match(source, /const MEMBER_DETAIL_BODY_CARD = false;/);
   assert.match(detail, /\{MEMBER_DETAIL_BODY_CARD && <section data-member-management-card="posture"/);
-  assert.match(detail, /\{MEMBER_DETAIL_BODY_CARD && detailStatus\.risk !== "normal" && bodyPhotoSurface\.latest/, "상태 칸의 체형사진 줄도 같이");
 });
 
-test("상태는 세 칸 · 이용권 카드는 상자 하나 · 센터 회원권에는 회당 금액 설명이 없다", () => {
-  assert.match(detail, /\["잔여", `\$\{detailStatus\.remaining\}회`, statusInk, ""\]/);
-  /* 만료일 강조 (2026-12-05): 잔여와 같은 크기, D-day. */
-  assert.match(detail, /expiryTag\(daysUntilExpiry\(detailStatus\.expiry\)\)\]/);
-  assert.match(detail, /\["다음 예약",/);
-  assert.match(detail, /\["만료",/);
+/* 맨 위 상태 칸(잔여 · 다음 예약 · 만료)은 2026-12-05 대표 "중복 표시라 빼 줘" 로 뺐다 -- 회원권 카드가 잔여 · 만료 D-day 를 말한다. */
+test("상태 칸은 없고 · 이용권 카드는 상자 하나 · 센터 회원권에는 회당 금액 설명이 없다", () => {
+  assert.doesNotMatch(detail, /\["잔여", `\$\{detailStatus\.remaining\}회`/);
   assert.match(detail, /<section data-member-section="membership" style=\{\{ padding: "2px 2px 4px" \}\}>/);
   assert.match(detail, /\{!passCards && <div className="mt-2"[^>]*>회원 회당 금액은/);
   assert.match(detail, /\(!organizationMode \|\| \(member\.payments \|\| \[\]\)\.length > 0/, "센터 소속이면 빈 이력 칸을 세우지 않는다");
@@ -45,7 +41,8 @@ test("실제로 그려 보면 체형 변화가 없다 (강사 · 대표)", async
     for (const name of ["회원 상세 · 강사", "회원 상세 · 대표"]) {
       const html = renderToStaticMarkup(byName.get(name));
       assert.doesNotMatch(html, /체형 변화|첫 사진 촬영|비교 카드 만들어 보내기|최근 체형사진/, name);
-      assert.match(html, /data-member-section="status"/, name);
+      /* 맨 위 상태 칸은 뺐다 (2026-12-05 대표 "중복 표시") -- 회원권 카드가 맨 위. */
+      assert.doesNotMatch(html, /data-member-section="status"/, name);
       assert.match(html, /다음 수업 준비/, name);
       assert.match(html, /수업 기록/, name);
       assert.match(html, /이용권·결제/, name);

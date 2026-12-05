@@ -97,3 +97,9 @@ button:not(:disabled):active,
 [role="button"]:not([aria-disabled="true"]):active {
   opacity: 0.72;
 }
+
+/* [자세히 ▾] (2026-12-05): 브라우저 기본 삼각형을 숨기고, 펼치면 화살표를 뒤집는다. */
+.pt-more > summary { list-style: none; }
+.pt-more > summary::-webkit-details-marker { display: none; }
+.pt-more .pt-more-chev { transition: transform .15s ease; }
+.pt-more[open] .pt-more-chev { transform: rotate(180deg); }

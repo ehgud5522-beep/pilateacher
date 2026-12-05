@@ -4248,6 +4248,8 @@ test("긴 설명은 [자세히] 안에 접혀 있다 (2026-12-05 대표 \"글자
   const markupOf = await issueScreens(t);
   const fcMine = markupOf("FC 복지 수업 · 강사");
   assert.match(fcMine, /이번 달 FC 수업 담당이에요/);
-  assert.match(fcMine, /data-more-info="closed"/);
-  assert.equal(fcMine.includes("매출 인센과 따로 정산돼요"), false, "처음엔 접혀 있다");
+  /* 네이티브 <details> -- 글은 화면에 있지만 open 이 없으면 접혀 보인다. */
+  assert.match(fcMine, /<details class="pt-more" data-more-info="true"><summary[^>]*>자세히/);
+  assert.doesNotMatch(fcMine, /<details[^>]* open/, "처음엔 접혀 있다");
+  assert.match(fcMine, /매출 인센과 따로 정산돼요/);
 });

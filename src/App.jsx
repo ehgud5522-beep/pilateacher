@@ -2670,7 +2670,7 @@ function AuthDiagnosticsPanel({ onClose, onToast }) {
           <button type="button" onClick={copy} className="h-11 rounded-lg text-xs font-extrabold text-white" style={{ backgroundColor: BRAND }}>내용 복사</button>
           <button type="button" onClick={() => { clearAuthDiagnostics(); refresh(); }} className="h-11 rounded-lg text-xs font-extrabold" style={{ backgroundColor: CARD, color: BAD, border: `1px solid ${LINE}` }}>기록 비우기</button>
         </div>
-        <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>단계·오류 코드·소요 시간만 기록합니다. 이메일·비밀번호·토큰은 저장하지 않습니다.</p>
+        <div className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>단계·오류 코드·소요 시간만 기록합니다.<MoreInfo>이메일·비밀번호·토큰은 저장하지 않습니다.</MoreInfo></div>
       </div>
     </div>
   );
@@ -2922,9 +2922,7 @@ function AuthScreen({ accounts, onLogin, onSignup, onToast }) {
                     가입된 이메일이면 재설정 링크를 보냈어요. 메일이 안 오면 스팸함을 확인하세요.
                   </p>
                 </div>
-                <p className="text-caption leading-relaxed" style={{ color: SUB }}>
-                  링크는 브라우저에서 열립니다. 새 비밀번호를 정한 뒤 이 화면으로 돌아와 로그인해 주세요.
-                </p>
+                <div className="text-caption leading-relaxed" style={{ color: SUB }}>링크는 브라우저에서 열립니다.<MoreInfo>새 비밀번호를 정한 뒤 이 화면으로 돌아와 로그인해 주세요.</MoreInfo></div>
                 <button type="button" onClick={() => setResetOpen(false)}
                   className="h-12 w-full text-sm font-bold" style={{ borderRadius: 8, backgroundColor: CANVAS, color: INK2 }}>닫기</button>
               </>
@@ -3425,9 +3423,7 @@ function SchedSettleBlock({ s, members, canSettle, settled, settledElsewhere = f
         <>
           <p className="text-xs font-extrabold" style={{ color: BAD }}>차감이 한 건도 나가지 않았습니다</p>
           <SchedSettleSkips s={s} members={members} />
-          <p className="mt-1.5 text-xs leading-relaxed" style={{ color: INK2 }}>
-            회원권이 아직 차감되지 않아 이 수업은 급여에 들어가지 않습니다. 원인을 고친 뒤 다시 확정해 주세요.
-          </p>
+          <div className="mt-1.5 text-xs leading-relaxed" style={{ color: INK2 }}>회원권이 아직 차감되지 않아 이 수업은 급여에 들어가지 않습니다.<MoreInfo>원인을 고친 뒤 다시 확정해 주세요.</MoreInfo></div>
         </>
       ) : null}
       {/* 아직 시작하지 않은 수업은 서버가 받지 않는다 -- occurredAt 이 미래가
@@ -3645,7 +3641,7 @@ function ScheduleColorSettings({ scheduleColors, onChange }) {
     <section style={sectionStyle}>
       <div className="mb-3">
         <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>수업 유형 색</h2>
-        <p style={{ marginTop: 3, fontSize: TYPE.caption, lineHeight: 1.45, color: SUB }}>일정표 카드의 옅은 배경과 왼쪽 띠에 쓰는 색입니다. 색만으로 구분하지 않도록 카드 안 약자(개 · 듀 · 그 · 상 · 휴)는 항상 함께 표시됩니다.</p>
+        <div style={{ marginTop: 3, fontSize: TYPE.caption, lineHeight: 1.45, color: SUB }}>일정표 카드의 옅은 배경과 왼쪽 띠에 쓰는 색입니다.<MoreInfo>색만으로 구분하지 않도록 카드 안 약자(개 · 듀 · 그 · 상 · 휴)는 항상 함께 표시됩니다.</MoreInfo></div>
       </div>
       <div data-schedule-color-list style={{ borderTop: `1px solid ${LINE}` }}>
         {LESSON_TYPES.map((type) => {
@@ -5473,9 +5469,7 @@ function ScheduleForm({ onRepeatNextWeek = null, draftAccountId, memberCancelAck
                         })}
                       </div>
                       {activeAttendee.careGrade ? (
-                        <p className="mt-1 text-caption leading-relaxed" style={{ color: INK2 }}>
-                          확정하면 PT 1회와 디오사 1회가 함께 빠집니다. 디오사 회원권이 없으면 둘 다 빠지지 않습니다.
-                        </p>
+                        <div className="mt-1 text-caption leading-relaxed" style={{ color: INK2 }}>확정하면 PT 1회와 디오사 1회가 함께 빠집니다.<MoreInfo>디오사 회원권이 없으면 둘 다 빠지지 않습니다.</MoreInfo></div>
                       ) : null}
                     </div>
                   ) : null}
@@ -5723,7 +5717,7 @@ function ScheduleForm({ onRepeatNextWeek = null, draftAccountId, memberCancelAck
                     <div className="lm-fade-up mb-2">
                       <p className="text-xs font-extrabold" style={{ color: BAD }}>차감이 한 건도 나가지 않았습니다</p>
                       <SchedSettleSkips s={draft} members={members} />
-                      <p className="mt-1 text-xs leading-relaxed" style={{ color: INK2 }}>회원권이 아직 차감되지 않아 이 수업은 급여에 들어가지 않습니다. 원인을 고친 뒤 다시 확정해 주세요.</p>
+                      <div className="mt-1 text-xs leading-relaxed" style={{ color: INK2 }}>회원권이 아직 차감되지 않아 이 수업은 급여에 들어가지 않습니다.<MoreInfo>원인을 고친 뒤 다시 확정해 주세요.</MoreInfo></div>
                     </div>
                   ) : null}
                   <button type="button" data-lesson-confirm={confirmBar.action} disabled={confirmDisabled} onClick={pressConfirmBar}
@@ -5970,7 +5964,7 @@ export function ScheduleQueueSheet({ draftAccountId, queue, members, returnFocus
           {onDismissAll && visibleTotal > 0 && (confirmClear ? (
             <div data-queue-clear-confirm className="rounded-xl px-3 py-3" style={{ backgroundColor: CANVAS, border: `1px solid ${LINE}` }}>
               <p className="text-sm font-extrabold" style={{ color: INK }}>확인할 수업 {visibleTotal}건을 목록에서 지울까요?</p>
-              <p className="mt-1 text-xs leading-relaxed" style={{ color: SUB }}>목록에서만 사라져요. 출석 · 확정 · 기록은 처리되지 않은 채 일정에 그대로 남아요. 이 기기에만 적용돼요.</p>
+              <div className="mt-1 text-xs leading-relaxed" style={{ color: SUB }}>목록에서만 사라져요.<MoreInfo>출석 · 확정 · 기록은 처리되지 않은 채 일정에 그대로 남아요. 이 기기에만 적용돼요.</MoreInfo></div>
               <div className="mt-2 flex gap-2">
                 <button type="button" onClick={() => setConfirmClear(false)} className="h-10 flex-1 rounded-lg text-xs font-extrabold" style={{ backgroundColor: CARD, color: SUB }}>그만두기</button>
                 <button type="button" data-queue-clear-go onClick={() => { setConfirmClear(false); onDismissAll(); }} className="h-10 flex-1 rounded-lg text-xs font-extrabold text-white" style={{ backgroundColor: INK }}>목록에서 지우기</button>
@@ -7581,10 +7575,10 @@ function UnlinkedMembersSheet({ members, candidates, locations = [], onUpload, o
                 </div>
               ) : null}
               {!open && onUpload && !readiness.ready ? (
-                <p className="mt-1.5" style={{ fontSize: TYPE.caption, color: SUB }}>연락처가 없어 올릴 수 없어요. 회원 상세에서 연락처를 넣거나 기존 회원과 이어 주세요.</p>
+                <div className="mt-1.5" style={{ fontSize: TYPE.caption, color: SUB }}>연락처가 없어 올릴 수 없어요.<MoreInfo>회원 상세에서 연락처를 넣거나 기존 회원과 이어 주세요.</MoreInfo></div>
               ) : null}
               {!open && !onUpload ? (
-                <p className="mt-1.5" style={{ fontSize: TYPE.caption, color: SUB }}>센터 명부에 올리는 것은 대표 · 매니저가 해요. 같은 분이 센터에 있으면 이어 주세요.</p>
+                <div className="mt-1.5" style={{ fontSize: TYPE.caption, color: SUB }}>센터 명부에 올리는 것은 대표 · 매니저가 해요.<MoreInfo>같은 분이 센터에 있으면 이어 주세요.</MoreInfo></div>
               ) : null}
               {open && working.action === "upload" ? (
                 <div className="mt-2 space-y-2">
@@ -8468,7 +8462,7 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
             )}
             {canViewSettlement && !organizationMode && <div className="mt-2 flex items-center gap-2" style={{ padding: "8px 9px", borderRadius: 8, backgroundColor: CARD }}><span className="min-w-0 flex-1"><span className="block" style={{ fontSize: TYPE.caption, color: SUB }}>강사 정산 단가</span><span className="block text-xs font-bold tabular-nums" style={{ color: INK }}>₩{won(settlementUnit)}{Number(member.payRate) > 0 ? "" : " · 센터 기본"}</span></span><button type="button" onClick={openRate} style={{ fontSize: TYPE.caption, fontWeight: 700, color: BRAND }}>단가 수정</button></div>}
             {/* 회당 금액 설명은 기기 이용권(개인 모드) 화면에만 -- 센터 회원권 카드에는 그 숫자가 없다. */}
-            {!passCards && <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.45, color: SUB }}>회원 회당 금액은 총 결제액을 정규 유료 횟수로 나눕니다. 할인은 결제액에 반영하고 서비스 횟수는 제외합니다.</p>}
+            {!passCards && <div className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.45, color: SUB }}>회원 회당 금액은 총 결제액을 정규 유료 횟수로 나눕니다.<MoreInfo>할인은 결제액에 반영하고 서비스 횟수는 제외합니다.</MoreInfo></div>}
             {/* 센터 소속이면 이 버튼을 내지 않는다.
 
                 이 카드의 잔여·만료일·이용권 이름은 **센터 회원권에서 온다**
@@ -8579,7 +8573,7 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
       )}{sheet === "record" && <VoiceNote key={lessonRecordSessionKey(member.id, linkLessonId || null)} memberId={member.id} memberName={member.name || "회원"} duetPartner={duetPartnerOf(member)} lessonId={linkLessonId || undefined} savedNote={linkLessonId ? voiceNoteFor(member.notes, linkLessonId) : null} onClose={() => setSheet(null)} onDeferred={() => setSheet(null)} onDraftChange={(text, meta, options) => onSaveNote("개인레슨", text, meta, { ...(options || {}), lessonId: linkLessonId || null })} onApply={(text, meta) => onSaveNote("개인레슨", text, meta, { confirmed: true, upsert: true, lessonId: linkLessonId || null })} />}{sheet === "memo" && <><button type="button" aria-pressed={memoImportant} onClick={() => setMemoImportant((value) => !value)} className="flex h-10 w-full items-center gap-2 px-3" style={{ borderRadius: 8, backgroundColor: memoImportant ? WARN_S : CANVAS, color: memoImportant ? WARN : SUB, fontSize: TYPE.caption, fontWeight: 700 }}><Star size={14} fill={memoImportant ? "currentColor" : "none"} />중요 메모로 상단 고정</button><textarea autoFocus rows={5} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="내용을 입력하세요" className={`${inputCls} h-auto resize-none py-3`} />{saveError && <p role="alert" style={{ fontSize: TYPE.caption, color: BAD }}>{saveError}</p>}<button type="button" aria-busy={saving === sheet} disabled={!memo.trim() || saving === sheet} onClick={commitNote} className="w-full text-sm font-semibold text-white disabled:opacity-40" style={{ height: 48, borderRadius: 8, backgroundColor: BRAND }}>{saving === sheet ? "저장 중…" : "저장"}</button></>}</div></Sheet>}
       {sheet === "record-review" && reviewDraft && <Sheet title="AI 수업기록 확인" sub="확인은 선택입니다. 정리된 기록은 이미 저장되어 있어요." onClose={() => setSheet(null)}><div className="space-y-3"><div className="grid grid-cols-2 gap-2">{[{ k: "didToday", l: "오늘 수업" }, { k: "observations", l: "변화" }, { k: "responses", l: "회원 반응" }, { k: "nextFocus", l: "다음 확인" }].map((field) => <div key={field.k} className="rounded-xl p-3" style={{ backgroundColor: CANVAS }}><p className="text-caption font-extrabold" style={{ color: SUB }}>{field.l}</p>{reviewEditing ? <textarea rows={2} aria-label={`${field.l} 수정`} value={structuredFieldText(reviewDraft, field.k)} onChange={(event) => setReviewDraft((current) => editStructuredField(current, field.k, event.target.value))} className={`${inputCls} mt-1 h-auto resize-none py-2 text-xs`} /> : <p className="mt-1 text-xs font-bold leading-relaxed" style={{ color: INK2 }}>{prepText(reviewDraft[field.k], "기록 없음")}</p>}</div>)}</div><div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => setReviewEditing((value) => !value)} className="h-12 rounded-xl text-sm font-extrabold" style={{ backgroundColor: CANVAS, color: BRAND_D }}>{reviewEditing ? "수정 닫기" : "수정"}</button><button type="button" onClick={confirmRecordReview} className="h-12 rounded-xl text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>확인</button></div></div></Sheet>}
       {sheet === "consult-points" && <Sheet title="상담 때 꺼낼 이야기 · 초안" onClose={() => setSheet(null)}><div className="space-y-2" data-consult-points>
-        <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>기록된 사실로만 만든 초안입니다. 효과를 약속하거나 가격 이야기는 넣지 않습니다. 고쳐서 상담 메모로 저장하세요.</p>
+        <div style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>기록된 사실로만 만든 초안입니다.<MoreInfo>효과를 약속하거나 가격 이야기는 넣지 않습니다. 고쳐서 상담 메모로 저장하세요.</MoreInfo></div>
         {consult.busy ? <p style={{ fontSize: TYPE.caption, color: SUB }}>만드는 중…</p> : null}
         {consult.message ? <p role="status" style={{ fontSize: TYPE.caption, color: WARN }}>{consult.message}</p> : null}
         {(consult.points || []).map((point, index) => (
@@ -17514,7 +17508,7 @@ function SyncDuplicatesSheet({ pairs, schedule, members, onDeleteLocal, onKeep, 
           return (
             <div key={pair.localId} className="rounded-xl p-3" style={{ backgroundColor: CANVAS }}>
               <p className="text-sm font-bold" style={{ color: INK }}>{local.date} {local.start} · {attendeesOf(local).map((attendee) => nameOf(attendee.memberId)).join(", ")}</p>
-              <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>이 기기의 것을 지우면 다른 기기에서 넣은 일정 하나만 남아요. 이 기기 것의 메모는 함께 지워집니다.</p>
+              <div className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>이 기기의 것을 지우면 다른 기기에서 넣은 일정 하나만 남아요.<MoreInfo>이 기기 것의 메모는 함께 지워집니다.</MoreInfo></div>
               <div className="mt-2 flex gap-2">
                 <button type="button" onClick={() => onKeep(pair.localId)} className="h-9 flex-1 font-bold" style={{ borderRadius: 8, backgroundColor: CARD, color: SUB, fontSize: TYPE.caption }}>둘 다 둔다</button>
                 <button type="button" onClick={() => onDeleteLocal(pair.localId)} className="h-9 flex-1 font-bold" style={{ borderRadius: 8, backgroundColor: BAD_S, color: BAD, fontSize: TYPE.caption }}>이 기기 것 지우기</button>
@@ -17562,9 +17556,7 @@ function CloudBackupCard({ status, onEnablePhotos, onRetry, onRestorePrevious, o
           <button type="button" onClick={onSnapshot} disabled={snapshotBusy}
             className="mt-3 h-11 w-full rounded-lg text-sm font-bold disabled:opacity-50"
             style={{ backgroundColor: CANVAS, color: INK }}>{snapshotBusy ? "스냅샷 남기는 중" : "지금 스냅샷 남기기"}</button>
-          <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-            이 기기의 기록 · 일정 · 설정을 한 벌 따로 보관합니다. 사진 원본은 빼고 사진 목록만 담습니다.
-          </p>
+          <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>이 기기의 기록 · 일정 · 설정을 한 벌 따로 보관합니다.<MoreInfo>사진 원본은 빼고 사진 목록만 담습니다.</MoreInfo></div>
         </>
       ) : null}
       {onRestorePrevious ? (
@@ -17572,9 +17564,7 @@ function CloudBackupCard({ status, onEnablePhotos, onRetry, onRestorePrevious, o
           <button type="button" onClick={onRestorePrevious}
             className="mt-3 h-11 w-full rounded-lg text-sm font-bold"
             style={{ backgroundColor: CANVAS, color: BRAND_D }}>이전 폰 기록 불러오기</button>
-          <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-            수업기록 원문·사진 구성·설정을 되살립니다. 회원과 회원권은 센터 서버에 있어 영향이 없습니다.
-          </p>
+          <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>수업기록 원문·사진 구성·설정을 되살립니다.<MoreInfo>회원과 회원권은 센터 서버에 있어 영향이 없습니다.</MoreInfo></div>
         </>
       ) : null}
     </Card>
@@ -17698,7 +17688,7 @@ function SettingsTab({ db, photos, account, savedAt, demoMode, onChangeSettings,
         {demoMode && (
           <div className="mt-3 rounded-xl px-3 py-2.5" style={{ backgroundColor: WARN_S, border: `1px solid ${WARN}` }}>
             <p className="text-xs font-extrabold" style={{ color: WARN }}>개발·데모 데이터 사용 중</p>
-            <p className="mt-0.5 text-xs" style={{ color: INK2 }}>Firebase를 사용하지 않는 환경에서 생성된 예시 회원과 일정입니다. 실제 운영 데이터가 아닙니다.</p>
+            <div className="mt-0.5 text-xs" style={{ color: INK2 }}>Firebase를 사용하지 않는 환경에서 생성된 예시 회원과 일정입니다.<MoreInfo>실제 운영 데이터가 아닙니다.</MoreInfo></div>
           </div>
         )}
         <div className="mt-3 flex flex-wrap gap-2">
@@ -17724,15 +17714,13 @@ function SettingsTab({ db, photos, account, savedAt, demoMode, onChangeSettings,
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: CANVAS }}><Smartphone size={14} style={{ color: SUB }} /></span>
           <h3 className="font-extrabold" style={{ color: INK }}>개인정보 안내</h3>
         </div>
-        <p className="mt-2.5 text-xs leading-relaxed" style={{ color: INK2 }}>로그인 정보와 회원·수업 기록은 본인 계정 백업에 포함됩니다. 수업 메모·상담 메모·회원 목표는 입력한 기기에 저장되며 다른 기기·센터·회원 앱에는 보이지 않습니다. 음성은 기록 정리를 위해 서버로 전송된 뒤 즉시 삭제되며 보관하지 않습니다. 체형 사진은 이 기기에만 저장됩니다.</p>
+        <div className="mt-2.5 text-xs leading-relaxed" style={{ color: INK2 }}>로그인 정보와 회원·수업 기록은 본인 계정 백업에 포함됩니다.<MoreInfo>수업 메모·상담 메모·회원 목표는 입력한 기기에 저장되며 다른 기기·센터·회원 앱에는 보이지 않습니다. 음성은 기록 정리를 위해 서버로 전송된 뒤 즉시 삭제되며 보관하지 않습니다. 체형 사진은 이 기기에만 저장됩니다.</MoreInfo></div>
         <p className="mt-1.5 text-xs leading-relaxed" style={{ color: INK2 }}>
           {fbReady
             ? <>새 기기에서 기존 데이터가 발견되면 먼저 복원 여부를 확인합니다. 사진 백업을 켜지 않았다면 사진은 복원되지 않으므로 JSON 백업 파일도 함께 보관해 주세요.</>
             : <>그래서 기기를 잃어버리거나 앱을 지우면 <b style={{ color: INK }}>되살릴 수 없습니다.</b> 위 '회원 인계 · DB 넘기기'에서 정기적으로 백업해 두세요.</>}
         </p>
-        <p className="mt-1.5 text-xs leading-relaxed" style={{ color: INK2 }}>
-          회원 사진은 회원 동의를 받은 뒤 촬영해 주세요. 회원이 삭제를 요청하면 이 앱에서 그 회원을 삭제하는 것으로 사진까지 함께 지워집니다.
-        </p>
+        <div className="mt-1.5 text-xs leading-relaxed" style={{ color: INK2 }}>회원 사진은 회원 동의를 받은 뒤 촬영해 주세요.<MoreInfo>회원이 삭제를 요청하면 이 앱에서 그 회원을 삭제하는 것으로 사진까지 함께 지워집니다.</MoreInfo></div>
         {inApp() && !(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share) && (
           <div className="mt-3 rounded-2xl p-3" style={{ backgroundColor: WARN_S }}>
             <p className="text-xs font-extrabold" style={{ color: WARN }}>사진 저장 · 공유가 막혀 있습니다</p>
@@ -17883,7 +17871,7 @@ function PayCheckCard({ month, check, errorCode = "", busy = false, nameOfInstru
         {check.scope?.noLedgerPasses ? <p style={{ fontSize: TYPE.caption, color: SUB }} data-pay-check-no-ledger>원장 기록이 없는 회원권 {check.scope.noLedgerPasses}개(앱 이전에 만든 옛 회원권)는 남은 횟수 검산에서 뺐어요 -- 이 달에 쓴 적이 없어 급여와 상관없어요.</p> : null}
         {noSchedule.length ? <p style={{ fontSize: TYPE.caption, color: SUB }} data-pay-check-no-schedule>이 달 서버 일정이 하나도 없는 강사 {noSchedule.length}명({noSchedule.slice(0, 3).map(nameOfInstructor).join(", ")}{noSchedule.length > 3 ? " …" : ""}) -- 이 강사의 미처리 수업은 이 점검으로 볼 수 없어요.</p> : null}
         {check.hiddenWarns ? <p style={{ fontSize: TYPE.caption, color: SUB }}>확인 항목이 많아 {check.hiddenWarns}건은 목록에 없어요 (전체 {check.total}건). 차단 항목은 모두 보여요 -- 확인 항목은 확정을 막지 않아요.</p> : null}
-        <p style={{ fontSize: TYPE.caption, color: FAINT }}>차단은 급여 확정을 막고, 확인은 막지 않아요. 확정할 때 서버가 그 달을 다시 점검해요.</p>
+        <div style={{ fontSize: TYPE.caption, color: FAINT }}>차단은 급여 확정을 막고, 확인은 막지 않아요.<MoreInfo>확정할 때 서버가 그 달을 다시 점검해요.</MoreInfo></div>
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
         {items.length ? <button type="button" onClick={() => setOpen(!open)} className="h-9 px-3 font-bold" style={{ borderRadius: 8, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }} data-pay-check-open>{open ? "접기" : "내용 확인"}</button> : null}
@@ -18474,9 +18462,7 @@ function InstructorPayDetail({
                     </button>
                   ))}
                 </section>
-                <p className="mt-2 px-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-                  정정된 수업도 기록에서 지우지 않습니다. 금액이 이상하면 수업 날짜와 회원 이름을 대표님께 알려 주세요.
-                </p>
+                <div className="mt-2 px-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>정정된 수업도 기록에서 지우지 않습니다.<MoreInfo>금액이 이상하면 수업 날짜와 회원 이름을 대표님께 알려 주세요.</MoreInfo></div>
               </>
             ) : null}
 
@@ -18667,9 +18653,7 @@ function AttendanceCheck({
   if (locked) return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>소속을 확인하지 못했습니다</h2>
-      <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        네트워크 문제로 소속 정보를 읽지 못했습니다. 엉뚱한 회원권이 차감되지 않도록 이 화면을 잠급니다.
-      </p>
+      <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>네트워크 문제로 소속 정보를 읽지 못했습니다.<MoreInfo>엉뚱한 회원권이 차감되지 않도록 이 화면을 잠급니다.</MoreInfo></div>
       <button type="button" onClick={() => onRetryOrganization?.()} className="mt-3 h-11 w-full font-bold"
         style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>다시 시도</button>
     </section>
@@ -19378,9 +19362,7 @@ function PassIssue({
   if (locked) return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>소속을 확인하지 못했습니다</h2>
-      <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        네트워크 문제로 소속 정보를 읽지 못했습니다. 잘못된 센터에 회원권이 쌓이지 않도록 이 화면을 잠급니다.
-      </p>
+      <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>네트워크 문제로 소속 정보를 읽지 못했습니다.<MoreInfo>잘못된 센터에 회원권이 쌓이지 않도록 이 화면을 잠급니다.</MoreInfo></div>
       <button type="button" onClick={() => onRetryOrganization?.()} className="mt-3 h-11 w-full font-bold"
         style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>다시 시도</button>
     </section>
@@ -20277,9 +20259,7 @@ function InstructorHandoverScreen({
     return (
       <section style={sectionStyle}>
         <p className="text-xs font-bold" style={{ color: BAD }}>센터 자료를 불러오지 못했습니다 (코드 {loadError})</p>
-        <p className="mt-1 text-xs" style={{ color: INK2 }}>
-          목록이 비어 보이는 것과 못 읽은 것은 다릅니다 — 이 상태로는 넘길 것이 없는지 알 수 없습니다.
-        </p>
+        <div className="mt-1 text-xs" style={{ color: INK2 }}>목록이 비어 보이는 것과 못 읽은 것은 다릅니다<MoreInfo>이 상태로는 넘길 것이 없는지 알 수 없습니다.</MoreInfo></div>
         <button type="button" onClick={() => { setRevision((value) => value + 1); onRetryOrganization?.(); }}
           className="mt-2 h-9 px-3 font-extrabold"
           style={{ borderRadius: 8, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>다시 시도</button>
@@ -20291,9 +20271,7 @@ function InstructorHandoverScreen({
     <div className="space-y-2">
       <section style={sectionStyle}>
         <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>그만두는 강사</h2>
-        <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-          고르면 그 강사가 맡은 회원권이 모두 나옵니다. 잔여가 남아 있고 만료되지 않은 것만입니다 — 끝난 회원권의 지난 수업료는 그대로 그 강사의 급여로 남습니다.
-        </p>
+        <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>고르면 그 강사가 맡은 회원권이 모두 나옵니다.<MoreInfo>잔여가 남아 있고 만료되지 않은 것만입니다 — 끝난 회원권의 지난 수업료는 그대로 그 강사의 급여로 남습니다.</MoreInfo></div>
         {loading ? (
           <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p>
         ) : (
@@ -20328,9 +20306,7 @@ function InstructorHandoverScreen({
                       {row.clientIds?.map(nameOf).filter(Boolean).join(" · ") || row.passId} — 코드 {row.errorCode}
                     </p>
                   ))}
-                  <p className="mt-1" style={{ fontSize: TYPE.caption, color: INK2 }}>
-                    막힌 장은 그대로 남아 있습니다. 위에서 그 강사를 다시 골라 남은 것만 넘기면 됩니다.
-                  </p>
+                  <div className="mt-1" style={{ fontSize: TYPE.caption, color: INK2 }}>막힌 장은 그대로 남아 있습니다.<MoreInfo>위에서 그 강사를 다시 골라 남은 것만 넘기면 됩니다.</MoreInfo></div>
                 </div>
               ) : null}
               {result.revoked ? (
@@ -20762,9 +20738,7 @@ function InstructorAdmin({
   if (locked) return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>소속을 확인하지 못했습니다</h2>
-      <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        네트워크 문제로 소속 정보를 읽지 못했습니다. 잘못된 센터의 강사를 건드리지 않도록 이 화면을 잠급니다.
-      </p>
+      <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>네트워크 문제로 소속 정보를 읽지 못했습니다.<MoreInfo>잘못된 센터의 강사를 건드리지 않도록 이 화면을 잠급니다.</MoreInfo></div>
       <button type="button" onClick={() => onRetryOrganization?.()} className="mt-3 h-11 w-full font-bold"
         style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>다시 시도</button>
     </section>
@@ -20905,9 +20879,7 @@ function InstructorAdmin({
               ))}
             </div>
             {draft.role === ROLES.MANAGER ? (
-              <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-                회원권 상품 만들기 · 회원권 발급 · 회원 등록을 할 수 있습니다. 급여 집계와 강사 관리는 보이지 않습니다.
-              </p>
+              <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>회원권 상품 만들기 · 회원권 발급 · 회원 등록을 할 수 있습니다.<MoreInfo>급여 집계와 강사 관리는 보이지 않습니다.</MoreInfo></div>
             ) : null}
           </Field>
           {draft.role === ROLES.MANAGER ? null : (
@@ -20915,9 +20887,7 @@ function InstructorAdmin({
               {/* 부원장은 여기서 고르지 않는다. 그 지정은 급여 판정을 바꾸는 일이라
                   이력이 함께 남아야 하고, 그 문은 추가가 아니라 수정 쪽에 있다. */}
               <TitlePicker title={draft.title} deputy={false} allowDeputy={false} onPick={pickTitle} />
-              <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-                부원장 지정과 풀방금액은 추가한 뒤 수정에서 정합니다 — 변경 이력이 함께 남습니다.
-              </p>
+              <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>부원장 지정과 풀방금액은 추가한 뒤 수정에서 정합니다<MoreInfo>변경 이력이 함께 남습니다.</MoreInfo></div>
             </Field>
           )}
           {locationPicker}
@@ -20952,9 +20922,7 @@ function InstructorAdmin({
           {editing.displayName || editing.userId}
         </h2>
         {emails[editing.userId] ? <p data-member-email style={{ fontSize: TYPE.caption, color: SUB }}>{emails[editing.userId]}</p> : null}
-        <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-          단가를 바꾸면 이후 차감분부터 적용됩니다. 이미 기록된 수업의 급여는 바뀌지 않습니다.
-        </p>
+        <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>단가를 바꾸면 이후 차감분부터 적용됩니다.<MoreInfo>이미 기록된 수업의 급여는 바뀌지 않습니다.</MoreInfo></div>
         <form onSubmit={save} className="mt-3 space-y-3">
           <Field label="이름">
             <input value={draft.displayName} className={inputCls} placeholder="예) 박서연"
@@ -21069,9 +21037,7 @@ function InstructorAdmin({
             대표가 없어지고, 되돌릴 문이 아무 데도 없다. */}
         {self ? null : (
           <div className="mt-4" style={{ borderTop: `1px solid ${LINE}`, paddingTop: 12 }}>
-            <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-              퇴사해도 이 강사가 한 수업과 급여 기록은 그대로 남습니다. 새 회원권을 맡길 수 없게 될 뿐입니다.
-            </p>
+            <div style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>퇴사해도 이 강사가 한 수업과 급여 기록은 그대로 남습니다.<MoreInfo>새 회원권을 맡길 수 없게 될 뿐입니다.</MoreInfo></div>
             <button type="button" disabled={saving}
               onClick={() => changeStatus(active ? MEMBERSHIP_STATUS.REVOKED : MEMBERSHIP_STATUS.ACTIVE)}
               className="mt-2 h-11 w-full font-bold" style={{
@@ -21945,9 +21911,7 @@ function PassTransferSheet({
       ) : null}
       {error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: BAD }}>{error}</p> : null}
 
-      <p className="mt-3" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        넘긴 회차는 되돌릴 수 없습니다. 원본에서 빠진 기록과 새 회원권이 모두 남습니다.
-      </p>
+      <div className="mt-3" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>넘긴 회차는 되돌릴 수 없습니다.<MoreInfo>원본에서 빠진 기록과 새 회원권이 모두 남습니다.</MoreInfo></div>
       <div className="mt-3 flex gap-2">
         <button type="button" onClick={onCancel} className="h-11 flex-1 font-bold"
           style={{ borderRadius: 10, backgroundColor: CANVAS, color: SUB, fontSize: TYPE.caption }}>취소</button>
@@ -22050,13 +22014,8 @@ function PassSessionUpSheet({
   return (
     <section data-pass-session-up style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>세션업</h2>
-      <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        이 회원권의 회차와 계약 금액을 함께 늘립니다. 새 회원권을 만들지 않으므로
-        차감도 누적도 하나로 이어집니다.
-      </p>
-      <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        이미 확정된 차감은 그때의 단가 그대로입니다. 새 회당 금액은 앞으로의 수업부터 적용됩니다.
-      </p>
+      <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>이 회원권의 회차와 계약 금액을 함께 늘립니다.<MoreInfo>새 회원권을 만들지 않으므로 차감도 누적도 하나로 이어집니다.</MoreInfo></div>
+      <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>이미 확정된 차감은 그때의 단가 그대로입니다.<MoreInfo>새 회당 금액은 앞으로의 수업부터 적용됩니다.</MoreInfo></div>
 
       {/* ── 기간 ────────────────────────────────────────────────────────
           열려 있으면 몇 회 남았는지, 닫혔으면 왜 닫혔고 누가 열 수 있는지.
@@ -22166,9 +22125,7 @@ function PassSessionUpSheet({
       ) : null}
       {error ? <p role="alert" className="mt-2" style={{ fontSize: TYPE.caption, color: BAD }}>{error}</p> : null}
 
-      <p className="mt-3" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        늘린 기록은 이력에 남고 되돌릴 수 없습니다. 잘못 넣었다면 잔여 조정으로 맞춰 주세요.
-      </p>
+      <div className="mt-3" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>늘린 기록은 이력에 남고 되돌릴 수 없습니다.<MoreInfo>잘못 넣었다면 잔여 조정으로 맞춰 주세요.</MoreInfo></div>
       <div className="mt-3 flex gap-2">
         <button type="button" onClick={onCancel} className="h-11 flex-1 font-bold"
           style={{ borderRadius: 10, backgroundColor: CANVAS, color: SUB, fontSize: TYPE.caption }}>취소</button>
@@ -22377,9 +22334,7 @@ function MemberCancelGrant({ organization, client, passes = [], currentUserId = 
   if (!on) {
     if (!ownerLevel || organization?.isLegacy || !clientId) return null;
     return (
-      <p className="mt-1.5" data-member-cancel-grant-off style={{ fontSize: TYPE.caption, color: SUB }}>
-        앱 취소 횟수 · 꺼짐 — 더보기 → 대표 설정 → 앱 업데이트 · 운영 스위치 → "회원 앱 수업 취소" 에서 횟수 · 기간을 저장하면 여기서 추가할 수 있어요
-      </p>
+      <div className="mt-1.5" data-member-cancel-grant-off style={{ fontSize: TYPE.caption, color: SUB }}>앱 취소 횟수 · 꺼짐<MoreInfo>더보기 → 대표 설정 → 앱 업데이트 · 운영 스위치 → "회원 앱 수업 취소" 에서 횟수 · 기간을 저장하면 여기서 추가할 수 있어요</MoreInfo></div>
     );
   }
   const bucket = memberCancelBucketKey({ period: settings.period, at: new Date(), passId: memberCancelActivePassId(passes, clientId) });
@@ -22543,9 +22498,7 @@ function InstructorTotalSection({ organizationId, clientId, passes, nameOfInstru
   return (
     <div className="mt-4" data-instructor-totals>
       <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: SUB }}>급여 기준 누적</p>
-      <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB, lineHeight: 1.5 }}>
-        강사별로 이 회원과 한 수업 수예요. 20회 미만이면 신규 단가로 계산돼요. 고치면 다음 수업부터 적용되고, 이미 확정된 급여는 바뀌지 않아요.
-      </p>
+      <div className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB, lineHeight: 1.5 }}>강사별로 이 회원과 한 수업 수예요.<MoreInfo>20회 미만이면 신규 단가로 계산돼요. 고치면 다음 수업부터 적용되고, 이미 확정된 급여는 바뀌지 않아요.</MoreInfo></div>
       {instructors.map((instructorId) => {
         const row = rows[instructorId];
         return (
@@ -23478,9 +23431,7 @@ function ClientDirectory({
   if (locked) return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>소속을 확인하지 못했습니다</h2>
-      <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        네트워크 문제로 소속 정보를 읽지 못했습니다. 잘못된 센터에 회원이 쌓이지 않도록 이 화면을 잠급니다.
-      </p>
+      <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>네트워크 문제로 소속 정보를 읽지 못했습니다.<MoreInfo>잘못된 센터에 회원이 쌓이지 않도록 이 화면을 잠급니다.</MoreInfo></div>
       <button type="button" onClick={() => onRetryOrganization?.()} className="mt-3 h-11 w-full font-bold"
         style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>다시 시도</button>
     </section>
@@ -23984,9 +23935,7 @@ function ProductCatalog({ organization, currentUserId, store, onRetryOrganizatio
   if (locked) return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>소속을 확인하지 못했습니다</h2>
-      <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        네트워크 문제로 소속 정보를 읽지 못했습니다. 잘못된 센터에 상품이 쌓이지 않도록 이 화면을 잠급니다.
-      </p>
+      <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>네트워크 문제로 소속 정보를 읽지 못했습니다.<MoreInfo>잘못된 센터에 상품이 쌓이지 않도록 이 화면을 잠급니다.</MoreInfo></div>
       <button type="button" onClick={() => onRetryOrganization?.()} className="mt-3 h-11 w-full font-bold"
         style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>다시 시도</button>
     </section>
@@ -24036,9 +23985,7 @@ function ProductCatalog({ organization, currentUserId, store, onRetryOrganizatio
           <Field label="회당 단가 (원)">
             <input inputMode="numeric" value={commaDigits(form.baseUnitPriceWon)} className={inputCls} placeholder="25,000"
               onChange={(e) => setForm({ ...form, baseUnitPriceWon: e.target.value.replace(/\D/g, "") })} />
-            <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-              기타는 표에 단가가 없어 여기서 정합니다. 이 상품으로 발급하면 이 금액이 그대로 쓰입니다.
-            </p>
+            <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>기타는 표에 단가가 없어 여기서 정합니다.<MoreInfo>이 상품으로 발급하면 이 금액이 그대로 쓰입니다.</MoreInfo></div>
           </Field>
         ) : null}
         {formError ? <p style={{ fontSize: TYPE.caption, color: BAD }}>{formError}</p> : null}
@@ -24059,10 +24006,7 @@ function ProductCatalog({ organization, currentUserId, store, onRetryOrganizatio
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>회원권 상품</h2>
-          <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-            조건을 바꾸려면 삭제한 뒤 새 상품을 추가합니다. 삭제해도 이미 발급된
-            회원권은 그대로입니다.
-          </p>
+          <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>조건을 바꾸려면 삭제한 뒤 새 상품을 추가합니다.<MoreInfo>삭제해도 이미 발급된 회원권은 그대로입니다.</MoreInfo></div>
         </div>
         <button type="button" onClick={() => setMode("add")} className="h-9 shrink-0 px-3 font-bold"
           style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>추가</button>
@@ -24535,9 +24479,7 @@ function CenterMigration({
   if (locked) return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>소속을 확인하지 못했습니다</h2>
-      <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        네트워크 문제로 소속 정보를 읽지 못했습니다. 다른 센터에 회원을 올리지 않도록 이 화면을 잠급니다.
-      </p>
+      <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>네트워크 문제로 소속 정보를 읽지 못했습니다.<MoreInfo>다른 센터에 회원을 올리지 않도록 이 화면을 잠급니다.</MoreInfo></div>
       <button type="button" onClick={() => onRetryOrganization?.()} className="mt-3 h-11 w-full font-bold"
         style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>다시 시도</button>
     </section>
@@ -24551,17 +24493,13 @@ function CenterMigration({
     <div className="space-y-3">
       <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
         <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>엑셀 이관</h2>
-        <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-          쓰던 엑셀의 회원과 회원권을 올립니다. 회원을 먼저 올리고, 그 다음 회원권을 올립니다.
-        </p>
+        <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>쓰던 엑셀의 회원과 회원권을 올립니다.<MoreInfo>회원을 먼저 올리고, 그 다음 회원권을 올립니다.</MoreInfo></div>
         <a href={MIGRATION_TEMPLATE_URL} download
           className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 font-bold"
           style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>
           <Download size={14} />양식 내려받기 (엑셀)
         </a>
-        <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-          급여카테고리 · 결제수단 · 인수인계여부는 칸을 눌러 목록에서 고릅니다. 2행의 예시는 지우고 올려 주세요.
-        </p>
+        <div className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>급여카테고리 · 결제수단 · 인수인계여부는 칸을 눌러 목록에서 고릅니다.<MoreInfo>2행의 예시는 지우고 올려 주세요.</MoreInfo></div>
       </section>
 
       <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
@@ -24665,9 +24603,7 @@ function CenterMigration({
             {" · "}실패 <span style={{ fontWeight: 700, color: result.failures.length ? BAD : SUB }}>{result.failures.length}</span>
           </p>
           {result.failures.length > 0 ? (
-            <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-              실패한 행만 고쳐서 다시 올리면 됩니다. 성공한 행은 다시 올려도 두 번 저장되지 않습니다.
-            </p>
+            <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>실패한 행만 고쳐서 다시 올리면 됩니다.<MoreInfo>성공한 행은 다시 올려도 두 번 저장되지 않습니다.</MoreInfo></div>
           ) : null}
           <MigrationFailureList failures={result.failures} />
         </section>
@@ -25082,9 +25018,7 @@ function IssueReport({
   if (locked) return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>소속을 확인하지 못했습니다</h2>
-      <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        네트워크 문제로 소속 정보를 읽지 못했습니다. 다른 센터의 발급을 보지 않도록 이 화면을 잠급니다.
-      </p>
+      <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>네트워크 문제로 소속 정보를 읽지 못했습니다.<MoreInfo>다른 센터의 발급을 보지 않도록 이 화면을 잠급니다.</MoreInfo></div>
       <button type="button" onClick={() => onRetryOrganization?.()} className="mt-3 h-11 w-full font-bold"
         style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>다시 시도</button>
     </section>
@@ -25432,7 +25366,7 @@ function MemberNoticeAdmin({ organization, store = undefined, initialNotice = un
       {loadError ? <p className="rounded-lg px-3 py-2 text-xs font-bold" style={{ backgroundColor: CANVAS, color: BAD }}>지금 띄운 공지를 읽지 못했어요 (코드 {loadError})</p> : null}
       <section style={sectionStyle}>
         <p style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>보니따 앱 공지 팝업</p>
-        <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB, lineHeight: 1.5 }}>회원이 앱을 열면 한 장 떠요. 회원은 [일주일 동안 안 보기] · [닫기] 를 누를 수 있고, 고쳐서 저장하면 다시 떠요.</p>
+        <div className="mt-1" style={{ fontSize: TYPE.caption, color: SUB, lineHeight: 1.5 }}>회원이 앱을 열면 한 장 떠요.<MoreInfo>회원은 [일주일 동안 안 보기] · [닫기] 를 누를 수 있고, 고쳐서 저장하면 다시 떠요.</MoreInfo></div>
         <div className="mt-3 space-y-2">
           <div>
             {draft.image ? (
@@ -25567,10 +25501,7 @@ function MemberAppAdmin({
     <div className="space-y-3">
       <section style={sectionStyle}>
         <p style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }}>회원 앱</p>
-        <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB, lineHeight: 1.6 }}>
-          회원이 자기 번호로 로그인하면 자동으로 이어집니다. 같은 지점에 같은 번호가
-          둘이면 자동으로 잇지 않고 여기로 옵니다 — 대표가 직접 고릅니다.
-        </p>
+        <div className="mt-1" style={{ fontSize: TYPE.caption, color: SUB, lineHeight: 1.6 }}>회원이 자기 번호로 로그인하면 자동으로 이어집니다.<MoreInfo>같은 지점에 같은 번호가 둘이면 자동으로 잇지 않고 여기로 옵니다 — 대표가 직접 고릅니다.</MoreInfo></div>
       </section>
 
       {loading ? (
@@ -25671,10 +25602,7 @@ function MemberAppAdmin({
       {!loading && !loadError ? (
         <section style={sectionStyle}>
           <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: SUB }}>점검</p>
-          <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB, lineHeight: 1.6 }}>
-            회원 화면에 보이는 숫자가 회원권과 맞는지 전수로 대조합니다. 읽기만 하고
-            아무것도 고치지 않습니다.
-          </p>
+          <div className="mt-1" style={{ fontSize: TYPE.caption, color: SUB, lineHeight: 1.6 }}>회원 화면에 보이는 숫자가 회원권과 맞는지 전수로 대조합니다.<MoreInfo>읽기만 하고 아무것도 고치지 않습니다.</MoreInfo></div>
           <button type="button" onClick={check} disabled={checking}
             className="mt-3 h-11 w-full font-bold"
             style={{
@@ -25938,9 +25866,7 @@ function PayrollSummary({
   if (locked) return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>소속을 확인하지 못했습니다</h2>
-      <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        네트워크 문제로 소속 정보를 읽지 못했습니다. 다른 센터의 급여를 보지 않도록 이 화면을 잠급니다.
-      </p>
+      <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>네트워크 문제로 소속 정보를 읽지 못했습니다.<MoreInfo>다른 센터의 급여를 보지 않도록 이 화면을 잠급니다.</MoreInfo></div>
       <button type="button" onClick={() => onRetryOrganization?.()} className="mt-3 h-11 w-full font-bold"
         style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>다시 시도</button>
     </section>
@@ -26218,7 +26144,7 @@ function PayrollSummary({
         </button>
       </div>
       {payGroup.id === "all" && multiLocation ? (
-        <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>지점을 가로지른 합계입니다. 입금은 지점마다 따로예요 -- 강사를 고르면 지점별 명세가 보여요.</p>
+        <div className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>지점을 가로지른 합계입니다.<MoreInfo>입금은 지점마다 따로예요 -- 강사를 고르면 지점별 명세가 보여요.</MoreInfo></div>
       ) : payGroup.id !== "all" ? (
         <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }} data-pay-branch-adjust-note>
           강사를 고르면 오른쪽에서 {payGroup.name} 조정을 넣고 확정 · 보류할 수 있어요. 명세는 지점마다 따로예요 -- {payGroup.name} 금액은 {payGroup.name}에서 입금해요.
@@ -26436,9 +26362,7 @@ function PayrollSummary({
               {multiLocation ? (
                 /* 한 강사가 두 지점에서 수업하면 위에 두 번 나온다. 급여는 한
                    번 주므로 지급할 금액은 이 줄이다. */
-                <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-                  지점을 가로지른 합계입니다. 입금은 지점마다 따로예요 -- 강사를 열면 지점별 명세가 보여요.
-                </p>
+                <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>지점을 가로지른 합계입니다.<MoreInfo>입금은 지점마다 따로예요 -- 강사를 열면 지점별 명세가 보여요.</MoreInfo></div>
               ) : null}
               <div className="mt-1">
                 {allInstructorRows.map((row) => (
@@ -27047,7 +26971,7 @@ function ExpiryReportScreen({
       {renewalOn && renewal.entries ? (
         <section style={sectionStyle} data-cannot-use-up>
           <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>다 못 쓸 회원</h2>
-          <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>최근 4주 출석 속도로 보면 만료 전에 다 쓰지 못할 회원입니다. 홀딩 · 연장 상담에 쓰세요.</p>
+          <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>최근 4주 출석 속도로 보면 만료 전에 다 쓰지 못할 회원입니다.<MoreInfo>홀딩 · 연장 상담에 쓰세요.</MoreInfo></div>
           {cannotUseUp.length ? (
             <div className="mt-2">
               {cannotUseUp.map(({ row, forecast }) => (
@@ -27071,7 +26995,7 @@ function ExpiryReportScreen({
               </button>
             ) : null}
           </div>
-          <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>재등록 ÷ (재등록 + 끊김). 회원권이 끝나고 30일 안에 새 회원권이 나가면 재등록 (다른 강사여도), 30일이 지나도 없으면 끊김. 결정된 달로 셉니다.</p>
+          <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>재등록 ÷ (재등록 + 끊김).<MoreInfo>회원권이 끝나고 30일 안에 새 회원권이 나가면 재등록 (다른 강사여도), 30일이 지나도 없으면 끊김. 결정된 달로 셉니다.</MoreInfo></div>
           {backfill.message ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }} data-renewal-backfill>{backfill.message}</p> : null}
           {[["지점별", ratesByLocation, (key) => renewal.locationNames?.get(key) || key], ["강사별", ratesByInstructor, (key) => instructorName(key) || "이름 모름"]].map(([label, list, nameOf]) => (
             <div key={label} className="mt-2">
@@ -27213,10 +27137,7 @@ function DuetUnmarkedReview({ organization, locationStore, instructorStore, onRe
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>
         듀엣 출석 확인{rows ? ` ${rows.length}건` : ""}
       </h2>
-      <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        최근 60일 확정된 듀엣 중 한 회원이 출석 · 노쇼 · 취소 없이 "예약" 으로 남은 수업입니다.
-        차감은 맞게 나갔습니다. 여기서는 바꾸지 않습니다 — 담당 강사에게 확인해 주세요.
-      </p>
+      <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>최근 60일 확정된 듀엣 중 한 회원이 출석 · 노쇼 · 취소 없이 "예약" 으로 남은 수업입니다.<MoreInfo>차감은 맞게 나갔습니다. 여기서는 바꾸지 않습니다 — 담당 강사에게 확인해 주세요.</MoreInfo></div>
       {error ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: BAD }}>불러오지 못했어요 (코드 {error})</p> : null}
       {!error && !rows ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
       {!error && rows && rows.length === 0 ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>확인할 수업이 없습니다.</p> : null}
@@ -27472,9 +27393,7 @@ export function OwnerMessageAdmin({ organization, noticeStore, onManage, onToast
   return (
     <section data-owner-message-admin style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>이사님 전달사항</h2>
-      <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        강사 앱 · 웹 일정 탭 맨 위에 한 줄로 보입니다. 비워 두면 아무것도 보이지 않습니다. 이사님(대표 계정)만 바꿀 수 있습니다.
-      </p>
+      <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>강사 앱 · 웹 일정 탭 맨 위에 한 줄로 보입니다.<MoreInfo>비워 두면 아무것도 보이지 않습니다. 이사님(대표 계정)만 바꿀 수 있습니다.</MoreInfo></div>
       {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
       {!loading && loadError ? (
         <div className="mt-3">
@@ -27810,18 +27729,14 @@ function NoticePopup({ notice, remaining, onConfirm, onClose }) {
             borderRadius: 10, backgroundColor: BRAND, fontSize: TYPE.body,
           }}>확인했습니다(다시 표시하지 않기)</button>
         {notice.important ? (
-          <p className="text-center" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-            중요 공지는 확인해야 닫힙니다. 확인한 공지는 더보기 → 공지사항에서 다시 볼 수 있습니다.
-          </p>
+          <div className="text-center" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>중요 공지는 확인해야 닫힙니다.<MoreInfo>확인한 공지는 더보기 → 공지사항에서 다시 볼 수 있습니다.</MoreInfo></div>
         ) : (
           <>
             <button type="button" data-notice-later onClick={onClose}
               className="h-11 w-full font-bold" style={{
                 borderRadius: 10, backgroundColor: CANVAS, color: INK, fontSize: TYPE.caption,
               }}>나중에 다시보기</button>
-            <p className="text-center" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-              [나중에 다시보기] 는 다음에 앱을 열 때 다시 보여드립니다. 확인한 공지는 더보기 → 공지사항에서 다시 볼 수 있습니다.
-            </p>
+            <div className="text-center" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>[나중에 다시보기] 는 다음에 앱을 열 때 다시 보여드립니다.<MoreInfo>확인한 공지는 더보기 → 공지사항에서 다시 볼 수 있습니다.</MoreInfo></div>
           </>
         )}
       </div>
@@ -27961,7 +27876,7 @@ function LessonRecordParityAdmin({ organization, instructorStore, onLoad = listL
   return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }} data-lesson-record-parity>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>수업기록 서버 저장 · 비교</h2>
-      <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>켜진 강사의 기기가 하루 한 번 “기기에 확정된 기록 수 · 서버에 올라간 수” 를 맞춰 남깁니다. 차이는 보낼 줄이 다시 채웁니다.</p>
+      <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>켜진 강사의 기기가 하루 한 번 “기기에 확정된 기록 수 · 서버에 올라간 수” 를 맞춰 남깁니다.<MoreInfo>차이는 보낼 줄이 다시 채웁니다.</MoreInfo></div>
       {state.error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{state.error}</p> : null}
       {state.rows === null ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>읽는 중…</p> : null}
       {state.rows && !state.rows.length && !state.error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>아직 비교한 기기가 없습니다.</p> : null}
@@ -28034,7 +27949,7 @@ function MemberSummaryAdmin({ organization, onLoad = listRecentMemberSummaries, 
           {busy === "all" ? "만드는 중…" : "전체 다시 만들기"}
         </button>
       </div>
-      <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>기록이 서버에 쌓일 때마다 요약이 고쳐 쓰입니다. 문장마다 근거 수업 날짜가 붙고, 근거가 맞지 않거나 진단 · 처방 말이 섞인 문장은 서버가 버립니다. 회원 AI 동의가 있는 회원만 만듭니다.</p>
+      <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>기록이 서버에 쌓일 때마다 요약이 고쳐 쓰입니다.<MoreInfo>문장마다 근거 수업 날짜가 붙고, 근거가 맞지 않거나 진단 · 처방 말이 섞인 문장은 서버가 버립니다. 회원 AI 동의가 있는 회원만 만듭니다.</MoreInfo></div>
       {message ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }} data-member-summary-message>{message}</p> : null}
       {state.error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{state.error}</p> : null}
       {state.rows === null ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>읽는 중…</p> : null}
@@ -29124,7 +29039,7 @@ function FlowPtQueueScreen({
       .slice(0, 8);
     return (
       <div className="mt-2 space-y-2" style={{ borderRadius: 10, border: `1px solid ${LINE}`, padding: 10, backgroundColor: CARD }} data-flow-pt-balance-panel>
-        <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>잔금을 받은 회원권을 고르고 받은 금액을 적어 주세요. 회원권의 잔금이 그만큼 줄고, 이 잔금 글은 처리됨으로 넘어가요.</p>
+        <div style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>잔금을 받은 회원권을 고르고 받은 금액을 적어 주세요.<MoreInfo>회원권의 잔금이 그만큼 줄고, 이 잔금 글은 처리됨으로 넘어가요.</MoreInfo></div>
         <input value={balanceQuery} onChange={(event) => setBalanceQuery(event.target.value)} placeholder="회원 이름으로 찾기"
           className="h-10 w-full px-3" style={{ borderRadius: 8, border: `1px solid ${LINE}`, fontSize: TYPE.caption }} aria-label="잔금 회원권 찾기" />
         {balancePasses === null ? <p style={{ fontSize: TYPE.caption, color: SUB }}>읽는 중…</p> : null}
@@ -29195,14 +29110,12 @@ function FlowPtQueueScreen({
       {notice ? <p role="alert" className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{notice}</p> : null}
       {state.rows === null ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>읽는 중…</p> : null}
       {state.rows && !waiting.length && !balances.length && !state.error ? (
-        <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }} data-flow-pt-empty>
-          확인할 PT 등록이 없어요. 처음이라면 대표 설정 → 앱 업데이트 · 운영 스위치 → "플로우 PT 발급 대기" 가 켜져 있는지 봐 주세요.
-        </p>
+        <div className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }} data-flow-pt-empty>확인할 PT 등록이 없어요.<MoreInfo>처음이라면 대표 설정 → 앱 업데이트 · 운영 스위치 → "플로우 PT 발급 대기" 가 켜져 있는지 봐 주세요.</MoreInfo></div>
       ) : null}
       {changedRows.length ? (
         <div className="mt-3 space-y-1.5" style={{ borderRadius: 10, border: `1px solid ${WARN}`, backgroundColor: WARN_S, padding: 10 }} data-flow-pt-changed>
           <p className="font-bold" style={{ fontSize: TYPE.body, color: WARN }}>발급 뒤 플로우 내용이 바뀐 것 {changedRows.length}건</p>
-          <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: INK2 }}>회원권은 따라 바뀌지 않아요. 플로우를 보고 회원권을 고쳐야 하면 대표에게 알려 주세요. 본 것은 [확인함].</p>
+          <div style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: INK2 }}>회원권은 따라 바뀌지 않아요.<MoreInfo>플로우를 보고 회원권을 고쳐야 하면 대표에게 알려 주세요. 본 것은 [확인함].</MoreInfo></div>
           {changedRows.map((row) => (
             <div key={row.id} className="flex items-center gap-2 px-2 py-1.5" style={{ borderRadius: 8, backgroundColor: CARD }} data-flow-pt-changed-row={row.id}>
               <span className="min-w-0 flex-1 truncate" style={{ fontSize: TYPE.caption, color: INK }}>{row.title || "제목 없음"} · {flowPtChangedLabel(row)}</span>
@@ -29305,9 +29218,7 @@ function RadarInterview({ row, onClose, onOpenClient }) {
           </div>
         ))}
       </div>
-      <p className="mt-3" style={{ fontSize: TYPE.caption, lineHeight: 1.6, color: SUB }}>
-        위에서부터 차례로 이야기해요. 숫자는 대화를 시작하는 재료예요 — 강사를 평가하는 점수가 아니에요.
-      </p>
+      <div className="mt-3" style={{ fontSize: TYPE.caption, lineHeight: 1.6, color: SUB }}>위에서부터 차례로 이야기해요.<MoreInfo>숫자는 대화를 시작하는 재료예요 — 강사를 평가하는 점수가 아니에요.</MoreInfo></div>
       {sections.map((section, index) => (
         <div key={section.key} className="mt-4" data-radar-interview-section={section.key}>
           <p className="font-bold" style={{ fontSize: TYPE.body, color: INK }}>{index + 1}. {section.title} <span className="tabular-nums" style={{ color: SUB }}>{section.members.length}명</span></p>
@@ -29678,7 +29589,7 @@ function SalesEntryEditor({ draft, onChange, onSave, onCancel, clients, busy, mo
             onChange={(event) => set({ amount: Number.parseInt(event.target.value.replace(/[^0-9]/g, "") || "0", 10) })} />
         </label>
       </div>
-      <p style={{ fontSize: TYPE.caption, color: FAINT }}>카드 · 이체는 부가세를 뺀 금액(÷1.1), 현금은 그대로. 잔금은 받은 달에 새 줄로.</p>
+      <div style={{ fontSize: TYPE.caption, color: FAINT }}>카드 · 이체는 부가세를 뺀 금액(÷1.1), 현금은 그대로.<MoreInfo>잔금은 받은 달에 새 줄로.</MoreInfo></div>
       {refund ? (
         <label className="block" style={{ fontSize: TYPE.caption, color: SUB }}>환불한 결제의 달 (지난달 결제면 그 달 인센에서 환수돼요)
           <select style={input} value={draft.refundOfMonth || month} onChange={(event) => set({ refundOfMonth: event.target.value === month ? "" : event.target.value })}>
@@ -29975,7 +29886,7 @@ function MySalesScreen({ organization, currentUserId, passStore, clientStore, in
               );
             })}
           </div>
-          {view.locked ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>확정된 달이라 고칠 수 없어요. 고칠 것이 있으면 FC · 대표에게 말해 주세요.</p> : (
+          {view.locked ? <div className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>확정된 달이라 고칠 수 없어요.<MoreInfo>고칠 것이 있으면 FC · 대표에게 말해 주세요.</MoreInfo></div> : (
             <div className="mt-3 flex justify-end">
               <button type="button" disabled={busy || Boolean(draft)} onClick={submit} className="h-10 px-5 font-bold disabled:opacity-40" style={{ borderRadius: 8, backgroundColor: BRAND_D, color: "#fff", fontSize: TYPE.caption }}>{view.status.code === "submitted" ? "다시 제출" : "제출"}</button>
             </div>
@@ -30522,15 +30433,14 @@ function FcDesignationEditor({ organization, month, teachers, locations, current
 /* ── 자세히 (2026-12-05 대표 "글자 수 많은 건 아무도 안 읽음 · 자세한 내용을 알고 싶으면 눌러서 확인") ──
    화면에는 한 줄만 두고, 설명 · 규칙 · 고치는 법은 [자세히 ▾] 안에 접어 둔다. 처음엔 접혀 있다. */
 function MoreInfo({ children, label = "자세히" }) {
-  const [open, setOpen] = useState(false);
+  /* 네이티브 <details> -- 처음엔 접혀 있고, 누르면 펼친다. 내용은 화면 글에 그대로 있어 검색 · 화면 읽기 프로그램이 찾을 수 있다. */
   return (
-    <div data-more-info={open ? "open" : "closed"}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="inline-flex items-center gap-0.5"
-        style={{ minHeight: 32, fontSize: TYPE.caption, fontWeight: 600, color: BRAND_D }}>
-        {label}<ChevronDown size={13} style={{ transform: open ? "rotate(180deg)" : "none" }} />
-      </button>
-      {open ? <div className="pb-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>{children}</div> : null}
-    </div>
+    <details className="pt-more" data-more-info>
+      <summary className="inline-flex items-center gap-0.5" style={{ minHeight: 32, fontSize: TYPE.caption, fontWeight: 600, color: BRAND_D, cursor: "pointer" }}>
+        {label}<ChevronDown size={13} className="pt-more-chev" />
+      </summary>
+      <div className="pb-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>{children}</div>
+    </details>
   );
 }
 
@@ -30690,9 +30600,7 @@ function MemberCancelAdmin({ organization, instructorStore, onLoadConfig, onSave
   return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }} data-member-cancel-admin>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>회원 앱 수업 취소</h2>
-      <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        켜진 강사의 수업은 회원이 시작 24시간 전까지 앱에서 직접 취소합니다. 회원권 횟수는 차감하지 않습니다. 강사 한 명씩 켜세요 — 그 강사의 일정 동기화가 켜져 있어야 적용됩니다.
-      </p>
+      <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>켜진 강사의 수업은 회원이 시작 24시간 전까지 앱에서 직접 취소합니다.<MoreInfo>회원권 횟수는 차감하지 않습니다. 강사 한 명씩 켜세요 — 그 강사의 일정 동기화가 켜져 있어야 적용됩니다.</MoreInfo></div>
       {!draft ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>지금 값을 읽는 중…</p> : (
         <>
           <div className="mt-3 flex gap-2">
@@ -30906,9 +30814,7 @@ function AppUpdateAdmin({ organization, instructorStore, onLoadConfig, onSaveCon
             }}>{row.state === "outdated" ? "옛 버전" : row.state === "ready" ? "최신" : "확인 안 됨"}</span>
           </div>
         ))}
-        <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-          강사가 앱을 열 때 적힙니다. “확인 안 됨” 은 그 뒤로 한 번도 열지 않았다는 뜻입니다.
-        </p>
+        <div className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>강사가 앱을 열 때 적힙니다.<MoreInfo>“확인 안 됨” 은 그 뒤로 한 번도 열지 않았다는 뜻입니다.</MoreInfo></div>
       </section>
     </div>
   );
@@ -31301,10 +31207,7 @@ function InstructorScopeAdmin({
                   <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: WARN }}>
                     10/1 이후 서비스로 확정된 수업 {serviceFix.served.length}건
                   </p>
-                  <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: INK2 }}>
-                    되돌리지 않습니다. 원장은 지울 수 없고 그 수업은 실제로 있었습니다.
-                    급여를 고칠지는 대표님이 정하세요.
-                  </p>
+                  <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: INK2 }}>되돌리지 않습니다.<MoreInfo>원장은 지울 수 없고 그 수업은 실제로 있었습니다. 급여를 고칠지는 대표님이 정하세요.</MoreInfo></div>
                   {serviceFix.served.map((item) => (
                     <p key={item.entryId} className="mt-1 tabular-nums" style={{ fontSize: TYPE.caption, color: INK2 }}>
                       {item.occurredAt ? ymd(item.occurredAt.slice(0, 10)) : "날짜 없음"}
@@ -31373,10 +31276,7 @@ function InstructorScopeAdmin({
                   <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: WARN }}>
                     지우지 않는 회원 {reset.blockedClients.length}명
                   </p>
-                  <p className="mt-0.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-                    아래 회원은 이관 뒤 앱에서 쌓인 것이 붙어 있어 회원 문서를 남깁니다.
-                    새 엑셀이 번호로 찾아 이어 붙입니다.
-                  </p>
+                  <div className="mt-0.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>아래 회원은 이관 뒤 앱에서 쌓인 것이 붙어 있어 회원 문서를 남깁니다.<MoreInfo>새 엑셀이 번호로 찾아 이어 붙입니다.</MoreInfo></div>
                   <div className="mt-1.5" style={{ borderTop: `1px solid ${LINE}` }}>
                     {reset.blockedClients.slice(0, 30).map((row) => (
                       <div key={row.clientId} className="flex items-center gap-2"
@@ -31622,9 +31522,7 @@ function AuditLog({
   if (locked) return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>소속을 확인하지 못했습니다</h2>
-      <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        네트워크 문제로 소속 정보를 읽지 못했습니다. 다른 센터의 이력을 보지 않도록 이 화면을 잠급니다.
-      </p>
+      <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>네트워크 문제로 소속 정보를 읽지 못했습니다.<MoreInfo>다른 센터의 이력을 보지 않도록 이 화면을 잠급니다.</MoreInfo></div>
       <button type="button" onClick={() => onRetryOrganization?.()} className="mt-3 h-11 w-full font-bold"
         style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>다시 시도</button>
     </section>
@@ -32597,9 +32495,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
         {organizationUnknown && (
           <section className="mb-4" style={{ backgroundColor: WARN_S, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
             <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>소속 정보를 불러오지 못했습니다</h2>
-            <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-              연결이 회복되면 센터 기능이 다시 나타납니다. 기기에 저장된 일정과 회원 기록은 그대로 있습니다.
-            </p>
+            <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>연결이 회복되면 센터 기능이 다시 나타납니다.<MoreInfo>기기에 저장된 일정과 회원 기록은 그대로 있습니다.</MoreInfo></div>
             <button type="button" onClick={() => onRetryOrganization?.()} className="mt-3 h-11 w-full font-bold"
               style={{ borderRadius: 10, backgroundColor: CARD, color: INK, fontSize: TYPE.caption, border: `1px solid ${LINE}` }}>다시 시도</button>
           </section>
@@ -32786,9 +32682,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
                     </div>
                     {/* 재등록한 기존 회원도 여기 선다. 틀린 것이 아니라 "이번
                         달에 내게 새로 맡겨진 회원권" 이고, 그렇게 부른다. */}
-                    <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-                      새로 맡은 회원은 이번 달 내 담당으로 발급된 회원권 기준입니다 — 다시 끊은 기존 회원도 포함됩니다.
-                    </p>
+                    <div className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>새로 맡은 회원은 이번 달 내 담당으로 발급된 회원권 기준입니다<MoreInfo>다시 끊은 기존 회원도 포함됩니다.</MoreInfo></div>
                   </section>
 
                   {/* ── 챙길 회원 ─────────────────────────────────────────────
@@ -32854,9 +32748,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
                         })}
                       </div>
                     )}
-                    <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-                      재등록은 그 회원 앞으로 이번 달에 나간 다른 회원권입니다 — 담당이 바뀌었어도 셉니다.
-                    </p>
+                    <div className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>재등록은 그 회원 앞으로 이번 달에 나간 다른 회원권입니다<MoreInfo>담당이 바뀌었어도 셉니다.</MoreInfo></div>
                   </section>
                   </>
                 )}
@@ -33249,13 +33141,13 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
         {view === "app" && (
           <section style={sectionStyle}>
             <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center" style={{ borderRadius: 11, backgroundColor: TINT, color: BRAND }}><Activity size={18} /></span><div><h2 style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }}>PilaTeacher</h2><button type="button" onClick={() => { const next = diagnosticTapCount + 1; setDiagnosticTapCount(next); if (next >= 7) setShowLessonDiagnostics(true); }} className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}><RuntimeBuildLabel /></button></div></div>
-            <p className="mt-4" style={{ fontSize: TYPE.caption, lineHeight: 1.6, color: INK2 }}>회원 사진은 기기에 먼저 저장됩니다. 사진 클라우드 백업은 데이터 이관·백업에서 별도 동의 후 켤 수 있으며, 실제 완료 여부와 대기 수를 같은 화면에서 확인할 수 있습니다.</p>
+            <div className="mt-4" style={{ fontSize: TYPE.caption, lineHeight: 1.6, color: INK2 }}>회원 사진은 기기에 먼저 저장됩니다.<MoreInfo>사진 클라우드 백업은 데이터 이관·백업에서 별도 동의 후 켤 수 있으며, 실제 완료 여부와 대기 수를 같은 화면에서 확인할 수 있습니다.</MoreInfo></div>
             {showLessonDiagnostics && <div className="mt-4 rounded-lg p-3" style={{ backgroundColor: CANVAS, border: `1px solid ${LINE}` }}>
               <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK }}>AI 수업기록 진단</p>
               <div className="mt-1 flex items-center gap-2"><p className="min-w-0 flex-1" style={{ fontSize: TYPE.caption, color: SUB }}>상태 {aiRecording.status} · 대기 {diagnosticQueue.length}건</p><button type="button" onClick={clearDiagnosticQueue} disabled={!diagnosticQueue.length} className="min-h-11 shrink-0 rounded-lg px-3 text-caption font-extrabold disabled:opacity-40" style={{ backgroundColor: CARD, color: BAD, border: `1px solid ${LINE}` }}>대기 비우기</button></div>
               <p className="mt-1 break-all" style={{ fontSize: TYPE.caption, lineHeight: 1.45, color: SUB }}>Gateway: {aiProvider.getStatus().gatewayUrl || "미설정"}</p>
               <button type="button" aria-label="진단 보내기" disabled={diagnosticSending} onClick={sendRemoteDiagnostics} className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-lg text-xs font-extrabold text-white disabled:opacity-45" style={{ backgroundColor: BRAND }}>{diagnosticSending ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}진단 보내기</button>
-              <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.45, color: SUB }}>최근 진단 50건과 앱·기기 정보만 전송합니다. 음성·말한 내용은 보내지 않습니다.</p>
+              <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.45, color: SUB }}>최근 진단 50건과 앱·기기 정보만 전송합니다.<MoreInfo>음성·말한 내용은 보내지 않습니다.</MoreInfo></div>
               <div className="mt-3 rounded-lg p-2.5" style={{ backgroundColor: CARD, border: `1px solid ${LINE}` }}>
                 <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK }}>로그인 단계 진단</p>
                 {firstAuthFailure
@@ -41045,7 +40937,7 @@ export default function App() {
       {localPhotoWarning && <ScheduleBottomSheet title="원본 사진 저장 안내" subtitle="사진 기록을 안전하게 보관해 주세요" onClose={() => setLocalPhotoWarning(false)}>
         <div className="space-y-3">
           <p className="text-sm font-bold leading-relaxed" style={{ color: INK }}>{cloudBackupStatus.photoEnabled ? "원본 사진은 이 기기에 저장되고, 복구용 고화질 최적화본과 썸네일은 본인 계정에 백업됩니다. 백업 화면의 ‘사진 백업 대기’가 0장이 될 때까지 앱을 닫지 마세요." : LOCAL_PHOTO_NOTICE_MESSAGE}</p>
-          <p className="text-xs leading-relaxed" style={{ color: SUB }}>설정에서 ‘사진 포함 호환 백업’을 선택한 경우에만 JSON 파일에 사진이 포함됩니다. 사진 클라우드 백업을 켜지 않은 경우 앱 삭제·기기 변경·분실 시 사진을 복구하지 못할 수 있습니다.</p>
+          <div className="text-xs leading-relaxed" style={{ color: SUB }}>설정에서 ‘사진 포함 호환 백업’을 선택한 경우에만 JSON 파일에 사진이 포함됩니다.<MoreInfo>사진 클라우드 백업을 켜지 않은 경우 앱 삭제·기기 변경·분실 시 사진을 복구하지 못할 수 있습니다.</MoreInfo></div>
           <button type="button" onClick={() => setLocalPhotoWarning(false)} className="h-12 w-full text-sm font-extrabold text-white" style={{ borderRadius: 11, backgroundColor: BRAND }}>확인했습니다</button>
         </div>
       </ScheduleBottomSheet>}

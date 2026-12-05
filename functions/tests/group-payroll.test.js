@@ -157,3 +157,16 @@ test("an area manager who teaches gets a group payroll row -- 주은 부원장, 
   await assert.rejects(call("owner", "save", { locationId: "east", revision: 1, edits: [edit("owner", 1, 0)] }), { message: "group_payroll_instructor" },
     "대표 · FC매니저는 여전히 안 된다");
 });
+
+test("a deputy with the FC manager role still gets a group payroll row (2026-12-05 \"부원장 아직도 안 나옴\")", async () => {
+  const { call, data } = fixture();
+  data.set("memberships/studio_deputyfc", { organizationId: "studio", userId: "deputyfc", status: "active", role: "manager", locationIds: ["east"],
+    isDeputyDirector: true });
+  data.set("memberships/studio_plainfc", { organizationId: "studio", userId: "plainfc", status: "active", role: "manager", locationIds: ["east"] });
+  const listed = await call("owner", "list", { locationId: "east" });
+  assert.equal(listed.monthRates.deputyfc, 25000, "FC 권한이어도 부원장 단가");
+  const saved = await call("owner", "save", { locationId: "east", revision: 0, edits: [edit("deputyfc", 2, 0)] });
+  assert.deepEqual(saved.rows.find((row) => row.instructorId === "deputyfc"), { instructorId: "deputyfc", fullCount: 2, emptyCount: 0, fullRate: 25000 });
+  await assert.rejects(call("owner", "save", { locationId: "east", revision: 1, edits: [edit("plainfc", 1, 0)] }), { message: "group_payroll_instructor" },
+    "부원장이 아닌 FC 는 여전히 안 된다");
+});

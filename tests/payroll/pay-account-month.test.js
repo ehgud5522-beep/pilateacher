@@ -98,3 +98,17 @@ test("그룹 급여 칸: 총괄매니저도 선다 -- 소속 지점이면 그 �
   assert.deepEqual(people.map((person) => person.userId), ["home", "juen"], "총괄매니저인 부원장도 소속 지점 칸에 선다");
   assert.deepEqual(addable.map((person) => person.userId), ["area"], "다른 지점 총괄은 추가할 수 있고, FC · 대표는 아니다");
 });
+
+test("그룹 급여 칸: 부원장은 권한과 상관없이 선다 -- FC매니저 권한의 부원장도 (2026-12-05 대표 \"부원장 아직도 안 나옴\")", () => {
+  const instructors = [
+    { userId: "home", displayName: "가 소속", role: "instructor", status: "active", locationId: "towol" },
+    { userId: "deputyFc", displayName: "부원장(FC 권한)", role: "manager", status: "active", locationIds: ["towol"], isDeputyDirector: true },
+    { userId: "deputyFar", displayName: "부원장(다른 지점 FC)", role: "manager", status: "active", locationIds: ["bansong"], isDeputyDirector: true },
+    { userId: "fc", displayName: "FC", role: "manager", status: "active", locationIds: ["towol"] },
+    { userId: "boss", displayName: "대표", role: "owner", status: "active", locationId: "towol", isDeputyDirector: true },
+    { userId: "left", displayName: "퇴사 부원장", role: "manager", status: "inactive", locationIds: ["towol"], isDeputyDirector: true },
+  ];
+  const { people, addable } = groupPayrollPeople({ instructors, locationId: "towol" });
+  assert.deepEqual(people.map((person) => person.userId), ["home", "deputyFc"], "소속 지점이면 그 칸에");
+  assert.deepEqual(addable.map((person) => person.userId), ["deputyFar"], "다른 지점 부원장은 [추가] 에. 일반 FC · 대표 · 퇴사자는 아니다");
+});

@@ -56,11 +56,17 @@ export function listFcLessonMonths(organizationId, month) {
 }
 
 /** 지정 강사: 그 달 진행 · 캔슬 횟수 저장 = 제출. 확정 전까지 다시 저장할 수 있다. */
-export async function saveFcCounts(organizationId, instructorId, month, { done, cancel }, { uid }) {
+export async function saveFcCounts(organizationId, instructorId, month, { done, cancel, lessons = null }, { uid }) {
   const { doc, getFirestore, serverTimestamp, setDoc } = await load();
+  /* 일정 체크에서 온 제출이면 날짜도 (2026-12-05: FC 가 확정할 때 언제 했는지 본다). 직접 넣은 횟수는 날짜 없이. */
+  const dated = Array.isArray(lessons)
+    ? lessons.filter((row) => /^\d{4}-\d{2}-\d{2}$/.test(text(row?.date)) && ["done", "cancel"].includes(row?.status)).slice(0, 8)
+      .map((row) => ({ date: text(row.date), status: row.status }))
+    : null;
   await setDoc(doc(getFirestore(), "organizations", String(organizationId), "fcLessonMonths", fcLessonMonthId(instructorId, month)), {
     organizationId: String(organizationId), instructorId: String(instructorId), month: String(month),
     status: "submitted", done: count(done), cancel: count(cancel), submittedAt: serverTimestamp(),
+    ...(dated ? { lessons: dated } : {}),
     updatedBy: String(uid), updatedAt: serverTimestamp(),
   });
 }

@@ -48,3 +48,15 @@ test("화면: 회원 상세가 열릴 때 알림창, 동의가 빠졌으면 [동
   assert.match(app, /data-member-nudge-consent/);
   assert.match(app, /markMemberNudgeSeen\(member\?\.id\)/);
 });
+
+test("알림창은 담당 강사에게만 -- 대표 · 총괄 · 남의 회원은 안 뜬다", async () => {
+  const { isMemberNudgeAudience } = await import("../../src/features/records/record-nudges.js");
+  const member = { id: "m1", orgInstructorIds: ["t1"] };
+  assert.equal(isMemberNudgeAudience({ member, viewerId: "t1" }), true);
+  assert.equal(isMemberNudgeAudience({ member, viewerId: "t2" }), false);
+  assert.equal(isMemberNudgeAudience({ member, viewerId: "t1", ownerLevel: true }), false);
+  assert.equal(isMemberNudgeAudience({ member: { id: "m2", instructorIds: ["t2"] }, viewerId: "t2" }), true);
+  assert.equal(isMemberNudgeAudience({ member: { id: "m3" }, viewerId: "t1" }), false);
+  const app = readFileSync(new URL("../../src/App.jsx", import.meta.url), "utf8");
+  assert.match(app, /isMemberNudgeAudience\(\{ member, viewerId, ownerLevel: isOwnerLevelRole\(viewerRole\) \}\)/);
+});

@@ -7033,6 +7033,14 @@ describe("강사 FC 복지 수업료 -- 지점별 지정 · 횟수만 · 8회 ·
     await assertFails(setDoc(monthRef(users.instructor), counts(users.instructor, { fcUserId: users.manager })), "누구에게 했는지는 넣지 않는다");
   });
 
+  test("일정 체크에서 온 날짜 목록 -- 8개까지 (2026-12-05, FC 가 날짜를 보고 확정)", async () => {
+    await designate();
+    const lessons = (n) => Array.from({ length: n }, (_, index) => ({ date: `2026-11-${String(index + 1).padStart(2, "0")}`, status: index ? "done" : "cancel" }));
+    await assertSucceeds(setDoc(monthRef(users.instructor), counts(users.instructor, { lessons: lessons(4) })));
+    await assertFails(setDoc(monthRef(users.instructor), counts(users.instructor, { lessons: lessons(9) })), "9개");
+    await assertFails(setDoc(monthRef(users.instructor), counts(users.instructor, { lessons: "12.3 진행" })), "목록이 아님");
+  });
+
   test("확정은 앱 누구도 못 쓴다 (서버만) · 확정된 달은 강사가 못 고침 · 되돌림은 사무실 쪽 사유 · 횟수 그대로", async () => {
     await designate();
     await assertFails(setDoc(monthRef(users.owner), counts(users.owner, { status: "confirmed", confirmedBy: users.owner, confirmedAt: serverTimestamp() })));

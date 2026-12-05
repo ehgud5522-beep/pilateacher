@@ -2224,8 +2224,10 @@ service cloud.firestore {
         allow list: if salesMonthReadable(organizationId, resource.data.instructorId);
         allow create, update: if request.resource.data.keys().hasOnly([
               "organizationId", "instructorId", "month", "status", "done", "cancel", "updatedBy", "updatedAt",
-              "submittedAt", "confirmedBy", "confirmedAt", "snapshot", "reopenReason", "lastCheck"
+              "submittedAt", "confirmedBy", "confirmedAt", "snapshot", "reopenReason", "lastCheck", "lessons"
             ])
+          /* 일정 체크에서 온 날짜 목록 (2026-12-05, FC 가 확정할 때 본다) -- 한 달 상한 8. */
+          && (!("lessons" in request.resource.data) || (request.resource.data.lessons is list && request.resource.data.lessons.size() <= 8))
           && request.resource.data.organizationId == organizationId
           && request.resource.data.instructorId is string
           && salesMonthString(request.resource.data.month)

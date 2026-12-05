@@ -164,3 +164,14 @@ export function markMemberNudgeSeen(memberId, { now = Date.now(), store = global
   kept[text(memberId)] = today;
   try { store?.setItem(SEEN_KEY, JSON.stringify(kept)); } catch { /* 저장 못 해도 알림창은 닫힌다 -- 다음에 한 번 더 뜰 뿐 */ }
 }
+
+/**
+ * 독려 알림창은 그 회원 담당 강사에게만 (2026-12-05 대표: 대표 · 총괄이 회원을 열 때마다 뜨면 알림이 너무 많다).
+ * 담당 = 회원권 강사(orgInstructorIds) 또는 회원 문서 강사(instructorIds). 대표 · 총괄은 담당이어도 띄우지 않는다.
+ */
+export function isMemberNudgeAudience({ member, viewerId = "", ownerLevel = false }) {
+  const me = String(viewerId || "").trim();
+  if (ownerLevel || !me || !member) return false;
+  const ids = [...(Array.isArray(member.orgInstructorIds) ? member.orgInstructorIds : []), ...(Array.isArray(member.instructorIds) ? member.instructorIds : [])].map(String);
+  return ids.includes(me);
+}

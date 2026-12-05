@@ -436,7 +436,7 @@ import {
   recordActivityDocument, recordActivitySignature, recordBoardSummary, recordRowView,
 } from "./features/records/record-activity.js";
 import { beforeAfterBoard, shareInstructorView, shareMemberLabel } from "./features/records/before-after-board.js";
-import { beforeAfterNudge, lastSentAtOf, markMemberNudgeSeen, memberNudgeSeenToday, memberOpenNudges, MEMBER_NUDGE_CODE, recordNudge } from "./features/records/record-nudges.js";
+import { beforeAfterNudge, isMemberNudgeAudience, lastSentAtOf, markMemberNudgeSeen, memberNudgeSeenToday, memberOpenNudges, MEMBER_NUDGE_CODE, recordNudge } from "./features/records/record-nudges.js";
 import {
   ABSENT_DAYS, MEMBER_NOTE_DAYS, RADAR_URGENT_DAYS, RADAR_URGENT_REMAINING, RATE_MIN_SAMPLE,
   RADAR_EXPIRY_DAYS, RADAR_REMAINING_MAX, RATE_WINDOW_DAYS, interviewSections, isAttendanceSignal, radarPassLabel, radarSignalLabel, radarSummary, renewalRadar, renewalRateLabel,
@@ -449,7 +449,7 @@ import {
 import { MATCH_VIEW, PAIR, PAIR_VIEW, SALES_KIND_LABELS, isGroup, matchEntry, refundRangeMonths, salesRecordsOf, suggestionsFor } from "../functions/shared/sales-incentive.mjs";
 import { FC_LESSON_MONTHLY_CAP, FC_LESSON_RATE, fcLessonTotals, isDesignated as isFcDesignated } from "../functions/shared/fc-lessons.mjs";
 import { fcConfirmFailureText, fcCountErrors, myFcLessonView } from "./features/sales/fc-lesson-view.js";
-import { FC_MANAGER_LESSON_TITLE, FC_MANAGER_MEMBER_ID, FC_MANAGER_STATUS, fcManagerMonth, fcManagerPickerLine, fcManagerStatusOf } from "./features/sales/fc-manager-lessons.js";
+import { FC_MANAGER_LESSON_TITLE, FC_MANAGER_MEMBER_ID, FC_MANAGER_STATUS, fcManagerMonth, fcLessonDatesLine, fcManagerLessonDates, fcManagerPickerLine, fcManagerStatusOf, fcSubmitShrinks, fcUncheckedPast } from "./features/sales/fc-manager-lessons.js";
 import {
   listFcLessonMonths, readFcDesignation, readFcLessonMonth, reopenFcLessonMonth, saveFcCounts, saveFcDesignation,
 } from "./data/repositories/fc-lesson-repository.js";
@@ -3780,6 +3780,7 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
     setEditing(lesson);
   };
   const [editing, setEditing] = useState(null);
+  const fcUnchecked = useMemo(() => fcUncheckedPast(db?.schedule, todayISO()), [db?.schedule]);
   const [del, setDel] = useState(null);
   const [focusedMemberId, setFocusedMemberId] = useState(null);
   /* 유형 색은 계정에 함께 저장되는 설정값 — 없으면 기본 프리셋 */
@@ -4166,6 +4167,17 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
         </div>
       ) : null}
       <OwnerMessageBar message={ownerMessage} />
+      {/* 체크 안 한 FC매니저 수업 (2026-12-05 대표: 체크를 깜빡하지 않게). 지난 수업 중 [진행] / [캔슬] 을 안 누른 것 -- 누르면 첫 수업이 열린다. */}
+      {fcUnchecked.length ? (
+        <button type="button" data-fc-unchecked-banner={fcUnchecked.length}
+          onClick={() => { const first = fcUnchecked[0]; setCursor(first.date || todayISO()); setEditing(first); }}
+          className="flex min-h-10 w-full shrink-0 items-center gap-2 px-3 text-left" style={{ backgroundColor: WARN_S, borderBottom: `1px solid ${LINE}` }}>
+          <span className="min-w-0 flex-1 truncate text-sm font-extrabold" style={{ color: WARN }}>
+            체크 안 한 FC매니저 수업 {fcUnchecked.length}건 · 진행 / 캔슬을 눌러야 수업료가 나가요
+          </span>
+          <span className="shrink-0 text-xs font-extrabold" style={{ color: WARN }}>체크하기 ›</span>
+        </button>
+      ) : null}
       <DailySentenceBanner />
       {onSettings && <div className="flex shrink-0 justify-end px-2" style={{ backgroundColor: CARD, borderBottom: `1px solid ${LINE}` }}>
         <button type="button" ref={colorSettingsTriggerRef} onClick={() => setColorSettingsOpen(true)}
@@ -5159,7 +5171,10 @@ function ScheduleForm({ fcManagerOn = false, onFcChecked = null, onRepeatNextWee
                        이 수업을 뺀 그 달 체크 + 이번 체크. 확정은 원래대로 FC · 대표 · 총괄. */
                     const month = String(f.date || "").slice(0, 7);
                     const rest = fcManagerMonth(schedule, month, { excludeId: draft.id || "" });
-                    onFcChecked?.({ month, done: rest.done + (next === FC_MANAGER_STATUS.DONE ? 1 : 0), cancel: rest.cancel + (next === FC_MANAGER_STATUS.CANCEL ? 1 : 0) });
+                    /* 날짜도 같이 (FC 가 확정할 때 언제 했는지 본다) -- 이 수업은 방금 누른 값으로. */
+                    const withThis = (schedule || []).filter((lesson) => String(lesson?.id || "") !== String(draft.id || ""))
+                      .concat(next ? [{ id: draft.id, personal: true, title: FC_MANAGER_LESSON_TITLE, date: f.date, fcStatus: next }] : []);
+                    onFcChecked?.({ month, done: rest.done + (next === FC_MANAGER_STATUS.DONE ? 1 : 0), cancel: rest.cancel + (next === FC_MANAGER_STATUS.CANCEL ? 1 : 0), lessons: fcManagerLessonDates(withThis, month) });
                   }}
                   className="h-11 font-extrabold" data-fc-manager-status={value}
                   style={{ borderRadius: 10, fontSize: TYPE.body, backgroundColor: fcStatus === value ? color : CARD, color: fcStatus === value ? "#fff" : color, border: `1px solid ${color}` }}>
@@ -8363,7 +8378,9 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
   const consultClientId = consultContext.consultOn ? String(member?.orgClientId || "") : "";
   /* 독려 알림창 (2026-12-05 대표: "회원 동의 안 누른 · 수업기록 안 하는 · 비포애프터 안 보내는 강사들한테 그 회원 누를 때 독려 알림창").
      판정은 record-nudges.js (3번에 1번 · 한 달에 한 장, 동의는 서버 동의 카드와 같은 판정). 같은 회원은 하루 한 번. 막지 않는다. */
-  const nudgeClientId = consultContext.organizationId ? String(member?.orgClientId || "") : "";
+  /* 담당 강사에게만 (2026-12-05 대표: 대표 · 총괄 화면에는 띄우지 않는다). */
+  const nudgeClientId = consultContext.organizationId && isMemberNudgeAudience({ member, viewerId, ownerLevel: isOwnerLevelRole(viewerRole) })
+    ? String(member?.orgClientId || "") : "";
   useEffect(() => { if (nudgeClientId) consultContext.requestBeforeAfter?.(nudgeClientId); }, [nudgeClientId, consultContext]);
   const nudgeShare = nudgeClientId ? consultContext.beforeAfterFor?.(nudgeClientId) || null : null;
   const openNudges = useMemo(() => (nudgeClientId ? memberOpenNudges({
@@ -30712,7 +30729,8 @@ function FcLessonSection({ organization, currentUserId, month, initialState = nu
     if (errors.length) return;
     setBusy(true); setMessage("");
     try {
-      await saveFcCounts(organizationId, currentUserId, month, counts, { uid: currentUserId });
+      const sameAsSchedule = counts.done === scheduleCounts.done && counts.cancel === scheduleCounts.cancel && fromSchedule.scheduled > 0;
+      await saveFcCounts(organizationId, currentUserId, month, { ...counts, lessons: sameAsSchedule ? fcManagerLessonDates(schedule, month) : null }, { uid: currentUserId });
       setMessage("제출했어요. FC · 대표 · 총괄이 확인 뒤 확정해요.");
       await load();
     } catch (thrown) {
@@ -30741,7 +30759,7 @@ function FcLessonSection({ organization, currentUserId, month, initialState = nu
             일정 체크 · 진행 {fromSchedule.done}회 · 캔슬 {fromSchedule.cancel}회 · {salesWon(fromSchedule.totals.amount)}
           </p>
           <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: fromSchedule.uncheckedPast ? WARN : SUB }}>
-            이번 달 넣은 FC매니저 수업 {fromSchedule.scheduled}/{FC_LESSON_MONTHLY_CAP}회
+            이번 달 넣은 FC매니저 수업 {fromSchedule.scheduled}회 (최대 {FC_LESSON_MONTHLY_CAP}회 · 다 안 채워도 돼요)
             {fromSchedule.unchecked ? ` · 체크 안 함 ${fromSchedule.unchecked}회${fromSchedule.uncheckedPast ? ` (지난 수업 ${fromSchedule.uncheckedPast}회 -- 일정에서 진행 · 캔슬을 눌러 주세요)` : ""}` : ""}
           </p>
           {view.locked || !view.designated ? null : (
@@ -30826,6 +30844,10 @@ function FcLessonBoardSection({ organization, instructorId, month, currentUserId
         {over ? salesPill("warn", `${FC_LESSON_MONTHLY_CAP}회 넘음`) : null}
         {view.designated ? null : salesPill("warn", "이번 달 지정 강사 아님")}
       </div>
+      {/* 언제 했는지 (2026-12-05 대표: FC 가 날짜를 보고 확정). 일정 체크에서 온 제출만 날짜가 있다. */}
+      {fcLessonDatesLine(state.monthDoc?.lessons)
+        ? <p className="tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }} data-fc-board-dates>{fcLessonDatesLine(state.monthDoc.lessons)}</p>
+        : <p style={{ fontSize: TYPE.caption, color: FAINT }} data-fc-board-dates="none">날짜 없음 · 강사가 횟수만 직접 넣었어요</p>}
       {notice ? <p className="font-bold" style={{ fontSize: TYPE.caption, color: notice.tone === "good" ? GOOD : notice.tone === "bad" ? BAD : WARN }}>{notice.text}</p> : null}
       {view.locked ? (
         <div className="space-y-1.5">
@@ -32343,6 +32365,17 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
   const showPayroll = organization.ready
     && !organization.isLegacy
     && isOwnerLevelRole(organization.role);
+  /* 급여 정정 요청 건수 (2026-12-05 대표 "급여 집계 아래 따로, 15일 전에 확인만 하면 됨") -- 메뉴 이름 옆에 숫자. 못 읽으면 숫자 없이. */
+  const [payCorrectionCount, setPayCorrectionCount] = useState(0);
+  useEffect(() => {
+    if (!showPayroll || !organization.organizationId) { setPayCorrectionCount(0); return undefined; }
+    let alive = true;
+    const base = monthKey(todayISO());
+    toleratingReadFailure(listPayslipsForMonths(organization.organizationId, [base, shiftRatingMonth(base, -1)])).then((result) => {
+      if (alive) setPayCorrectionCount((result.items || []).filter((item) => item.status === "correction").length);
+    });
+    return () => { alive = false; };
+  }, [showPayroll, organization.organizationId]);
   /* 발급 내역도 대표만 본다. 급여 집계와 같은 조건을 쓴다 -- 둘 다 센터 전체를
      보는 화면이라 경계가 같아야 하고, 한쪽만 바꾸면 다음 사람이 왜 다른지
      알 수 없다. */
@@ -32702,7 +32735,8 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
       ...(showPayroll ? [{ key: "executive-pay", title: "간부 인센", description: "점장 · 부원장 · 팀장", Icon: ClipboardList }] : []),
       ...(showPayroll ? [{ key: "payroll", title: "급여 집계", description: "지점별 최종 명세", Icon: ArrowUpRight }] : []),
       /* 급여명세서 답 (2026-12-05 대표 "급여 정정 요청 탭 칸도 따로"). 강사가 [정정 요청]을 보내면 맨 위에 선다. */
-      ...(showPayroll ? [{ key: "pay-corrections", title: "급여 정정 요청", description: "명세서 답 · 정정 사유", Icon: ClipboardList }] : []),
+      ...(showPayroll ? [{ key: "pay-corrections", title: payCorrectionCount ? `급여 정정 요청 ${payCorrectionCount}건` : "급여 정정 요청",
+        description: payCorrectionCount ? "15일 전에 확인해 주세요" : "명세서 답 · 15일 전 확인", Icon: ClipboardList }] : []),
       /* 발급 내역도 대표만 본다 -- 센터 전체의 매출은 한 사람의 것이 아니다. */
       ...(showIssues ? [{ key: "issues", title: "발급 내역", description: "이달 판매", Icon: Ticket }] : []),
     ] },
@@ -38294,14 +38328,23 @@ export default function App() {
   }, [organizationRoster, organizationContext.organizationId, account?.id]);
   /* 일정 체크 → FC 복지 수업 횟수 자동 제출 (2026-12-05 대표 "FC 수업하고 나면 급여 집계에 자동으로, 따로 표기").
      급여 집계는 FC 복지 수업료를 따로 한 줄로 이미 센다(extra-pay.mjs fc_lessons) -- FC · 대표 · 총괄이 확정하면 금액이 들어간다. */
-  const syncFcFromSchedule = useCallback(async ({ month, done, cancel }) => {
+  const syncFcFromSchedule = useCallback(async ({ month, done, cancel, lessons = null }) => {
     const organizationId = organizationContext.organizationId;
     if (!organizationId || !account?.id || !/^\d{4}-\d{2}$/.test(String(month || ""))) return;
     try {
       const current = await readFcLessonMonth(organizationId, account.id, month);
       if (current?.status === "confirmed") { setToast({ ok: false, msg: `${Number(month.slice(5, 7))}월 FC 복지 수업은 이미 확정돼서 횟수가 바뀌지 않아요 · FC에게 되돌림을 요청해 주세요` }); return; }
-      if (Number(current?.done) === done && Number(current?.cancel) === cancel && current?.status === "submitted") return;
-      await saveFcCounts(organizationId, account.id, month, { done: Math.min(done, FC_LESSON_MONTHLY_CAP), cancel: Math.min(cancel, Math.max(0, FC_LESSON_MONTHLY_CAP - done)) }, { uid: account.id });
+      if (Number(current?.done) === done && Number(current?.cancel) === cancel && current?.status === "submitted"
+        && fcLessonDatesLine(current?.lessons) === fcLessonDatesLine(lessons)) return;
+      /* 이미 낸 횟수보다 줄어들면 묻는다 (2026-12-05: FC 일정은 그 기기에만 있다 -- 새 폰 · 다른 기기에서 덜 세서 덮어쓰지 않게). */
+      if (fcSubmitShrinks(current, { done, cancel })) {
+        const before = (Number(current.done) || 0) + (Number(current.cancel) || 0);
+        const ok = typeof window !== "undefined" && window.confirm(`이미 낸 FC 복지 수업은 ${before}회(진행 ${Number(current.done) || 0} · 캔슬 ${Number(current.cancel) || 0})예요.
+이 기기 일정 체크는 ${done + cancel}회(진행 ${done} · 캔슬 ${cancel})라 줄어들어요.
+정말 줄일까요?`);
+        if (!ok) { setToast({ ok: true, msg: `FC 복지 수업 횟수는 ${before}회 그대로 뒀어요` }); return; }
+      }
+      await saveFcCounts(organizationId, account.id, month, { done: Math.min(done, FC_LESSON_MONTHLY_CAP), cancel: Math.min(cancel, Math.max(0, FC_LESSON_MONTHLY_CAP - done)), lessons }, { uid: account.id });
       setToast({ ok: true, msg: `FC 복지 수업 진행 ${done}회 · 캔슬 ${cancel}회 제출 · FC 확정 뒤 급여에 들어가요` });
     } catch (error) {
       const code = String(error?.code || "unknown");

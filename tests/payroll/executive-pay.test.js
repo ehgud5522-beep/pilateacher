@@ -160,3 +160,22 @@ test("고를 사람: 점장 · 팀장 · 메인 보너스는 그 지점 소속�
   assert.match(screen, /value=\{branch\.managerId\} people=\{people\}/, "점장은 그 지점 목록");
   assert.match(screen, /people=\{branchCandidates\(people, location\.id\)\} deputies=\{deputyCandidates\(people\)\}/);
 });
+
+test("메인 보너스는 간부 인센과 따로 칸 (2026-12-05 대표 '간부 인센과 메인 인센 따로 표기')", () => {
+  const lines = [
+    { code: "exec_deputy", amount: 100000, state: "confirmed", locationId: "daebang" },
+    { code: "exec_bonus", amount: 50000, state: "confirmed", locationId: "daebang" },
+  ];
+  const statement = branchPayStatementsOf({ branches: [], extraLines: lines, homeLocationId: "daebang" });
+  const dae = statement.branches[0];
+  assert.equal(dae.parts.executive, 100000);
+  assert.equal(dae.parts.mainBonus, 50000);
+  assert.equal(dae.gross, 150000, "합계는 그대로");
+  const again = branchStatementFromSnapshot(branchStatementSnapshot(statement)).branches[0];
+  assert.equal(again.parts.mainBonus, 50000, "확정 스냅샷에도 따로 남는다");
+  assert.equal(again.extras, 150000);
+  const csv = payStatementCsv({ month: "2026-12", status: "open", rows: [{ name: "주은", statement }], nameOfLocation: () => "대방점" });
+  const [head, row] = csv.replace(/^﻿/, "").split(/\r?\n/).map((line) => line.split(","));
+  assert.equal(Number(row[head.indexOf("메인 보너스")]), 50000);
+  assert.equal(Number(row[head.indexOf("간부 인센")]), 100000);
+});

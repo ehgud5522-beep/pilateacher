@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFile } from "node:fs/promises";
+import {
+  FC_MANAGER_LESSON_TITLE, FC_MANAGER_STATUS, fcManagerMonth, fcManagerPickerLine, isFcManagerLesson,
+} from "../../src/features/sales/fc-manager-lessons.js";
+
+/* 2026-12-05 대표: "FC매니저 수업 넣기", "월 8회로 횟수 제한 표시", "수업했는지 안 했는지 체크 꼭, 규칙대로 수업료". */
+
+const fc = (id, date, fcStatus) => ({ id, date, start: "10:00", personal: true, title: FC_MANAGER_LESSON_TITLE, ...(fcStatus ? { fcStatus } : {}) });
+
+test("FC매니저 수업만 센다 -- 상담 · 휴무 · 회원 수업은 아니다", () => {
+  assert.equal(isFcManagerLesson(fc("a", "2026-12-01")), true);
+  assert.equal(isFcManagerLesson({ personal: true, title: "상담" }), false);
+  assert.equal(isFcManagerLesson({ title: FC_MANAGER_LESSON_TITLE }), false);
+});
+
+test("그 달 진행 · 캔슬 · 체크 안 함, 수업료는 진행 25,000 · 캔슬 15,000", () => {
+  const schedule = [
+    fc("a", "2026-12-01", FC_MANAGER_STATUS.DONE), fc("b", "2026-12-02", FC_MANAGER_STATUS.DONE), fc("c", "2026-12-03", FC_MANAGER_STATUS.CANCEL),
+    fc("d", "2026-12-04"), fc("e", "2026-12-20"), fc("z", "2026-11-30", FC_MANAGER_STATUS.DONE),
+    { id: "x", date: "2026-12-01", personal: true, title: "상담" },
+  ];
+  const month = fcManagerMonth(schedule, "2026-12", { today: "2026-12-05" });
+  assert.equal(month.scheduled, 5);
+  assert.equal(month.done, 2);
+  assert.equal(month.cancel, 1);
+  assert.equal(month.unchecked, 2);
+  assert.equal(month.uncheckedPast, 1, "지난 수업 중 체크 안 한 것만");
+  assert.equal(month.totals.amount, 2 * 25000 + 15000, "체크 안 한 수업은 수업료에 없다");
+  assert.equal(month.remaining, 3);
+});
+
+test("월 8회 -- 다 차면 표시가 바뀌고, 고치는 수업은 빼고 센다", () => {
+  const schedule = Array.from({ length: 8 }, (_, index) => fc(`l${index}`, `2026-12-${String(index + 1).padStart(2, "0")}`));
+  const full = fcManagerMonth(schedule, "2026-12");
+  assert.equal(full.full, true);
+  assert.equal(fcManagerPickerLine(full), "이번 달 8/8회 · 다 찼어요");
+  const editing = fcManagerMonth(schedule, "2026-12", { excludeId: "l0" });
+  assert.equal(editing.full, false);
+  assert.equal(fcManagerPickerLine(fcManagerMonth(schedule.slice(0, 3), "2026-12")), "이번 달 3/8회 · 회원권에서 빠지지 않아요");
+});
+
+test("화면: 회원 선택 맨 위 · 진행/캔슬 체크 · FC 복지 수업에 일정 체크대로 넣기", async () => {
+  const app = await readFile(new URL("../../src/App.jsx", import.meta.url), "utf8");
+  assert.match(app, /value: FC_MANAGER_MEMBER_ID/);
+  assert.match(app, /data-fc-manager-check/);
+  assert.match(app, /data-fc-from-schedule/);
+  /* 체크하면 그 달 FC 횟수로 자동 제출 -- 확정은 FC · 대표 · 총괄 (2026-12-05 "FC 수업하고 나면 급여 집계에 자동으로") */
+  assert.match(app, /onFcChecked\?\.\(\{ month, done: rest\.done/);
+  assert.match(app, /saveFcCounts\(organizationId, account\.id, month/);
+  assert.match(app, /fcStatus: fcManagerPicked \? \(fcOverride \? fcOverride\.fcStatus : fcStatus\)/);
+});

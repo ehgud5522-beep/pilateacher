@@ -1751,6 +1751,22 @@ exports.beforeAfterSharing = onCall({ region: "asia-northeast3", timeoutSeconds:
     throw new HttpsError(error.httpsCode || "unavailable", details.reasonCode, { reasonCode: details.reasonCode, stage: details.stage, errorCode: details.errorCode });
   }
 });
+/* 급여명세서 알림 (2026-12-05 대표 "확정 뒤 강사에게 급여명세서 보내기 · 강사가 모두 맞음 or 정정 요청").
+   보내면 강사 알림함 + 푸시, 정정 요청이면 대표 · 총괄 알림함. 못 보내도 명세서는 그대로 (payslip-notify.js). */
+exports.notifyPayslip = onDocumentWritten({ document: "organizations/{organizationId}/payslips/{payslipId}", region: "asia-northeast3" }, async (event) => {
+  const { createPayslipNotifier } = require("./payslip-notify");
+  const notifier = createPayslipNotifier({
+    firestore, isOwnerLevel,
+    push: (target) => pushToTeacher(firestore, teacherMessaging, target, { log: logger, stamp: () => FieldValue.serverTimestamp() }),
+    log: (level, name, fields) => logger[level]?.(name, fields),
+  });
+  const result = await notifier.handle({
+    organizationId: event.params.organizationId, payslipId: event.params.payslipId,
+    before: event.data?.before?.exists ? event.data.before.data() : null,
+    after: event.data?.after?.exists ? event.data.after.data() : null,
+  });
+  if (result.kind !== "none") logger.info("payslip_notified", { feature: "payslip", organizationId: event.params.organizationId, correlationId: String(event.params.payslipId).slice(-8), ...result });
+});
 exports.notifyBeforeAfterShare = onDocumentWritten({ document: "beforeAfterShares/{shareId}", region: "asia-northeast3" }, async (event) => {
   const { notifyShare } = require("./before-after-notifications");
   const { getMessaging } = require("firebase-admin/messaging");

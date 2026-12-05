@@ -19,6 +19,8 @@ export const INBOX_KIND = Object.freeze({
   MEMBER_CONDITION: "member_condition",
   /* 금요일 "이번 주 확정 안 된 수업" (2026-12-05, functions/src/weekly-unsettled.js) -- 강사 것은 누르면 확정할 수업 목록, 대표 · 총괄 요약은 읽음만. */
   WEEKLY_UNSETTLED: "weekly_unsettled", WEEKLY_UNSETTLED_SUMMARY: "weekly_unsettled_summary",
+  /* 급여명세서 (2026-12-05, functions/src/payslip-notify.js) -- 강사: 받은 명세서(그 달 내 급여), 대표 · 총괄: 정정 요청. */
+  PAYSLIP_SENT: "payslip_sent", PAYSLIP_CORRECTION: "payslip_correction",
 });
 
 export const INBOX_COPY = Object.freeze({

@@ -7826,63 +7826,78 @@ function MemberPassProgress({ journey }) {
  * 급여카테고리와 회당 금액은 강사 앱에만 있다 -- 회원 투영에는 그 칸이 가지
  * 않는다 (member-view.js 의 금지 목록). 없으면 그 줄을 그리지 않는다.
  */
+/* 만료까지 남은 날 (2026-12-05 대표 "만료일 강조"). 오늘이면 0, 지났으면 음수. 날짜가 없으면 null. */
+export function daysUntilExpiry(isoDay, today = todayISO()) {
+  if (!isoDay || !today) return null;
+  const at = Date.parse(`${String(isoDay).slice(0, 10)}T00:00:00Z`);
+  const now = Date.parse(`${String(today).slice(0, 10)}T00:00:00Z`);
+  return Number.isFinite(at) && Number.isFinite(now) ? Math.round((at - now) / 86400000) : null;
+}
+const expiryTag = (days) => (days == null ? "" : days > 0 ? `D-${days}` : days === 0 ? "오늘 만료" : "만료됨");
+const expiryInk = (days) => (days == null ? SUB : days <= 7 ? BAD : days <= 30 ? WARN : INK);
+
 function PassCard({ card, onEdit, sessionUpWindow = null }) {
   const next = card.nextDeduct !== NEXT_DEDUCT.NONE;
   const ended = card.group === PASS_GROUP.ENDED;
+  const days = ended ? null : daysUntilExpiry(card.expiresOn);
   return (
     <div style={{
-      padding: 11, borderRadius: 10, backgroundColor: CARD,
+      padding: 13, borderRadius: 12, backgroundColor: CARD,
       border: `1px solid ${next ? BRAND : LINE}`, opacity: ended ? 0.72 : 1,
     }}>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <p className="truncate" style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK }}>
+          <p className="truncate" style={{ fontSize: TYPE.title, fontWeight: 700, color: INK }}>
             {card.name || "이름 없는 회원권"}
           </p>
           <div className="mt-1 flex flex-wrap items-center gap-1">
             {card.categoryLabel ? (
-              <span style={{ padding: "1px 6px", borderRadius: 5, backgroundColor: CANVAS, fontSize: TYPE.caption, color: INK2 }}>
+              <span style={{ padding: "1px 6px", borderRadius: 5, backgroundColor: CANVAS, fontSize: TYPE.body, color: INK2 }}>
                 {card.categoryLabel}
               </span>
             ) : null}
             {card.isDuet ? (
-              <span style={{ padding: "1px 6px", borderRadius: 5, backgroundColor: LAVENDER_S, fontSize: TYPE.caption, color: INK2 }}>
+              <span style={{ padding: "1px 6px", borderRadius: 5, backgroundColor: LAVENDER_S, fontSize: TYPE.body, color: INK2 }}>
                 {card.partnerName ? `${card.partnerName}님과 함께` : "함께 쓰는 회원권"}
               </span>
             ) : null}
             {/* 다음 수업에서 여기서 빠진다. 고른 것은 lesson-settlement 이고
                 이 표시는 그 결과를 그대로 받는다 -- 다시 고르지 않는다. */}
             {next ? (
-              <span style={{ padding: "1px 6px", borderRadius: 5, backgroundColor: TINT, fontSize: TYPE.caption, fontWeight: 700, color: BRAND_D }}>
+              <span style={{ padding: "1px 6px", borderRadius: 5, backgroundColor: TINT, fontSize: TYPE.body, fontWeight: 700, color: BRAND_D }}>
                 {NEXT_DEDUCT_LABEL[card.nextDeduct] || "다음 차감"}
               </span>
             ) : null}
             {ended && card.endedReason ? (
-              <span style={{ padding: "1px 6px", borderRadius: 5, backgroundColor: CANVAS, fontSize: TYPE.caption, color: SUB }}>
+              <span style={{ padding: "1px 6px", borderRadius: 5, backgroundColor: CANVAS, fontSize: TYPE.body, color: SUB }}>
                 {card.endedReason}
               </span>
             ) : null}
           </div>
         </div>
         <div className="shrink-0 text-right">
-          <p className="tabular-nums" style={{ fontSize: TYPE.body, lineHeight: 1.1, fontWeight: 750, color: ended ? SUB : card.remaining <= 3 ? BAD : BRAND }}>
-            {card.remaining}<span style={{ fontSize: TYPE.caption, fontWeight: 600 }}>/{card.issued}회</span>
+          <p className="tabular-nums" style={{ fontSize: TYPE.display, lineHeight: 1.1, fontWeight: 800, color: ended ? SUB : card.remaining <= 3 ? BAD : BRAND }}>
+            {card.remaining}<span style={{ fontSize: TYPE.body, fontWeight: 600 }}>/{card.issued}회</span>
           </p>
-          <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>
+          <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.body, color: SUB }}>
             정규 {card.regularLeft} · 서비스 {card.serviceLeft}
           </p>
         </div>
       </div>
-      <div className="mt-2 flex items-center gap-2" style={{ borderTop: `1px solid ${LINE}`, paddingTop: 7 }}>
-        <span className="tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>
+      <div className="mt-2 flex flex-wrap items-center gap-2" style={{ borderTop: `1px solid ${LINE}`, paddingTop: 8 }}>
+        <span className="tabular-nums" data-pass-expiry style={{ fontSize: TYPE.title, fontWeight: 800, color: ended ? SUB : expiryInk(days) }}>
           만료 {card.expiresOn ? ymd(card.expiresOn) : "미설정"}
         </span>
+        {expiryTag(days) ? (
+          <span className="shrink-0 tabular-nums" data-pass-expiry-tag style={{ padding: "2px 8px", borderRadius: 999, fontSize: TYPE.body, fontWeight: 800,
+            color: "#fff", backgroundColor: days <= 7 ? BAD : days <= 30 ? WARN : BRAND }}>{expiryTag(days)}</span>
+        ) : null}
         {card.unitPrice ? (
-          <span className="tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>· 회당 ₩{won(card.unitPrice)}</span>
+          <span className="tabular-nums" style={{ fontSize: TYPE.body, color: SUB }}>· 회당 ₩{won(card.unitPrice)}</span>
         ) : null}
         {onEdit ? (
           <button type="button" onClick={() => onEdit(card)} className="ml-auto shrink-0"
-            style={{ fontSize: TYPE.caption, fontWeight: 700, color: BRAND }}>정보 수정</button>
+            style={{ fontSize: TYPE.body, fontWeight: 700, color: BRAND }}>정보 수정</button>
         ) : null}
       </div>
       {/* 세션업 기간. **강사도 본다** -- 늘릴 수 있는 사람은 대표와 FC매니저
@@ -7900,7 +7915,7 @@ function PassCard({ card, onEdit, sessionUpWindow = null }) {
           뒤집으면 예측이 깨진다) 여기서 말한다. 푸는 길은 만료일 변경이다. */}
       {card.expiryOrderWarning ? (
         <p className="mt-2 rounded-lg px-2.5 py-1.5" style={{
-          backgroundColor: WARN_S, fontSize: TYPE.caption, lineHeight: 1.5, color: INK,
+          backgroundColor: WARN_S, fontSize: TYPE.body, lineHeight: 1.5, color: INK,
         }}>{card.expiryOrderWarning}</p>
       ) : null}
     </div>
@@ -8310,7 +8325,7 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
     <div ref={layoutRootRef} className="relative flex h-full min-h-0 flex-col" style={{ backgroundColor: PAGE }}>
       <header className="flex shrink-0 items-center" style={{ height: 52, padding: "0 8px", backgroundColor: CARD, borderBottom: `1px solid ${LINE}` }}>
         <button type="button" onClick={onBack} aria-label="회원 목록" className="pt-member-back flex h-11 w-11 items-center justify-center" style={{ color: SUB }}><ChevronLeft size={19} /></button>
-        <div className="min-w-0 flex-1"><div className="flex min-w-0 items-center gap-2"><h1 className="truncate" style={{ fontSize: TYPE.title, fontWeight: 600, color: INK }}>{member.name || "이름 미입력"}</h1>{member.isSample === true && <span className="shrink-0 rounded-full px-2 py-0.5 text-caption font-bold" style={{ backgroundColor: TINT, color: BRAND_D, border: `1px solid ${RING}` }}>예시</span>}</div><p style={{ fontSize: TYPE.caption, color: SUB }}>{isHold(member) ? "홀딩" : isEnded(member) ? "종료" : "활성"}{singleInstructorMode ? "" : ` · 담당 ${member.instructor || "미지정"}`}</p></div>
+        <div className="min-w-0 flex-1"><div className="flex min-w-0 items-center gap-2"><h1 className="truncate" style={{ fontSize: TYPE.title, fontWeight: 600, color: INK }}>{member.name || "이름 미입력"}</h1>{member.isSample === true && <span className="shrink-0 rounded-full px-2 py-0.5 text-body font-bold" style={{ backgroundColor: TINT, color: BRAND_D, border: `1px solid ${RING}` }}>예시</span>}</div><p style={{ fontSize: TYPE.body, color: SUB }}>{isHold(member) ? "홀딩" : isEnded(member) ? "종료" : "활성"}{singleInstructorMode ? "" : ` · 담당 ${member.instructor || "미지정"}`}</p></div>
       </header>
       <main ref={scrollContainerRef} data-member-detail-scroll className="pt-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden" style={{ padding: "8px 12px calc(18px + max(env(safe-area-inset-bottom, 0px), 12px))" }}>
         <div data-member-detail-content className="min-w-0 max-w-full space-y-2">
@@ -8318,119 +8333,24 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
           <section ref={firstSummaryRef} data-member-section="status" style={{ ...sectionStyle, padding: "10px 12px", backgroundColor: statusSurface, borderColor: statusInk }}>
             <div className="grid min-w-0 grid-cols-3 gap-2">
               {[
-                ["잔여", `${detailStatus.remaining}회`, true],
-                ["다음 예약", detailStatus.nextLesson ? formatMemberLessonDate(detailStatus.nextLesson.date) : "없음", false],
-                ["만료", detailStatus.expiry ? formatMemberLessonDate(detailStatus.expiry) : "없음", false],
-              ].map(([label, value, strong]) => (
-                <div key={label} className="min-w-0">
-                  <p className="text-caption font-bold" style={{ color: SUB }}>{label}</p>
-                  <p className="mt-0.5 truncate font-extrabold tabular-nums" style={{ fontSize: strong ? TYPE.heading : TYPE.body, lineHeight: 1.25, color: strong ? statusInk : INK }}>{value}</p>
+                ["잔여", `${detailStatus.remaining}회`, statusInk, ""],
+                ["다음 예약", detailStatus.nextLesson ? formatMemberLessonDate(detailStatus.nextLesson.date) : "없음", INK, ""],
+                /* 만료일 강조 (2026-12-05 대표): 잔여와 같은 크기, 가까우면 색 · D-day. */
+                ["만료", detailStatus.expiry ? formatMemberLessonDate(detailStatus.expiry) : "없음", expiryInk(daysUntilExpiry(detailStatus.expiry)), expiryTag(daysUntilExpiry(detailStatus.expiry))],
+              ].map(([label, value, ink, tag]) => (
+                <div key={label} className="min-w-0" data-member-status={label}>
+                  <p className="font-bold" style={{ fontSize: TYPE.body, color: SUB }}>{label}</p>
+                  <p className="mt-0.5 truncate font-extrabold tabular-nums" style={{ fontSize: TYPE.heading, lineHeight: 1.25, color: ink }}>{value}</p>
+                  {tag ? <p className="truncate font-extrabold tabular-nums" style={{ fontSize: TYPE.body, color: ink }}>{tag}</p> : null}
                 </div>
               ))}
             </div>
-            {pendingSessionCount > 0 && <p className="mt-2 text-caption font-extrabold" style={{ color: WARN }}>확인할 수업 기록 {pendingSessionCount}건</p>}
-            {MEMBER_DETAIL_BODY_CARD && detailStatus.risk !== "normal" && bodyPhotoSurface.latest && bodyPhotoSurface.daysSinceLatest !== null && <p className="mt-1.5 text-caption font-medium tabular-nums" style={{ color: INK2, opacity: 0.78 }}>최근 체형사진 · {bodyPhotoSurface.daysSinceLatest}일 전</p>}
+            {pendingSessionCount > 0 && <p className="mt-2 text-body font-extrabold" style={{ color: WARN }}>확인할 수업 기록 {pendingSessionCount}건</p>}
+            {MEMBER_DETAIL_BODY_CARD && detailStatus.risk !== "normal" && bodyPhotoSurface.latest && bodyPhotoSurface.daysSinceLatest !== null && <p className="mt-1.5 text-body font-medium tabular-nums" style={{ color: INK2, opacity: 0.78 }}>최근 체형사진 · {bodyPhotoSurface.daysSinceLatest}일 전</p>}
           </section>
-          {/* 회원 앱 취소 횟수 · 추가 (2026-11-07). 센터 회원 상세와 같은 줄이다. */}
-          {cancelGrant ? <section data-member-section="cancel-grant" style={sectionStyle}>{cancelGrant}</section> : null}
-          <MemberAiSummaryCard member={member} sessions={lessonSessions} onConsult={consultClientId ? runConsultPoints : null} />
-          {/* 이 회원이 우리와 얼마나 왔는가. 이번 회원권만으로는 답할 수 없는
-              질문이고, 재등록 상담에서 필요한 것은 그쪽이다. */}
-          {hasJourney(journey) ? (
-            <section data-member-section="journey" style={sectionStyle}>
-              <MemberPassProgress journey={journey} />
-            </section>
-          ) : null}
-          <section ref={recentCardRef} data-member-section="next-preparation" aria-label="다음 수업 준비" style={sectionStyle}>
-            <div className="mb-2 flex min-w-0 items-center gap-2">{/* AI 요약 카드가 있는 계정에서는 반짝이 표시를 뺀다 -- AI 표시는 그 카드 하나로. */}{consultContext.consentOn ? null : <Sparkles size={14} className="shrink-0" style={{ color: BRAND_D }} />}<h2 className="min-w-0 flex-1 truncate text-sm font-extrabold" style={{ color: INK }}>다음 수업 준비</h2>{latestLessonSession?.source === "ai" && <span className="shrink-0 text-caption font-bold" style={{ color: BRAND_D }}>AI 요약 · {formatMemberLessonDate(latestLessonSession.date)}{latestLessonSession.confirmationState !== "confirmed" ? " · 확인 필요" : ""}</span>}</div>
-            <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] gap-x-2 gap-y-2"><span className="text-caption font-bold" style={{ color: SUB }}>지난 수업</span><span className="min-w-0 break-words text-xs font-bold" style={{ color: INK2 }}>{latestLessonSession ? `${formatMemberLessonDate(latestLessonSession.date)} · ${latestLessonRepresentative.display}` : "기록 없음"}</span><span className="text-caption font-bold" style={{ color: SUB }}>다음 확인</span><span className="min-w-0 break-words text-xs font-bold" style={{ color: BRAND_D }}>{preparation.next}</span></div>
-            {hasMemoryOverview && <details className="mt-2 min-w-0 border-t pt-2" style={{ borderColor: LINE }}><summary className="cursor-pointer list-none text-caption font-bold" style={{ color: SUB }}>변화·회원 반응 자세히 보기</summary><div className="mt-2 grid min-w-0 grid-cols-[72px_minmax(0,1fr)] gap-2"><span className="text-caption font-bold" style={{ color: SUB }}>변화</span><span className="break-words text-xs" style={{ color: INK2 }}>{preparation.change}</span><span className="text-caption font-bold" style={{ color: SUB }}>회원 반응</span><span className="break-words text-xs" style={{ color: INK2 }}>{preparation.reaction}</span></div></details>}
-          </section>
-          {/* 차감 달력 (2026-11-30): 아래 "수업 기록" 은 이 기기에서 쓴 기록이라 기기마다 다르다 -- 달력은 센터 원장이라 어디서나 같다. */}
-          {loadDeductions ? <DeductionCalendar load={() => loadDeductions(member)} loadKey={String(member?.orgClientId || member?.id || "")} viewerId={viewerId} recordedDates={historyRecordedDates} /> : null}
-          <section data-member-section="lesson-history" style={sectionStyle}>
-            <div className="mb-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><h2 className="min-w-0 flex-1 text-sm font-extrabold" style={{ color: INK }}>수업 기록</h2><span className="shrink-0 text-caption tabular-nums" style={{ color: SUB }}>수업 {historySessions.length}건{pendingSessionCount ? ` · 확인 필요 ${pendingSessionCount}` : ""}{lessonCounts.reserved ? ` · 예약 ${lessonCounts.reserved}` : ""}</span>{pendingSessionCount > 0 && <button type="button" disabled={Boolean(saving)} onClick={async () => { for (const session of lessonSessions.filter((item) => item.confirmationState !== "confirmed")) await confirmSessionRecords(session); }} className="shrink-0 text-caption font-extrabold" style={{ color: BRAND_D }}>모두 확인</button>}</div>
-            {historySessions.length === 0 ? <div className="py-2"><p className="text-xs font-extrabold" style={{ color: INK }}>아직 수업 기록이 없습니다</p><p className="mt-1 text-xs leading-relaxed" style={{ color: SUB }}>수업이 끝나면 기록하기를 눌러<br />10초만 말해보세요.</p><p className="mb-2 mt-4 text-caption font-bold" style={{ color: SUB }}>이렇게 정리됩니다</p><LessonHistorySessionRow session={ONBOARD_SAMPLE_SESSION} variant="preview" /></div> : <div className="min-w-0 space-y-2">{historyVisibility.rows.map((session) => {
-              const pendingItem = pendingByLesson.get(String(session.lesson?.id || session.key));
-              const state = pendingItem ? pendingLessonState(pendingItem) : { key: "confirmed", label: "확인 완료", action: "" };
-              const pendingRecords = session.records.filter((note) => note?.lessonRecord && note.lessonRecord.stage !== "confirmed_record");
-              const reviewable = pendingRecords.length === 1 && pendingRecords[0]?.lessonRecord?.structuredDraft;
-              return <LessonHistorySessionRow key={session.key} session={session} sessions={historySessions} status={state} disabled={Boolean(saving)} onOpenSheet={(item) => onOpenLesson?.(item.lesson?.id || item.key)} onConfirm={() => reviewable ? openRecordReview(pendingRecords[0]) : confirmSessionRecords(session)} />;
-            })}{(historyVisibility.hidden > 0 || historyExpanded) && <button type="button" onClick={() => setHistoryExpanded((value) => !value)} className="h-10 w-full text-xs font-extrabold" style={{ borderRadius: 9, backgroundColor: CANVAS, color: BRAND_D }}>{historyExpanded ? "접기" : `이전 기록 더보기 · ${historyVisibility.hidden}건`}</button>}</div>}
-            {unresolvedLessonRows.length > 0 && <details className="mt-2 min-w-0 border-t pt-2" style={{ borderColor: LINE }}><summary className="cursor-pointer list-none text-xs font-extrabold" style={{ color: BRAND_D }}>미처리 수업 {unresolvedLessonRows.length}건</summary><div className="mt-2 min-w-0 space-y-2">{unresolvedLessonRows.map((session) => {
-              const pendingItem = pendingByLesson.get(String(session.lesson?.id || session.key));
-              return <LessonHistorySessionRow key={session.key} session={session} sessions={unresolvedLessonRows} status={pendingLessonState(pendingItem)} disabled={Boolean(saving)} onOpenSheet={(item) => onOpenLesson?.(item.lesson?.id || item.key)} onConfirm={() => confirmSessionRecords(session)} />;
-            })}</div></details>}
-            {/* ── 센터에 기록된 수업 ─────────────────────────────────────
-                위의 기록은 **이 기기의 일정**에서 온다. 대표 기기에는 대표가
-                가르친 수업만 있어서, 다른 강사의 회원을 열면 0건이 뜬다 --
-                권한이 아니라 화면이 센터를 안 읽은 것이다.
-
-                읽기만 한다. 규칙이 이미 그렇게 되어 있다: lessonNotes 의
-                update 는 작성한 강사만 통과한다. 여기서 쓰기를 부르지 않는다. */}
-            {centre ? (
-              <details className="mt-2 min-w-0 border-t pt-2" style={{ borderColor: LINE }}>
-                <summary className="cursor-pointer list-none text-xs font-extrabold" style={{ color: BRAND_D }}>
-                  센터 수업 기록 · {centreSummary}
-                </summary>
-                <div className="mt-2 min-w-0 space-y-2">
-                  {centre.rows.length === 0 ? (
-                    <p style={{ fontSize: TYPE.caption, color: SUB }}>
-                      {centre.errorCode
-                        ? "센터 기록을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요."
-                        : "센터에 기록된 수업이 없습니다."}
-                    </p>
-                  ) : null}
-                  {centre.rows.slice(0, 20).map((row) => (
-                    <div key={row.lessonId} style={{ padding: "8px 9px", borderRadius: 8, backgroundColor: CANVAS }}>
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="tabular-nums" style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK }}>
-                          {row.startsAt ? ymd(isoDayOf(row.startsAt)) : "날짜 없음"}
-                        </span>
-                        {row.duet ? <span style={{ fontSize: TYPE.caption, color: SUB }}>듀엣</span> : null}
-                        {row.attendance && ATTENDANCE_LABEL[row.attendance]
-                          ? <span style={{ fontSize: TYPE.caption, color: SUB }}>{ATTENDANCE_LABEL[row.attendance]}</span>
-                          : null}
-                      </div>
-                      <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: INK2 }}>
-                        수업 강사: {row.taughtByName || "강사 미지정"}
-                      </p>
-                      {row.memberNote ? (
-                        <>
-                          <p className="mt-1 whitespace-pre-wrap break-words" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: INK }}>
-                            {row.memberNote}
-                          </p>
-                          {/* 가르친 강사와 쓴 강사가 다를 수 있다 -- 인수인계
-                              뒤에 그렇다. 그때만 따로 적는다. */}
-                          {row.writtenByOther ? (
-                            <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>
-                              작성 강사: {row.wroteByName || "강사 미지정"}
-                            </p>
-                          ) : null}
-                        </>
-                      ) : null}
-                    </div>
-                  ))}
-                  <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-                    센터 기록은 보기만 합니다. 고치는 것은 그 수업을 쓴 강사입니다.
-                  </p>
-                </div>
-              </details>
-            ) : null}
-          </section>
-          {MEMBER_DETAIL_BODY_CARD && <section data-member-management-card="posture" data-member-section="posture" className="min-w-0 max-w-full" style={{ ...sectionStyle, overflow: "hidden", backgroundColor: CARD }}>
-            <div className="flex min-w-0 items-center gap-2"><h2 className="min-w-0 flex-1 text-sm font-extrabold" style={{ color: INK }}>체형 변화</h2>{bodyPhotoSurface.assessmentCount > 0 && <><span className="shrink-0 text-caption tabular-nums" style={{ color: SUB }}>체형기록 {bodyPhotoSurface.assessmentCount}회 · 최근 {formatMemberLessonDate(bodyPhotoSurface.latestDate)}</span><button type="button" onClick={() => onAssess?.({ mode: "history" })} className="shrink-0 text-caption font-bold" style={{ color: BRAND_D }}>전체 보기</button></>}</div>
-            {bodyPhotoSurface.state === "empty" ? <div className="mt-3 rounded-xl p-3 text-center" style={{ backgroundColor: CANVAS }}><span className="mx-auto flex h-16 w-16 items-center justify-center rounded-xl" style={{ backgroundColor: CARD, color: BRAND }}><Camera size={22} /></span><p className="mt-2 text-xs font-bold" style={{ color: INK }}>지금 찍어두면 나중에 변화를 보여줄 수 있습니다.</p><p className="mt-1 text-caption" style={{ color: INK2 }}>첫 수업 전에 사진 한 장 남겨두면 나중에 변화를 비교할 수 있습니다.</p><button type="button" onClick={() => onAssess?.({ mode: "new" })} className="mt-3 h-10 w-full text-xs font-extrabold text-white" style={{ borderRadius: 9, backgroundColor: BRAND }}>첫 사진 촬영</button></div> : bodyPhotoSurface.state === "comparison" ? <>
-              <div data-body-photo-pair-view={bodyPhotoSurface.view} className="mt-3 grid min-w-0 grid-cols-2 gap-2 overflow-hidden">
-                {[{ label: "Before", photo: bodyPhotoSurface.before, date: bodyPhotoSurface.beforeDate }, { label: "Latest", photo: bodyPhotoSurface.latest, date: bodyPhotoSurface.latestDate }].map((item) => <div key={item.label} className="min-w-0"><div className="aspect-[3/4] w-full overflow-hidden rounded-xl" style={{ backgroundColor: PHOTO }}>{item.photo?.src ? <img src={item.photo.src} alt={`${postureViewLabel(bodyPhotoSurface.view)} ${item.label}`} className="h-full w-full object-cover" /> : <span className="flex h-full w-full items-center justify-center" style={{ color: FAINT }}><Camera size={20} /></span>}</div><p className="mt-1 truncate text-center text-caption font-bold tabular-nums" style={{ color: INK2 }}>{formatMemberLessonDate(item.date)}</p></div>)}
-              </div>
-              <p className="mt-2 text-center text-caption font-bold tabular-nums" style={{ color: INK2 }}>{bodyPhotoSurface.comparisonElapsedDays}일간 변화 · 체형기록 {bodyPhotoSurface.assessmentCount}회 · 사진 {bodyPhotoSurface.photoCount}장</p>
-              <button type="button" onClick={openBodyPhotoCard} className="mt-3 h-10 w-full text-xs font-extrabold text-white" style={{ borderRadius: 9, backgroundColor: BRAND }}>비교 카드 만들어 보내기</button>
-            </> : <div className="mt-3"><div className="grid min-w-0 grid-cols-2 gap-2 overflow-hidden"><div className="min-w-0"><div className="aspect-[3/4] w-full overflow-hidden rounded-xl" style={{ backgroundColor: PHOTO }}>{bodyPhotoSurface.latest?.src ? <img src={bodyPhotoSurface.latest.src} alt={`${postureViewLabel(bodyPhotoSurface.view)} 현재 사진`} className="h-full w-full object-cover" /> : <span className="flex h-full w-full items-center justify-center" style={{ color: FAINT }}><Camera size={20} /></span>}</div><p className="mt-1 truncate text-center text-caption font-bold tabular-nums" style={{ color: INK2 }}>{formatMemberLessonDate(bodyPhotoSurface.latestDate)}</p></div><button type="button" onClick={() => onAssess?.({ mode: "new" })} className="flex aspect-[3/4] min-w-0 flex-col items-center justify-center rounded-xl" style={{ border: `1px dashed ${LINE}`, backgroundColor: CANVAS, color: BRAND_D }}><Plus size={20} /><span className="mt-1 text-xs font-bold">다음 촬영</span></button></div><p className="mt-2 break-words text-center text-caption leading-relaxed" style={{ color: INK2 }}>{bodyPhotoSurface.sameDayOnly ? "같은 날 촬영한 기록만 있습니다. 다른 날짜에 한 번 더 촬영하면 변화를 비교할 수 있습니다." : "한두 달 뒤 같은 자세로 한 번 더 촬영하면 변화를 비교할 수 있습니다."}</p><p className="mt-1 text-center text-caption tabular-nums" style={{ color: SUB }}>체형기록 {bodyPhotoSurface.assessmentCount}회 · 사진 {bodyPhotoSurface.photoCount}장</p></div>}
-            {resumableAssessment && <button type="button" onClick={() => onAssess?.({ mode: "resume", assessmentId: resumableAssessment.id })} className="mt-2 h-10 w-full text-xs font-bold" style={{ borderRadius: 9, backgroundColor: CANVAS, color: BRAND_D }}>진행 중 분석 이어가기</button>}
-          </section>}
-          <details data-member-management-card="membership" style={{ ...sectionStyle, padding: 0, overflow: "hidden", backgroundColor: TINT, borderColor: "#D5D1EB" }}>
-            <summary aria-label="이용권·결제 관리 카드 열기" className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-3.5 py-3"><span className="min-w-0 flex-1"><span className="block truncate text-sm font-extrabold" style={{ color: INK }}>이용권·결제</span><span className="mt-0.5 block truncate text-caption" style={{ color: SUB }}>{passCards ? passCards.summary : `${member.passName || "이용권 없음"} · 잔여 ${left(member)}회 (정규 ${num(member.regular)} · 서비스 ${num(member.service)}) · ${member.contractEnd ? ymd(member.contractEnd) : "만료일 미설정"}`}</span></span><ChevronDown size={16} style={{ color: SUB }} /></summary>
+          {/* 이용권 · 결제는 잔여 바로 아래 (2026-12-05 대표 "회원 탭에서 이용권 결제 칸 잔여 바로 아래에"). 전에는 수업 기록 · 체형 아래 맨 끝. */}
+          <details open data-member-management-card="membership" style={{ ...sectionStyle, padding: 0, overflow: "hidden", backgroundColor: TINT, borderColor: "#D5D1EB" }}>
+            <summary aria-label="이용권·결제 관리 카드 열기" className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-3.5 py-3"><span className="min-w-0 flex-1"><span className="block truncate font-extrabold" style={{ fontSize: TYPE.title, color: INK }}>이용권·결제</span><span className="mt-0.5 block truncate" style={{ fontSize: TYPE.body, color: SUB }}>{passCards ? passCards.summary : `${member.passName || "이용권 없음"} · 잔여 ${left(member)}회 (정규 ${num(member.regular)} · 서비스 ${num(member.service)}) · ${member.contractEnd ? ymd(member.contractEnd) : "만료일 미설정"}`}</span></span><ChevronDown size={16} style={{ color: SUB }} /></summary>
             <div data-member-management-content="membership" style={{ padding: "0 12px 12px" }}>
           {/* 바깥 카드가 이미 같은 색의 틀이다 -- 안에서 다시 테두리를 두르면 상자 속 상자가 된다. */}
           <section data-member-section="membership" style={{ padding: "2px 2px 4px" }}>
@@ -8444,7 +8364,7 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
             {passCards ? (
               <>
                 {passCards.active.length === 0 && passCards.ended.length === 0 ? (
-                  <p style={{ fontSize: TYPE.caption, color: SUB }}>센터에 등록된 회원권이 없습니다.</p>
+                  <p style={{ fontSize: TYPE.body, color: SUB }}>센터에 등록된 회원권이 없습니다.</p>
                 ) : null}
                 {passCards.active.length ? (
                   <div className="space-y-2">
@@ -8463,20 +8383,20 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
                         {onHandoverPass ? (
                           <button type="button" onClick={() => onHandoverPass(card.passId)}
                             className="mt-1 h-9 w-full font-bold" style={{
-                              borderRadius: 8, backgroundColor: CANVAS, color: INK2, fontSize: TYPE.caption,
+                              borderRadius: 8, backgroundColor: CANVAS, color: INK2, fontSize: TYPE.body,
                             }}>담당 변경</button>
                         ) : null}
                       </Guard>
                     ))}
                   </div>
                 ) : (
-                  <p style={{ fontSize: TYPE.caption, color: SUB }}>지금 쓸 수 있는 회원권이 없습니다.</p>
+                  <p style={{ fontSize: TYPE.body, color: SUB }}>지금 쓸 수 있는 회원권이 없습니다.</p>
                 )}
                 {/* 끝난 것은 접어 둔다. 재등록 상담에는 필요하지만, 펼쳐 두면
                     지금 쓰는 회원권이 그 아래로 밀린다. */}
                 {passCards.ended.length ? (
                   <details className="mt-2">
-                    <summary className="cursor-pointer list-none" style={{ fontSize: TYPE.caption, fontWeight: 700, color: BRAND_D }}>
+                    <summary className="cursor-pointer list-none" style={{ fontSize: TYPE.body, fontWeight: 700, color: BRAND_D }}>
                       종료된 회원권 {passCards.ended.length}장
                     </summary>
                     <div className="mt-2 space-y-2">
@@ -8486,18 +8406,18 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
                     </div>
                   </details>
                 ) : null}
-                <div className="mt-3 grid grid-cols-2 gap-2">{[["최근 수업일", recentLesson ? `${md(recentLesson.date)} ${recentLesson.start}` : "수업 이력 없음"], ["다음 예약일", next ? `${md(next.date)} ${next.start}` : "예약 없음"]].map(([k,v]) => <div key={k} style={{ padding: "8px 9px", borderRadius: 8, backgroundColor: CARD }}><p style={{ fontSize: TYPE.caption, color: SUB }}>{k}</p><p className="mt-0.5 truncate tabular-nums" style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK }}>{v}</p></div>)}</div>
+                <div className="mt-3 grid grid-cols-2 gap-2">{[["최근 수업일", recentLesson ? `${md(recentLesson.date)} ${recentLesson.start}` : "수업 이력 없음"], ["다음 예약일", next ? `${md(next.date)} ${next.start}` : "예약 없음"]].map(([k,v]) => <div key={k} style={{ padding: "8px 9px", borderRadius: 8, backgroundColor: CARD }}><p style={{ fontSize: TYPE.body, color: SUB }}>{k}</p><p className="mt-0.5 truncate tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }}>{v}</p></div>)}</div>
               </>
             ) : (
               <>
-            <div className="flex items-start gap-3"><div className="min-w-0 flex-1"><p style={{ fontSize: TYPE.caption, color: SUB }}>현재 이용권</p><p className="mt-0.5 truncate" style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }}>{member.passName || "이용권 없음"}</p></div><div className="text-right"><p className="tabular-nums" style={{ fontSize: TYPE.display, lineHeight: 1, fontWeight: 750, color: left(member) <= 3 ? BAD : BRAND }}>{left(member)}<span style={{ fontSize: TYPE.caption }}>회 남음</span></p><p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}>정규 {num(member.regular)} · 서비스 {num(member.service)}</p></div></div>
-            <div className="mt-3 grid grid-cols-2 gap-2">{[["누적 등록 횟수", membership.registeredTotal ? `${membership.registeredTotal}회` : "미등록"], ["이용권 만료일", member.contractEnd ? ymd(member.contractEnd) : "미설정"], ["회원 회당 금액", memberUnit ? `₩${won(memberUnit)}` : "결제 내역 없음"], ["최근 수업일", recentLesson ? `${md(recentLesson.date)} ${recentLesson.start}` : "수업 이력 없음"], ["다음 예약일", next ? `${md(next.date)} ${next.start}` : "예약 없음"]].map(([k,v]) => <div key={k} style={{ padding: "8px 9px", borderRadius: 8, backgroundColor: CARD }}><p style={{ fontSize: TYPE.caption, color: SUB }}>{k}</p><p className="mt-0.5 truncate tabular-nums" style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK }}>{v}</p></div>)}</div>
-            {membership.needsLegacyReview && <p className="mt-2" style={{ padding: "8px 9px", borderRadius: 8, backgroundColor: WARN_S, color: WARN, fontSize: TYPE.caption, lineHeight: 1.45 }}>잔여 합계가 누적 등록 횟수보다 큽니다. 기존 데이터 확인이 필요하며 자동으로 수정하지 않았습니다.</p>}
+            <div className="flex items-start gap-3"><div className="min-w-0 flex-1"><p style={{ fontSize: TYPE.body, color: SUB }}>현재 이용권</p><p className="mt-0.5 truncate" style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }}>{member.passName || "이용권 없음"}</p></div><div className="text-right"><p className="tabular-nums" style={{ fontSize: TYPE.display, lineHeight: 1, fontWeight: 750, color: left(member) <= 3 ? BAD : BRAND }}>{left(member)}<span style={{ fontSize: TYPE.body }}>회 남음</span></p><p className="mt-1" style={{ fontSize: TYPE.body, color: SUB }}>정규 {num(member.regular)} · 서비스 {num(member.service)}</p></div></div>
+            <div className="mt-3 grid grid-cols-2 gap-2">{[["누적 등록 횟수", membership.registeredTotal ? `${membership.registeredTotal}회` : "미등록"], ["이용권 만료일", member.contractEnd ? ymd(member.contractEnd) : "미설정"], ["회원 회당 금액", memberUnit ? `₩${won(memberUnit)}` : "결제 내역 없음"], ["최근 수업일", recentLesson ? `${md(recentLesson.date)} ${recentLesson.start}` : "수업 이력 없음"], ["다음 예약일", next ? `${md(next.date)} ${next.start}` : "예약 없음"]].map(([k,v]) => <div key={k} style={{ padding: "8px 9px", borderRadius: 8, backgroundColor: CARD }}><p style={{ fontSize: TYPE.body, color: SUB }}>{k}</p><p className="mt-0.5 truncate tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }}>{v}</p></div>)}</div>
+            {membership.needsLegacyReview && <p className="mt-2" style={{ padding: "8px 9px", borderRadius: 8, backgroundColor: WARN_S, color: WARN, fontSize: TYPE.body, lineHeight: 1.45 }}>잔여 합계가 누적 등록 횟수보다 큽니다. 기존 데이터 확인이 필요하며 자동으로 수정하지 않았습니다.</p>}
               </>
             )}
-            {canViewSettlement && !organizationMode && <div className="mt-2 flex items-center gap-2" style={{ padding: "8px 9px", borderRadius: 8, backgroundColor: CARD }}><span className="min-w-0 flex-1"><span className="block" style={{ fontSize: TYPE.caption, color: SUB }}>강사 정산 단가</span><span className="block text-xs font-bold tabular-nums" style={{ color: INK }}>₩{won(settlementUnit)}{Number(member.payRate) > 0 ? "" : " · 센터 기본"}</span></span><button type="button" onClick={openRate} style={{ fontSize: TYPE.caption, fontWeight: 700, color: BRAND }}>단가 수정</button></div>}
+            {canViewSettlement && !organizationMode && <div className="mt-2 flex items-center gap-2" style={{ padding: "8px 9px", borderRadius: 8, backgroundColor: CARD }}><span className="min-w-0 flex-1"><span className="block" style={{ fontSize: TYPE.body, color: SUB }}>강사 정산 단가</span><span className="block text-sm font-bold tabular-nums" style={{ color: INK }}>₩{won(settlementUnit)}{Number(member.payRate) > 0 ? "" : " · 센터 기본"}</span></span><button type="button" onClick={openRate} style={{ fontSize: TYPE.body, fontWeight: 700, color: BRAND }}>단가 수정</button></div>}
             {/* 회당 금액 설명은 기기 이용권(개인 모드) 화면에만 -- 센터 회원권 카드에는 그 숫자가 없다. */}
-            {!passCards && <div className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.45, color: SUB }}>회원 회당 금액은 총 결제액을 정규 유료 횟수로 나눕니다.<MoreInfo>할인은 결제액에 반영하고 서비스 횟수는 제외합니다.</MoreInfo></div>}
+            {!passCards && <div className="mt-2" style={{ fontSize: TYPE.body, lineHeight: 1.45, color: SUB }}>회원 회당 금액은 총 결제액을 정규 유료 횟수로 나눕니다.<MoreInfo>할인은 결제액에 반영하고 서비스 횟수는 제외합니다.</MoreInfo></div>}
             {/* 센터 소속이면 이 버튼을 내지 않는다.
 
                 이 카드의 잔여·만료일·이용권 이름은 **센터 회원권에서 온다**
@@ -8509,44 +8429,142 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
                 센터 회원권은 대표가 [잔여 조정], 대표·FC매니저가 [만료일]
                 로 고친다. 그 길에는 원장 기록이 남는다. */}
             {organizationMode ? (
-              <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
+              <p className="mt-2" style={{ fontSize: TYPE.body, lineHeight: 1.5, color: SUB }}>
                 잔여와 만료일은 센터 회원권에서 옵니다. 바꾸려면 대표에게 요청해 주세요.
               </p>
             ) : (
-              <button type="button" onClick={openMembership} className="mt-2 h-10 w-full text-xs font-bold" style={{ borderRadius: 8, backgroundColor: BRAND, color: "#fff" }}>이용권 수정</button>
+              <button type="button" onClick={openMembership} className="mt-2 h-10 w-full text-sm font-bold" style={{ borderRadius: 8, backgroundColor: BRAND, color: "#fff" }}>이용권 수정</button>
             )}
           </section>
           {/* 센터 소속이면 이 칸의 값(기기 결제 · 홀딩 · 담당 이력)이 대개 비어 있다 -- 센터 이력은 더보기 → 회원 관리의
               회원 상세가 원장으로 보여 준다. 빈 칸만 세우지 않는다. 정보 수정은 아래 "기본정보" 에도 있다. */}
-          {(!organizationMode || (member.payments || []).length > 0 || holdHistory.length > 0 || (member.instructorHistory || []).length > 0 || isInactive(member) || isHold(member)) && <Section title={organizationMode ? "이 기기의 변경 이력" : "이용권 변경 이력 및 상세 설정"} action={organizationMode ? null : <button type="button" onClick={openMembership} style={{ fontSize: TYPE.caption, fontWeight: 700, color: BRAND }}>관리</button>}>
-            {(member.payments || []).length ? member.payments.slice(0, 4).map((p) => <div key={p.id || `${p.date}-${p.amount}`} className="flex items-center gap-2" style={{ padding: "7px 0", borderTop: `1px solid ${LINE}` }}><span className="min-w-0 flex-1"><span className="block truncate" style={{ fontSize: TYPE.caption, color: INK2 }}>{ymd(p.date)} · {p.name || p.passName || "이용권"}</span>{p.kind === "adjustment" && <span className="block truncate" style={{ fontSize: TYPE.caption, color: SUB }}>잔여 {p.before?.remaining}회 → {p.after?.remaining}회 · 총 {p.before?.total}회 → {p.after?.total}회</span>}</span><span className="tabular-nums" style={{ fontSize: TYPE.caption, fontWeight: 600, color: INK }}>{p.kind === "adjustment" ? "수정" : `${num(p.count || p.sessions)}회`}</span></div>) : <p style={{ fontSize: TYPE.caption, color: SUB }}>저장된 변경 이력이 없습니다</p>}
-            {holdHistory.slice(0, 4).map((h) => <div key={h.id} className="flex items-center gap-2" style={{ padding: "7px 0", borderTop: `1px solid ${LINE}`, backgroundColor: CANVAS }}><span style={{ padding: "2px 6px", borderRadius: 5, color: INK2, fontSize: TYPE.caption, fontWeight: 600 }}>홀딩</span><span className="min-w-0 flex-1 truncate" style={{ fontSize: TYPE.caption, color: INK2 }}>{ymd(h.startDate)} ~ {ymd(h.releasedAt || h.endDate)}{h.extendDays ? ` · ${h.extendDays}일 멈춤(만료일 뒤로)` : ""}</span></div>)}
-            {(member.instructorHistory || []).slice(0, 3).map((entry) => <div key={entry.id || entry.date} className="flex gap-2" style={{ padding: "7px 0", borderTop: `1px solid ${LINE}` }}><span style={{ fontSize: TYPE.caption, color: SUB }}>담당 변경</span><span className="min-w-0 flex-1 truncate" style={{ fontSize: TYPE.caption, color: INK2 }}>{ymd(entry.date)} · {entry.before || "미지정"} → {entry.after || "미지정"}</span></div>)}
-            {isHold(member) && <div className="mt-2 flex items-start gap-2" style={{ padding: "9px 10px", borderRadius: 8, backgroundColor: CANVAS }}><AlertCircle size={14} className="mt-0.5 shrink-0" style={{ color: SUB }} /><p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: INK2 }}>{ymd(member.holdFrom)} ~ {ymd(member.holdUntil)}{member.holdReason ? ` · ${member.holdReason}` : ""}</p></div>}
-            {isInactive(member) && <button type="button" onClick={async () => { const saved = await onReactivate?.(member.id); if (saved !== false) onBack?.(); }} className="mt-2 h-11 w-full rounded-lg text-xs font-extrabold text-white" style={{ backgroundColor: BRAND }}>활성으로 되돌리기</button>}
-            <div className="mt-2 flex gap-2"><button type="button" onClick={openEdit} style={{ flex: 1, height: 42, borderRadius: 8, border: `1px solid ${LINE}`, color: INK2, fontSize: TYPE.caption, fontWeight: 600 }}>정보 수정</button>{organizationMode ? null : isHold(member) ? <button type="button" onClick={() => { if (!releaseArmed) { setReleaseArmed(true); return; } const releasedAt = todayISO(); onPatch({ status: "active", holdFrom: "", holdUntil: "", holdReason: "", holdHistory: [{ id: uid(), startDate: member.holdFrom, endDate: member.holdUntil, releasedAt, reason: member.holdReason, extendDays: num(member.holdExtendDays), createdAt: releasedAt }, ...holdHistory] }); setReleaseArmed(false); }} style={{ flex: 1.35, height: 42, borderRadius: 8, border: `1px solid ${releaseArmed ? BRAND : LINE}`, backgroundColor: releaseArmed ? TINT : CARD, color: BRAND_D, fontSize: TYPE.caption, fontWeight: 600 }}>{releaseArmed ? "한 번 더 눌러 홀딩 해제" : "홀딩 해제"}</button> : <button type="button" onClick={() => { setHold({ start: todayISO(), end: shift(todayISO(), 14), reason: "", extend: true }); setSheet("hold"); }} style={{ flex: 1, height: 42, borderRadius: 8, border: `1px solid ${LINE}`, color: BRAND_D, fontSize: TYPE.caption, fontWeight: 600 }}>홀딩 설정</button>}</div>
+          {(!organizationMode || (member.payments || []).length > 0 || holdHistory.length > 0 || (member.instructorHistory || []).length > 0 || isInactive(member) || isHold(member)) && <Section title={organizationMode ? "이 기기의 변경 이력" : "이용권 변경 이력 및 상세 설정"} action={organizationMode ? null : <button type="button" onClick={openMembership} style={{ fontSize: TYPE.body, fontWeight: 700, color: BRAND }}>관리</button>}>
+            {(member.payments || []).length ? member.payments.slice(0, 4).map((p) => <div key={p.id || `${p.date}-${p.amount}`} className="flex items-center gap-2" style={{ padding: "7px 0", borderTop: `1px solid ${LINE}` }}><span className="min-w-0 flex-1"><span className="block truncate" style={{ fontSize: TYPE.body, color: INK2 }}>{ymd(p.date)} · {p.name || p.passName || "이용권"}</span>{p.kind === "adjustment" && <span className="block truncate" style={{ fontSize: TYPE.body, color: SUB }}>잔여 {p.before?.remaining}회 → {p.after?.remaining}회 · 총 {p.before?.total}회 → {p.after?.total}회</span>}</span><span className="tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>{p.kind === "adjustment" ? "수정" : `${num(p.count || p.sessions)}회`}</span></div>) : <p style={{ fontSize: TYPE.body, color: SUB }}>저장된 변경 이력이 없습니다</p>}
+            {holdHistory.slice(0, 4).map((h) => <div key={h.id} className="flex items-center gap-2" style={{ padding: "7px 0", borderTop: `1px solid ${LINE}`, backgroundColor: CANVAS }}><span style={{ padding: "2px 6px", borderRadius: 5, color: INK2, fontSize: TYPE.body, fontWeight: 600 }}>홀딩</span><span className="min-w-0 flex-1 truncate" style={{ fontSize: TYPE.body, color: INK2 }}>{ymd(h.startDate)} ~ {ymd(h.releasedAt || h.endDate)}{h.extendDays ? ` · ${h.extendDays}일 멈춤(만료일 뒤로)` : ""}</span></div>)}
+            {(member.instructorHistory || []).slice(0, 3).map((entry) => <div key={entry.id || entry.date} className="flex gap-2" style={{ padding: "7px 0", borderTop: `1px solid ${LINE}` }}><span style={{ fontSize: TYPE.body, color: SUB }}>담당 변경</span><span className="min-w-0 flex-1 truncate" style={{ fontSize: TYPE.body, color: INK2 }}>{ymd(entry.date)} · {entry.before || "미지정"} → {entry.after || "미지정"}</span></div>)}
+            {isHold(member) && <div className="mt-2 flex items-start gap-2" style={{ padding: "9px 10px", borderRadius: 8, backgroundColor: CANVAS }}><AlertCircle size={14} className="mt-0.5 shrink-0" style={{ color: SUB }} /><p style={{ fontSize: TYPE.body, lineHeight: 1.5, color: INK2 }}>{ymd(member.holdFrom)} ~ {ymd(member.holdUntil)}{member.holdReason ? ` · ${member.holdReason}` : ""}</p></div>}
+            {isInactive(member) && <button type="button" onClick={async () => { const saved = await onReactivate?.(member.id); if (saved !== false) onBack?.(); }} className="mt-2 h-11 w-full rounded-lg text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>활성으로 되돌리기</button>}
+            <div className="mt-2 flex gap-2"><button type="button" onClick={openEdit} style={{ flex: 1, height: 42, borderRadius: 8, border: `1px solid ${LINE}`, color: INK2, fontSize: TYPE.body, fontWeight: 600 }}>정보 수정</button>{organizationMode ? null : isHold(member) ? <button type="button" onClick={() => { if (!releaseArmed) { setReleaseArmed(true); return; } const releasedAt = todayISO(); onPatch({ status: "active", holdFrom: "", holdUntil: "", holdReason: "", holdHistory: [{ id: uid(), startDate: member.holdFrom, endDate: member.holdUntil, releasedAt, reason: member.holdReason, extendDays: num(member.holdExtendDays), createdAt: releasedAt }, ...holdHistory] }); setReleaseArmed(false); }} style={{ flex: 1.35, height: 42, borderRadius: 8, border: `1px solid ${releaseArmed ? BRAND : LINE}`, backgroundColor: releaseArmed ? TINT : CARD, color: BRAND_D, fontSize: TYPE.body, fontWeight: 600 }}>{releaseArmed ? "한 번 더 눌러 홀딩 해제" : "홀딩 해제"}</button> : <button type="button" onClick={() => { setHold({ start: todayISO(), end: shift(todayISO(), 14), reason: "", extend: true }); setSheet("hold"); }} style={{ flex: 1, height: 42, borderRadius: 8, border: `1px solid ${LINE}`, color: BRAND_D, fontSize: TYPE.body, fontWeight: 600 }}>홀딩 설정</button>}</div>
           </Section>}
             </div>
           </details>
+          {/* 회원 앱 취소 횟수 · 추가 (2026-11-07). 센터 회원 상세와 같은 줄이다. */}
+          {cancelGrant ? <section data-member-section="cancel-grant" style={sectionStyle}>{cancelGrant}</section> : null}
+          <MemberAiSummaryCard member={member} sessions={lessonSessions} onConsult={consultClientId ? runConsultPoints : null} />
+          {/* 이 회원이 우리와 얼마나 왔는가. 이번 회원권만으로는 답할 수 없는
+              질문이고, 재등록 상담에서 필요한 것은 그쪽이다. */}
+          {hasJourney(journey) ? (
+            <section data-member-section="journey" style={sectionStyle}>
+              <MemberPassProgress journey={journey} />
+            </section>
+          ) : null}
+          <section ref={recentCardRef} data-member-section="next-preparation" aria-label="다음 수업 준비" style={sectionStyle}>
+            <div className="mb-2 flex min-w-0 items-center gap-2">{/* AI 요약 카드가 있는 계정에서는 반짝이 표시를 뺀다 -- AI 표시는 그 카드 하나로. */}{consultContext.consentOn ? null : <Sparkles size={14} className="shrink-0" style={{ color: BRAND_D }} />}<h2 className="min-w-0 flex-1 truncate text-sm font-extrabold" style={{ color: INK }}>다음 수업 준비</h2>{latestLessonSession?.source === "ai" && <span className="shrink-0 text-body font-bold" style={{ color: BRAND_D }}>AI 요약 · {formatMemberLessonDate(latestLessonSession.date)}{latestLessonSession.confirmationState !== "confirmed" ? " · 확인 필요" : ""}</span>}</div>
+            <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] gap-x-2 gap-y-2"><span className="text-body font-bold" style={{ color: SUB }}>지난 수업</span><span className="min-w-0 break-words text-sm font-bold" style={{ color: INK2 }}>{latestLessonSession ? `${formatMemberLessonDate(latestLessonSession.date)} · ${latestLessonRepresentative.display}` : "기록 없음"}</span><span className="text-body font-bold" style={{ color: SUB }}>다음 확인</span><span className="min-w-0 break-words text-sm font-bold" style={{ color: BRAND_D }}>{preparation.next}</span></div>
+            {hasMemoryOverview && <details className="mt-2 min-w-0 border-t pt-2" style={{ borderColor: LINE }}><summary className="cursor-pointer list-none text-body font-bold" style={{ color: SUB }}>변화·회원 반응 자세히 보기</summary><div className="mt-2 grid min-w-0 grid-cols-[72px_minmax(0,1fr)] gap-2"><span className="text-body font-bold" style={{ color: SUB }}>변화</span><span className="break-words text-sm" style={{ color: INK2 }}>{preparation.change}</span><span className="text-body font-bold" style={{ color: SUB }}>회원 반응</span><span className="break-words text-sm" style={{ color: INK2 }}>{preparation.reaction}</span></div></details>}
+          </section>
+          {/* 차감 달력 (2026-11-30): 아래 "수업 기록" 은 이 기기에서 쓴 기록이라 기기마다 다르다 -- 달력은 센터 원장이라 어디서나 같다. */}
+          {loadDeductions ? <DeductionCalendar load={() => loadDeductions(member)} loadKey={String(member?.orgClientId || member?.id || "")} viewerId={viewerId} recordedDates={historyRecordedDates} /> : null}
+          <section data-member-section="lesson-history" style={sectionStyle}>
+            <div className="mb-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"><h2 className="min-w-0 flex-1 text-sm font-extrabold" style={{ color: INK }}>수업 기록</h2><span className="shrink-0 text-body tabular-nums" style={{ color: SUB }}>수업 {historySessions.length}건{pendingSessionCount ? ` · 확인 필요 ${pendingSessionCount}` : ""}{lessonCounts.reserved ? ` · 예약 ${lessonCounts.reserved}` : ""}</span>{pendingSessionCount > 0 && <button type="button" disabled={Boolean(saving)} onClick={async () => { for (const session of lessonSessions.filter((item) => item.confirmationState !== "confirmed")) await confirmSessionRecords(session); }} className="shrink-0 text-body font-extrabold" style={{ color: BRAND_D }}>모두 확인</button>}</div>
+            {historySessions.length === 0 ? <div className="py-2"><p className="text-sm font-extrabold" style={{ color: INK }}>아직 수업 기록이 없습니다</p><p className="mt-1 text-sm leading-relaxed" style={{ color: SUB }}>수업이 끝나면 기록하기를 눌러<br />10초만 말해보세요.</p><p className="mb-2 mt-4 text-body font-bold" style={{ color: SUB }}>이렇게 정리됩니다</p><LessonHistorySessionRow session={ONBOARD_SAMPLE_SESSION} variant="preview" /></div> : <div className="min-w-0 space-y-2">{historyVisibility.rows.map((session) => {
+              const pendingItem = pendingByLesson.get(String(session.lesson?.id || session.key));
+              const state = pendingItem ? pendingLessonState(pendingItem) : { key: "confirmed", label: "확인 완료", action: "" };
+              const pendingRecords = session.records.filter((note) => note?.lessonRecord && note.lessonRecord.stage !== "confirmed_record");
+              const reviewable = pendingRecords.length === 1 && pendingRecords[0]?.lessonRecord?.structuredDraft;
+              return <LessonHistorySessionRow key={session.key} session={session} sessions={historySessions} status={state} disabled={Boolean(saving)} onOpenSheet={(item) => onOpenLesson?.(item.lesson?.id || item.key)} onConfirm={() => reviewable ? openRecordReview(pendingRecords[0]) : confirmSessionRecords(session)} />;
+            })}{(historyVisibility.hidden > 0 || historyExpanded) && <button type="button" onClick={() => setHistoryExpanded((value) => !value)} className="h-10 w-full text-sm font-extrabold" style={{ borderRadius: 9, backgroundColor: CANVAS, color: BRAND_D }}>{historyExpanded ? "접기" : `이전 기록 더보기 · ${historyVisibility.hidden}건`}</button>}</div>}
+            {unresolvedLessonRows.length > 0 && <details className="mt-2 min-w-0 border-t pt-2" style={{ borderColor: LINE }}><summary className="cursor-pointer list-none text-sm font-extrabold" style={{ color: BRAND_D }}>미처리 수업 {unresolvedLessonRows.length}건</summary><div className="mt-2 min-w-0 space-y-2">{unresolvedLessonRows.map((session) => {
+              const pendingItem = pendingByLesson.get(String(session.lesson?.id || session.key));
+              return <LessonHistorySessionRow key={session.key} session={session} sessions={unresolvedLessonRows} status={pendingLessonState(pendingItem)} disabled={Boolean(saving)} onOpenSheet={(item) => onOpenLesson?.(item.lesson?.id || item.key)} onConfirm={() => confirmSessionRecords(session)} />;
+            })}</div></details>}
+            {/* ── 센터에 기록된 수업 ─────────────────────────────────────
+                위의 기록은 **이 기기의 일정**에서 온다. 대표 기기에는 대표가
+                가르친 수업만 있어서, 다른 강사의 회원을 열면 0건이 뜬다 --
+                권한이 아니라 화면이 센터를 안 읽은 것이다.
+
+                읽기만 한다. 규칙이 이미 그렇게 되어 있다: lessonNotes 의
+                update 는 작성한 강사만 통과한다. 여기서 쓰기를 부르지 않는다. */}
+            {centre ? (
+              <details className="mt-2 min-w-0 border-t pt-2" style={{ borderColor: LINE }}>
+                <summary className="cursor-pointer list-none text-sm font-extrabold" style={{ color: BRAND_D }}>
+                  센터 수업 기록 · {centreSummary}
+                </summary>
+                <div className="mt-2 min-w-0 space-y-2">
+                  {centre.rows.length === 0 ? (
+                    <p style={{ fontSize: TYPE.body, color: SUB }}>
+                      {centre.errorCode
+                        ? "센터 기록을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요."
+                        : "센터에 기록된 수업이 없습니다."}
+                    </p>
+                  ) : null}
+                  {centre.rows.slice(0, 20).map((row) => (
+                    <div key={row.lessonId} style={{ padding: "8px 9px", borderRadius: 8, backgroundColor: CANVAS }}>
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }}>
+                          {row.startsAt ? ymd(isoDayOf(row.startsAt)) : "날짜 없음"}
+                        </span>
+                        {row.duet ? <span style={{ fontSize: TYPE.body, color: SUB }}>듀엣</span> : null}
+                        {row.attendance && ATTENDANCE_LABEL[row.attendance]
+                          ? <span style={{ fontSize: TYPE.body, color: SUB }}>{ATTENDANCE_LABEL[row.attendance]}</span>
+                          : null}
+                      </div>
+                      <p className="mt-0.5" style={{ fontSize: TYPE.body, color: INK2 }}>
+                        수업 강사: {row.taughtByName || "강사 미지정"}
+                      </p>
+                      {row.memberNote ? (
+                        <>
+                          <p className="mt-1 whitespace-pre-wrap break-words" style={{ fontSize: TYPE.body, lineHeight: 1.5, color: INK }}>
+                            {row.memberNote}
+                          </p>
+                          {/* 가르친 강사와 쓴 강사가 다를 수 있다 -- 인수인계
+                              뒤에 그렇다. 그때만 따로 적는다. */}
+                          {row.writtenByOther ? (
+                            <p className="mt-0.5" style={{ fontSize: TYPE.body, color: SUB }}>
+                              작성 강사: {row.wroteByName || "강사 미지정"}
+                            </p>
+                          ) : null}
+                        </>
+                      ) : null}
+                    </div>
+                  ))}
+                  <p style={{ fontSize: TYPE.body, lineHeight: 1.5, color: SUB }}>
+                    센터 기록은 보기만 합니다. 고치는 것은 그 수업을 쓴 강사입니다.
+                  </p>
+                </div>
+              </details>
+            ) : null}
+          </section>
+          {MEMBER_DETAIL_BODY_CARD && <section data-member-management-card="posture" data-member-section="posture" className="min-w-0 max-w-full" style={{ ...sectionStyle, overflow: "hidden", backgroundColor: CARD }}>
+            <div className="flex min-w-0 items-center gap-2"><h2 className="min-w-0 flex-1 text-sm font-extrabold" style={{ color: INK }}>체형 변화</h2>{bodyPhotoSurface.assessmentCount > 0 && <><span className="shrink-0 text-body tabular-nums" style={{ color: SUB }}>체형기록 {bodyPhotoSurface.assessmentCount}회 · 최근 {formatMemberLessonDate(bodyPhotoSurface.latestDate)}</span><button type="button" onClick={() => onAssess?.({ mode: "history" })} className="shrink-0 text-body font-bold" style={{ color: BRAND_D }}>전체 보기</button></>}</div>
+            {bodyPhotoSurface.state === "empty" ? <div className="mt-3 rounded-xl p-3 text-center" style={{ backgroundColor: CANVAS }}><span className="mx-auto flex h-16 w-16 items-center justify-center rounded-xl" style={{ backgroundColor: CARD, color: BRAND }}><Camera size={22} /></span><p className="mt-2 text-sm font-bold" style={{ color: INK }}>지금 찍어두면 나중에 변화를 보여줄 수 있습니다.</p><p className="mt-1 text-body" style={{ color: INK2 }}>첫 수업 전에 사진 한 장 남겨두면 나중에 변화를 비교할 수 있습니다.</p><button type="button" onClick={() => onAssess?.({ mode: "new" })} className="mt-3 h-10 w-full text-sm font-extrabold text-white" style={{ borderRadius: 9, backgroundColor: BRAND }}>첫 사진 촬영</button></div> : bodyPhotoSurface.state === "comparison" ? <>
+              <div data-body-photo-pair-view={bodyPhotoSurface.view} className="mt-3 grid min-w-0 grid-cols-2 gap-2 overflow-hidden">
+                {[{ label: "Before", photo: bodyPhotoSurface.before, date: bodyPhotoSurface.beforeDate }, { label: "Latest", photo: bodyPhotoSurface.latest, date: bodyPhotoSurface.latestDate }].map((item) => <div key={item.label} className="min-w-0"><div className="aspect-[3/4] w-full overflow-hidden rounded-xl" style={{ backgroundColor: PHOTO }}>{item.photo?.src ? <img src={item.photo.src} alt={`${postureViewLabel(bodyPhotoSurface.view)} ${item.label}`} className="h-full w-full object-cover" /> : <span className="flex h-full w-full items-center justify-center" style={{ color: FAINT }}><Camera size={20} /></span>}</div><p className="mt-1 truncate text-center text-body font-bold tabular-nums" style={{ color: INK2 }}>{formatMemberLessonDate(item.date)}</p></div>)}
+              </div>
+              <p className="mt-2 text-center text-body font-bold tabular-nums" style={{ color: INK2 }}>{bodyPhotoSurface.comparisonElapsedDays}일간 변화 · 체형기록 {bodyPhotoSurface.assessmentCount}회 · 사진 {bodyPhotoSurface.photoCount}장</p>
+              <button type="button" onClick={openBodyPhotoCard} className="mt-3 h-10 w-full text-sm font-extrabold text-white" style={{ borderRadius: 9, backgroundColor: BRAND }}>비교 카드 만들어 보내기</button>
+            </> : <div className="mt-3"><div className="grid min-w-0 grid-cols-2 gap-2 overflow-hidden"><div className="min-w-0"><div className="aspect-[3/4] w-full overflow-hidden rounded-xl" style={{ backgroundColor: PHOTO }}>{bodyPhotoSurface.latest?.src ? <img src={bodyPhotoSurface.latest.src} alt={`${postureViewLabel(bodyPhotoSurface.view)} 현재 사진`} className="h-full w-full object-cover" /> : <span className="flex h-full w-full items-center justify-center" style={{ color: FAINT }}><Camera size={20} /></span>}</div><p className="mt-1 truncate text-center text-body font-bold tabular-nums" style={{ color: INK2 }}>{formatMemberLessonDate(bodyPhotoSurface.latestDate)}</p></div><button type="button" onClick={() => onAssess?.({ mode: "new" })} className="flex aspect-[3/4] min-w-0 flex-col items-center justify-center rounded-xl" style={{ border: `1px dashed ${LINE}`, backgroundColor: CANVAS, color: BRAND_D }}><Plus size={20} /><span className="mt-1 text-sm font-bold">다음 촬영</span></button></div><p className="mt-2 break-words text-center text-body leading-relaxed" style={{ color: INK2 }}>{bodyPhotoSurface.sameDayOnly ? "같은 날 촬영한 기록만 있습니다. 다른 날짜에 한 번 더 촬영하면 변화를 비교할 수 있습니다." : "한두 달 뒤 같은 자세로 한 번 더 촬영하면 변화를 비교할 수 있습니다."}</p><p className="mt-1 text-center text-body tabular-nums" style={{ color: SUB }}>체형기록 {bodyPhotoSurface.assessmentCount}회 · 사진 {bodyPhotoSurface.photoCount}장</p></div>}
+            {resumableAssessment && <button type="button" onClick={() => onAssess?.({ mode: "resume", assessmentId: resumableAssessment.id })} className="mt-2 h-10 w-full text-sm font-bold" style={{ borderRadius: 9, backgroundColor: CANVAS, color: BRAND_D }}>진행 중 분석 이어가기</button>}
+          </section>}
           <details data-member-management-card="basic-and-memos" style={{ ...sectionStyle, padding: 0, overflow: "hidden" }}>
-            <summary aria-label="기본정보·상담메모 관리 카드 열기" className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-3.5 py-3"><span className="min-w-0 flex-1"><span className="block truncate text-sm font-extrabold" style={{ color: INK }}>기본정보·상담메모</span><span className="mt-0.5 block truncate text-caption" style={{ color: SUB }}>{phoneShown(member.phone)} · {consultationNotes.length ? `상담메모 ${consultationNotes.length}건` : "상담메모 없음"}</span></span><ChevronDown size={16} style={{ color: SUB }} /></summary>
+            <summary aria-label="기본정보·상담메모 관리 카드 열기" className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-3.5 py-3"><span className="min-w-0 flex-1"><span className="block truncate text-sm font-extrabold" style={{ color: INK }}>기본정보·상담메모</span><span className="mt-0.5 block truncate text-body" style={{ color: SUB }}>{phoneShown(member.phone)} · {consultationNotes.length ? `상담메모 ${consultationNotes.length}건` : "상담메모 없음"}</span></span><ChevronDown size={16} style={{ color: SUB }} /></summary>
             <div data-member-management-content="basic-and-memos" className="space-y-2" style={{ padding: "0 12px 12px" }}>
-          <Section title="목표·주의사항" action={<button type="button" onClick={openPreparation} style={{ fontSize: TYPE.caption, fontWeight: 700, color: BRAND }}>수정</button>}>
-            <div className="space-y-2"><div><p style={{ fontSize: TYPE.caption, color: SUB }}>운동 목표</p>{member.goal ? <p className="mt-0.5" style={{ fontSize: TYPE.caption, lineHeight: 1.45, color: INK2 }}>{member.goal}</p> : <button type="button" onClick={openPreparation} className="mt-0.5 text-xs font-bold" style={{ color: BRAND }}>+ 목표 추가</button>}</div><div style={{ padding: "9px 10px", borderRadius: 8, backgroundColor: WARN_S }}><p style={{ fontSize: TYPE.caption, fontWeight: 700, color: WARN }}>통증 및 주의사항</p><p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.45, color: INK2 }}>{(member.focus || []).length ? member.focus.join(" · ") : "등록된 주의사항이 없습니다"}</p></div></div>
+          <Section title="목표·주의사항" action={<button type="button" onClick={openPreparation} style={{ fontSize: TYPE.body, fontWeight: 700, color: BRAND }}>수정</button>}>
+            <div className="space-y-2"><div><p style={{ fontSize: TYPE.body, color: SUB }}>운동 목표</p>{member.goal ? <p className="mt-0.5" style={{ fontSize: TYPE.body, lineHeight: 1.45, color: INK2 }}>{member.goal}</p> : <button type="button" onClick={openPreparation} className="mt-0.5 text-sm font-bold" style={{ color: BRAND }}>+ 목표 추가</button>}</div><div style={{ padding: "9px 10px", borderRadius: 8, backgroundColor: WARN_S }}><p style={{ fontSize: TYPE.body, fontWeight: 700, color: WARN }}>통증 및 주의사항</p><p className="mt-1" style={{ fontSize: TYPE.body, lineHeight: 1.45, color: INK2 }}>{(member.focus || []).length ? member.focus.join(" · ") : "등록된 주의사항이 없습니다"}</p></div></div>
           </Section>
-          <Section title="회원 기본정보" action={<button type="button" onClick={openEdit} style={{ fontSize: TYPE.caption, fontWeight: 700, color: BRAND }}><Pencil size={12} className="inline" /> 정보 수정</button>}>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-2">{[["이름", member.name || "-"], ["회원 상태", isHold(member) ? "홀딩" : isEnded(member) ? "종료" : "활성"], ...(!singleInstructorMode ? [["담당 강사", member.instructor || "미지정"]] : []), ["연락처", member.phone ? phoneShown(member.phone) : "번호 추가"], ["수업 유형", member.lessonType === "duet" ? "듀엣" : member.lessonType === "group" ? "그룹" : "개인"], ["기본 수업시간", `${lessonDurationOf(member)}분`], ["생년월일 · 나이", maskedBirth(member.birth, ageOf(member))]].map(([k,v]) => <div key={k} className={k === "생년월일 · 나이" ? "col-span-2" : ""}><p style={{ fontSize: TYPE.caption, color: SUB }}>{k}</p><p className="mt-0.5 truncate" style={{ fontSize: TYPE.caption, fontWeight: 600, color: INK }}>{v}</p></div>)}</div>
+          <Section title="회원 기본정보" action={<button type="button" onClick={openEdit} style={{ fontSize: TYPE.body, fontWeight: 700, color: BRAND }}><Pencil size={12} className="inline" /> 정보 수정</button>}>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-2">{[["이름", member.name || "-"], ["회원 상태", isHold(member) ? "홀딩" : isEnded(member) ? "종료" : "활성"], ...(!singleInstructorMode ? [["담당 강사", member.instructor || "미지정"]] : []), ["연락처", member.phone ? phoneShown(member.phone) : "번호 추가"], ["수업 유형", member.lessonType === "duet" ? "듀엣" : member.lessonType === "group" ? "그룹" : "개인"], ["기본 수업시간", `${lessonDurationOf(member)}분`], ["생년월일 · 나이", maskedBirth(member.birth, ageOf(member))]].map(([k,v]) => <div key={k} className={k === "생년월일 · 나이" ? "col-span-2" : ""}><p style={{ fontSize: TYPE.body, color: SUB }}>{k}</p><p className="mt-0.5 truncate" style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>{v}</p></div>)}</div>
           </Section>
-          <Section title="상담 및 중요 메모" action={<div className="flex gap-3">{/* 상담 소재는 AI 요약 카드 아래로 옮겼다 (같은 버튼을 두 곳에 두지 않는다). 동의 카드가 없는 계정은 여기서. */}{consultClientId && !consultContext.consentOn ? <button type="button" data-consult-points-open onClick={runConsultPoints} style={{ fontSize: TYPE.caption, fontWeight: 700, color: BRAND }}>상담 소재</button> : null}<button type="button" onClick={() => setSheet("memos-all")} style={{ fontSize: TYPE.caption, fontWeight: 600, color: SUB }}>전체 보기</button><button type="button" onClick={openMemo} style={{ fontSize: TYPE.caption, fontWeight: 700, color: BRAND }}>메모 추가</button></div>}>
-            {consultationNotes.length ? consultationNotes.slice(0, 3).map((note) => <div key={note.id} className="flex items-start gap-2" style={{ padding: "7px 0", borderTop: `1px solid ${LINE}` }}><button type="button" aria-label={note.important ? "중요 메모 고정 해제" : "중요 메모로 고정"} onClick={() => commitPatch("pin", { notes: (member.notes || []).map((item) => item.id === note.id ? { ...item, important: !item.important } : item) }, false)} className="mt-0.5 shrink-0" style={{ color: note.important ? WARN : FAINT }}><Star size={14} fill={note.important ? "currentColor" : "none"} /></button><span className="min-w-0 flex-1"><span className="block" style={{ fontSize: TYPE.caption, color: SUB }}>{ymd(note.date)}{note.important ? " · 중요" : ""}</span><span className="mt-0.5 block line-clamp-2" style={{ fontSize: TYPE.caption, lineHeight: 1.45, color: INK2 }}>{note.body}</span></span></div>) : <button type="button" onClick={openMemo} className="flex h-9 w-full items-center justify-between px-2 text-left" style={{ borderRadius: 8, backgroundColor: CANVAS, color: SUB, fontSize: TYPE.caption }}>등록된 상담 메모가 없습니다<span style={{ color: BRAND }}>추가하기</span></button>}
+          <Section title="상담 및 중요 메모" action={<div className="flex gap-3">{/* 상담 소재는 AI 요약 카드 아래로 옮겼다 (같은 버튼을 두 곳에 두지 않는다). 동의 카드가 없는 계정은 여기서. */}{consultClientId && !consultContext.consentOn ? <button type="button" data-consult-points-open onClick={runConsultPoints} style={{ fontSize: TYPE.body, fontWeight: 700, color: BRAND }}>상담 소재</button> : null}<button type="button" onClick={() => setSheet("memos-all")} style={{ fontSize: TYPE.body, fontWeight: 600, color: SUB }}>전체 보기</button><button type="button" onClick={openMemo} style={{ fontSize: TYPE.body, fontWeight: 700, color: BRAND }}>메모 추가</button></div>}>
+            {consultationNotes.length ? consultationNotes.slice(0, 3).map((note) => <div key={note.id} className="flex items-start gap-2" style={{ padding: "7px 0", borderTop: `1px solid ${LINE}` }}><button type="button" aria-label={note.important ? "중요 메모 고정 해제" : "중요 메모로 고정"} onClick={() => commitPatch("pin", { notes: (member.notes || []).map((item) => item.id === note.id ? { ...item, important: !item.important } : item) }, false)} className="mt-0.5 shrink-0" style={{ color: note.important ? WARN : FAINT }}><Star size={14} fill={note.important ? "currentColor" : "none"} /></button><span className="min-w-0 flex-1"><span className="block" style={{ fontSize: TYPE.body, color: SUB }}>{ymd(note.date)}{note.important ? " · 중요" : ""}</span><span className="mt-0.5 block line-clamp-2" style={{ fontSize: TYPE.body, lineHeight: 1.45, color: INK2 }}>{note.body}</span></span></div>) : <button type="button" onClick={openMemo} className="flex h-9 w-full items-center justify-between px-2 text-left" style={{ borderRadius: 8, backgroundColor: CANVAS, color: SUB, fontSize: TYPE.body }}>등록된 상담 메모가 없습니다<span style={{ color: BRAND }}>추가하기</span></button>}
           </Section>
             </div>
           </details>
           <section className="mt-3 rounded-xl p-3" style={{ backgroundColor: CARD, border: `1px solid ${LINE}` }}>
-            <p className="text-xs font-extrabold" style={{ color: INK }}>회원 관리</p>
+            <p className="text-sm font-extrabold" style={{ color: INK }}>회원 관리</p>
             {organizationMode ? (
               <>
-                <p className="mt-1 text-caption leading-relaxed" style={{ color: SUB }}>
+                <p className="mt-1 text-body leading-relaxed" style={{ color: SUB }}>
                   센터 회원은 삭제할 수 없습니다. 내 목록에서만 감추며, 수업 기록과 사진은 그대로 남습니다.
                   {" "}회원 탭 아래 <b>숨긴 회원 다시 보기</b>로 되돌립니다.
                 </p>
@@ -8561,16 +8579,16 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
                       setSaveError(`숨기지 못했습니다 (코드 ${error?.code || error?.message || "unknown"})`);
                     } finally { setDeleteBusy(false); }
                   }}
-                  className="mt-2 h-11 w-full rounded-lg text-xs font-extrabold disabled:opacity-40"
+                  className="mt-2 h-11 w-full rounded-lg text-sm font-extrabold disabled:opacity-40"
                   style={{ backgroundColor: CANVAS, color: INK2 }}>
                   {deleteBusy ? "숨기는 중…" : "내 목록에서 숨기기"}
                 </button>
-                {saveError && <p role="alert" className="mt-2 text-caption font-bold" style={{ color: BAD }}>{saveError}</p>}
+                {saveError && <p role="alert" className="mt-2 text-body font-bold" style={{ color: BAD }}>{saveError}</p>}
               </>
             ) : (
               <>
-                <p className="mt-1 text-caption leading-relaxed" style={{ color: SUB }}>삭제 전에 기록을 보존하는 비활성 처리를 선택할 수 있습니다.</p>
-                <button type="button" onClick={() => { setDeleteName(""); setSaveError(""); setSheet("delete-member"); }} className="mt-2 h-11 w-full rounded-lg text-xs font-extrabold" style={{ backgroundColor: BAD_S, color: BAD }}>회원 삭제</button>
+                <p className="mt-1 text-body leading-relaxed" style={{ color: SUB }}>삭제 전에 기록을 보존하는 비활성 처리를 선택할 수 있습니다.</p>
+                <button type="button" onClick={() => { setDeleteName(""); setSaveError(""); setSheet("delete-member"); }} className="mt-2 h-11 w-full rounded-lg text-sm font-extrabold" style={{ backgroundColor: BAD_S, color: BAD }}>회원 삭제</button>
               </>
             )}
           </section>

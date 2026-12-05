@@ -3418,7 +3418,13 @@ test("PC 에서는 메뉴 | 화면 두 칸, 현황판은 강사 표 + 오른쪽 
   assert.match(hub, /data-wide-centre/);
   assert.match(hub, /data-wide-nav-item="renewal-radar"/);
   assert.match(hub, /data-wide-hub-card="renewal-radar"/, "첫 화면은 현황판 바로가기");
-  assert.match(hub, /왼쪽 메뉴에서 볼 화면을 고르세요/);
+  /* 2026-12-05 대표 "PC 버전으로는 역할별로 안 나눠져 있음": PC 첫 화면도 맨 위가 역할 전용 칸, 왼쪽 메뉴 맨 위도 같은 묶음. */
+  assert.match(hub, /data-wide-hub-section="대표 전용"/);
+  assert.match(hub, /data-wide-hub-section="현황판"/, "전용 칸에 없는 현황판 화면은 그 아래");
+  assert.ok(hub.indexOf('data-wide-hub-section="대표 전용"') < hub.indexOf('data-wide-hub-section="현황판"'));
+  const nav = hub.slice(hub.indexOf("data-wide-nav"), hub.indexOf("data-wide-hub>"));
+  assert.ok(nav.indexOf(">대표 전용<") >= 0 && nav.indexOf(">대표 전용<") < nav.indexOf(">현황판<"), "왼쪽 메뉴 맨 위도 대표 전용");
+  assert.equal(nav.split('data-wide-nav-item="payroll"').length - 1, 1, "급여 집계는 메뉴에 한 번만");
   const picked = markupOf("더보기 탭 · PC · 화면 고름");
   assert.match(picked, /data-wide-nav-item="payroll"[^>]*aria-current="page"|aria-current="page"[^>]*data-wide-nav-item="payroll"/, "고른 화면이 메뉴에 표시된다");
   assert.match(picked, /data-wide-nav-item="renewal-radar"/, "화면을 골라도 메뉴가 남는다");

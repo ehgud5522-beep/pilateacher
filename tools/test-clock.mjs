@@ -22,6 +22,8 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import os from "node:os";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -44,13 +46,39 @@ if (!suite) {
 /** 며칠 뒤로 옮겨 볼 것인가. 근거는 이 파일 머리말에 있다. */
 const SHIFTS = [30, 365];
 
+const tapFile = (days) => path.join(os.tmpdir(), `pilateacher-clock-${process.pid}-${days}.tap`);
+
+/** TAP 에서 깨진 테스트 이름 · 위치 · 이유만. */
+function failedTests(days) {
+  const file = tapFile(days);
+  if (!existsSync(file)) return [];
+  const lines = readFileSync(file, "utf8").split(/\r?\n/);
+  rmSync(file, { force: true });
+  const found = [];
+  lines.forEach((line, index) => {
+    const head = line.match(/^\s*not ok \d+ - (.*)$/);
+    if (!head) return;
+    const body = lines.slice(index + 1, index + 40);
+    const pick = (key) => (body.find((row) => row.trim().startsWith(`${key}:`)) || "").trim().slice(key.length + 1).trim();
+    found.push({ name: head[1], location: pick("location"), error: pick("error") });
+  });
+  /* 부모 테스트(하위가 떨어져서 같이 떨어진 것)는 이유가 비어 있다 -- 이유가 있는 것을 먼저. */
+  return found.sort((a, b) => Number(Boolean(b.error)) - Number(Boolean(a.error))).slice(0, 15);
+}
+
 const failures = [];
+const failedByShift = new Map();
 for (const days of SHIFTS) {
   const at = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   process.stdout.write(`\n── 시계 +${days}일 (${at}) ──────────────────────────\n`);
   const result = spawnSync(
     process.execPath,
-    ["--import", "./tools/clock-shift.mjs", "--test", ...suite.split(/\s+/)],
+    ["--import", "./tools/clock-shift.mjs", "--test",
+      /* 화면에는 평소처럼, 따로 TAP 파일에도 -- 끝에서 깨진 테스트 이름만 모아 다시 보인다.
+         Codemagic 은 로그 마지막 50줄만 먼저 보여 준다 (2026-12-05: 이름이 보이지 않아 원인을 못 찾았다). */
+      "--test-reporter=spec", "--test-reporter-destination=stdout",
+      "--test-reporter=tap", `--test-reporter-destination=${tapFile(days)}`,
+      ...suite.split(/\s+/)],
     {
       cwd: root,
       stdio: "inherit",
@@ -70,12 +98,20 @@ for (const days of SHIFTS) {
     );
     process.exit(1);
   }
-  if (result.status !== 0) failures.push(days);
+  if (result.status !== 0) { failures.push(days); failedByShift.set(days, failedTests(days)); }
+  else rmSync(tapFile(days), { force: true });
 }
 
 if (failures.length) {
   console.error(`\n[CLOCK_DEPENDENT_TEST]`);
   console.error(`시계를 +${failures.join("일, +")}일 옮기면 무너지는 테스트가 있습니다.`);
+  for (const days of failures) {
+    for (const item of failedByShift.get(days) || []) {
+      console.error(`  [+${days}일] ${item.name}`);
+      if (item.location) console.error(`      위치: ${item.location}`);
+      if (item.error) console.error(`      이유: ${item.error}`);
+    }
+  }
   console.error("");
   console.error("픽스처의 날짜를 오늘 기준으로 옮기지 마세요 -- 그러면 또 다른 날에 터집니다.");
   console.error("그 테스트가 부르는 함수에 시계를 주입하세요 (대부분 now 옵션을 이미 받습니다).");

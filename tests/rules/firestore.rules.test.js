@@ -56,7 +56,8 @@ import { scheduleChanges } from "../../src/features/schedule/schedule-publish.js
 import {
   listBackups, preservePreviousBackup, pushBackup, uploadMigrationSnapshot,
 } from "../../src/data/repositories/backup-repository.js";
-import { buildMigrationSnapshot } from "../../src/features/backup/backup-safety.js";
+import { buildMigrationSnapshot, describeBackups } from "../../src/features/backup/backup-safety.js";
+import { restorePreview } from "../../src/features/backup/restore-offer.js";
 import { deleteObject, getBytes, getMetadata, ref, uploadBytes } from "firebase/storage";
 import { createRequire } from "node:module";
 import { listNotices, visibleNotices } from "../../src/data/repositories/notice-repository.js";
@@ -5310,6 +5311,28 @@ describe("cloud backup safety net — the app code through the rules", () => {
     assert.equal(await preservePreviousBackup(dbFor(ME), ME), "exists");
     assert.equal((await read(ME, "previousPhone")).counts.sessions, 26);
     await assertFails(preservePreviousBackup(dbFor(users.outsider), ME));
+  });
+
+  test("A9 앱을 지우고 다시 깔아도 옛 폰 자리는 남아 [이전 폰 기록 불러오기] 로 되살린다 (2026-12-05 1.1.67 재설치)", async () => {
+    // 옛 아이폰: 11월 일정 60건을 쓰며 자동 백업. 그보다 전에 폰을 바꾼 적이 있어 이전 폰 보관본이 이미 있다(옛 것).
+    await pushBackup(dbFor(ME), ME, backupData(5), { deviceId: "firstphone1" });
+    await preservePreviousBackup(dbFor(ME), ME);
+    await pushBackup(dbFor(ME), ME, backupData(60), { deviceId: "oldiphone01", allowDestructiveOverwrite: true });
+    // 지우고 다시 깔면 기기 id 가 새로 생긴다. 빈 기기의 첫 백업은 막히고, 센터 소속 앱은 보관 뒤 밀어붙인다.
+    await assert.rejects(pushBackup(dbFor(ME), ME, backupData(2), { deviceId: "reinstall02" }), (error) => error.code === "backup/overwrite-blocked");
+    assert.equal(await preservePreviousBackup(dbFor(ME), ME), "exists", "보관본은 이미 있어 그대로 (옛 것)");
+    await assertSucceeds(pushBackup(dbFor(ME), ME, backupData(2), { deviceId: "reinstall02", allowDestructiveOverwrite: true }));
+    assert.equal((await read(ME, "latest")).counts.sessions, 2, "공용 latest 는 새 폰 것");
+    assert.equal((await read(ME, "previousPhone")).counts.sessions, 5, "보관본은 더 옛날 것");
+    // 그래도 옛 아이폰 자리는 그대로 -- 복원 목록에 일정 수와 함께 나온다.
+    const choices = describeBackups(await listBackups(dbFor(ME), ME), { deviceId: "reinstall02" }).filter((item) => !item.own);
+    const old = choices.find((item) => item.id === "device_oldiphone01");
+    assert.ok(old, "옛 아이폰 자리가 목록에 있다");
+    assert.equal(old.sessions, 60);
+    assert.ok(choices.length > 1, "둘 이상이라 고르는 창이 뜬다 (일정 수 · 시각이 보인다)");
+    const cloud = await read(ME, "device_oldiphone01");
+    const preview = restorePreview({ local: backupData(2), cloud: cloud.data });
+    assert.deepEqual(preview.sessions, { before: 2, after: 60 }, "불러오기 전 창: 일정 2건 → 60건");
   });
 
   test("B1 스냅샷 — 본인이 올리고 읽는다, 사진 원본은 들어 있지 않다", async () => {

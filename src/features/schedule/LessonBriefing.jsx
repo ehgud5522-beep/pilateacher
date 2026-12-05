@@ -6,10 +6,14 @@
  * 꼭 기억할 것 → 지난 수업(회원 반응 포함) → 최근 흐름.
  * 문장을 누르면 그 근거 날짜의 기록이 바로 아래에 펼쳐진다 (시트를 떠나지 않는다).
  * 화면 문구에 "AI" 를 쓰지 않는다 -- 강사가 읽는 것은 기록이다.
+ *
+ * 2026-12-05 대표 "브리핑이 약함, 전에 있던 기록 불러오는 느낌. 글자 크게, 색깔로 강조, 앞에 날짜는 빼고 단어에 집중":
+ * 날짜를 제목 · 문장 끝에서 뺐다(누르면 그날 기록이 펼쳐지는 것은 그대로). 문장을 · , / 로 끊어 단어 칩으로,
+ * 꼭 기억할 것은 진한 색 칩, 다음에 확인할 것은 브랜드 색 칩. 글자는 한 단계 크게.
  */
 import { daySpanLabel } from "../../../functions/shared/day-span.mjs";
 import { useState } from "react";
-import { BRAND_D, CANVAS, INK, INK2, LINE, SUB, WARN, WARN_S } from "../../design-system/theme/themes.js";
+import { BRAND_D, CANVAS, INK, INK2, LINE, SUB, TINT, WARN, WARN_S } from "../../design-system/theme/themes.js";
 import { TYPE } from "../ui/type-scale.js";
 import { sessionsOnDate } from "../lesson-record/briefing-view.js";
 
@@ -17,6 +21,30 @@ const shortDate = (value) => {
   const match = String(value || "").match(/^\d{4}-(\d{2})-(\d{2})/);
   return match ? `${Number(match[1])}.${Number(match[2])}` : "";
 };
+
+/** 문장 → 단어 덩어리. "골반 안정 · 호흡 길게, 무릎 통증" → 셋. 끊을 곳이 없으면 한 덩어리. */
+export function briefingWords(text) {
+  const parts = String(text || "").split(/\s*(?:[·,，/]|\s-\s|\n)\s*/).map((part) => part.trim()).filter(Boolean);
+  return parts.length ? parts : [];
+}
+
+const TONE = {
+  must: () => ({ color: "#fff", backgroundColor: BRAND_D }),
+  caution: () => ({ color: WARN, backgroundColor: WARN_S }),
+  next: () => ({ color: BRAND_D, backgroundColor: TINT }),
+  plain: () => ({ color: INK, backgroundColor: CANVAS }),
+};
+export function WordChips({ text, tone = "plain", size = TYPE.title }) {
+  const words = briefingWords(text);
+  const style = (TONE[tone] || TONE.plain)();
+  return (
+    <span className="flex min-w-0 flex-wrap gap-1.5" data-briefing-words={tone}>
+      {words.map((word, index) => (
+        <span key={`${word}/${index}`} className="inline-block max-w-full break-words rounded-lg px-2.5 py-1" style={{ ...style, fontSize: size, lineHeight: 1.35, fontWeight: 800 }}>{word}</span>
+      ))}
+    </span>
+  );
+}
 
 export function SourceRecords({ sessions, dates }) {
   const shown = [...new Set(dates)].flatMap((date) => sessionsOnDate(sessions, date));
@@ -31,16 +59,15 @@ export function SourceRecords({ sessions, dates }) {
   ));
 }
 
-export function Sentence({ item, id, open, onToggle, sessions }) {
+export function Sentence({ item, id, open, onToggle, sessions, tone = "plain" }) {
   const dates = (item.sources || []).map((source) => source.date);
   const tappable = dates.length > 0;
   return (
     <li>
       <button type="button" disabled={!tappable} onClick={() => onToggle(id)} aria-expanded={tappable ? open : undefined}
-        className="w-full text-left" style={{ fontSize: TYPE.body, lineHeight: 1.5, color: INK }}>
-        {item.origin === "caution" ? <span className="mr-1 rounded px-1 font-bold" style={{ fontSize: TYPE.caption, color: WARN, backgroundColor: WARN_S }}>주의</span> : null}
-        {item.text}
-        {tappable ? <span className="ml-1 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>{[...new Set(dates)].map(shortDate).join(", ")}</span> : null}
+        className="flex w-full min-w-0 items-start gap-1.5 text-left" style={{ color: INK }}>
+        {item.origin === "caution" ? <span className="mt-1 shrink-0 rounded px-1.5 py-0.5 font-extrabold" style={{ fontSize: TYPE.caption, color: WARN, backgroundColor: WARN_S }}>주의</span> : null}
+        <WordChips text={item.text} tone={item.origin === "caution" ? "caution" : tone} />
       </button>
       {open ? <SourceRecords sessions={sessions} dates={dates} /> : null}
     </li>
@@ -50,7 +77,7 @@ export function Sentence({ item, id, open, onToggle, sessions }) {
 function Block({ title, children, empty, testId, first = false }) {
   return (
     <section data-briefing-block={testId} className="min-w-0" style={{ padding: first ? "0 0 14px" : "14px 0", borderTop: first ? 0 : `1px solid ${LINE}` }}>
-      <h3 className="mb-0.5" style={{ fontSize: TYPE.caption, fontWeight: 600, color: SUB }}>{title}</h3>
+      <h3 className="mb-1.5" style={{ fontSize: TYPE.body, fontWeight: 800, color: SUB }}>{title}</h3>
       {empty ? <p data-briefing-empty style={{ fontSize: TYPE.body, color: SUB }}>기록 없음</p> : children}
     </section>
   );
@@ -73,28 +100,25 @@ export default function LessonBriefing({ view, sessions, footer = null, fallback
     <section data-lesson-briefing-v2 aria-label="수업 전 브리핑" className="min-w-0">
       <Block first title="꼭 기억할 것" testId="must-remember" empty={!mustRemember.items.length}>
         <ul className="space-y-1">
-          {mustRemember.items.map((item, index) => <Sentence key={`m${index}`} id={`m${index}`} item={item} open={open === `m${index}`} onToggle={toggle} sessions={sessions} />)}
+          {mustRemember.items.map((item, index) => <Sentence key={`m${index}`} id={`m${index}`} item={item} tone="must" open={open === `m${index}`} onToggle={toggle} sessions={sessions} />)}
         </ul>
       </Block>
-      <Block title={lastLesson ? `지난 수업 · ${shortDate(lastLesson.date)}${lastLesson.type ? ` ${lastLesson.type}` : ""}` : fallback?.text ? fallback.title : "지난 수업"} testId="last-lesson"
+      <Block title={lastLesson ? `지난 수업${lastLesson.type ? ` · ${lastLesson.type}` : ""}` : fallback?.text ? fallback.title : "지난 수업"} testId="last-lesson"
         empty={(!lastLesson || !lastLesson.rows.length) && !fallback?.text}>
         {lastLesson && lastLesson.rows.length ? (
-          <div className="space-y-1">
+          <div className="space-y-2.5">
             {lastLesson.rows.map((row) => (
               <div key={row.key} data-briefing-row={row.key}>
-                {/* 한 것은 그대로, 회원 반응 · 다음에 확인할 것은 라벨을 붙여 한 칸 안에 (지시서: 회원 반응은 지난 수업 안에). */}
-                {row.key === "today" ? <p style={{ fontSize: TYPE.body, lineHeight: 1.5, color: INK }}>한 것: {row.text}</p> : (
-                  <p style={{ fontSize: row.key === "next" ? TYPE.body : TYPE.caption, lineHeight: 1.5, color: row.key === "next" ? BRAND_D : INK2, fontWeight: row.key === "next" ? 700 : 400 }}>
-                    <span className="font-bold">{row.key === "reaction" ? "회원 반응" : row.label}: </span>{row.text}
-                  </p>
-                )}
+                {/* 라벨은 작게, 내용은 단어 칩으로 크게. 다음에 확인할 것은 브랜드 색 (지시서: 회원 반응은 지난 수업 안에). */}
+                <p className="mb-1" style={{ fontSize: TYPE.caption, fontWeight: 700, color: row.key === "next" ? BRAND_D : SUB }}>{row.key === "today" ? "한 것" : row.key === "reaction" ? "회원 반응" : row.label}</p>
+                <WordChips text={row.text} tone={row.key === "next" ? "next" : "plain"} size={row.key === "next" ? TYPE.title : TYPE.body} />
               </div>
             ))}
           </div>
-        ) : <p data-briefing-fallback className="line-clamp-3 break-words" style={{ fontSize: TYPE.body, lineHeight: 1.5, color: INK2 }}>{fallback?.text}</p>}
+        ) : <div data-briefing-fallback className="line-clamp-4 break-words"><WordChips text={fallback?.text} size={TYPE.body} /></div>}
       </Block>
       <Block title="최근 흐름" testId="recent-trend">
-        <p className="tabular-nums" style={{ fontSize: TYPE.body, color: INK }} data-briefing-progress>{progress}</p>
+        <p className="tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 700, color: INK2 }} data-briefing-progress>{progress}</p>
         {recentTrend.items.length || recentTrend.openQuestions.length ? (
           <>
             <ul className="mt-1 space-y-1">

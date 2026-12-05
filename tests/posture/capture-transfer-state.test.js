@@ -113,7 +113,7 @@ test("the transfer overlay reuses the camera overlay, not a new one", async () =
      the first time either is touched. */
   assert.equal((screen.match(/absolute inset-0 flex flex-col items-center justify-center gap-3 bg-\[#0D1016\]\/88/g) || []).length, 1);
   assert.match(screen, /\{\(transferLabel \|\| iosStableCaptureFallback \|\| \["starting", "error", "paused"\]\.includes\(cameraStatus\)\) && !pendingCapture && \(transferLabel \|\| !captureCompleteIdle\) && \(/);
-  assert.match(screen, /\{transferLabel \|\| cameraStatus === "starting" \? <Loader2 size=\{30\} className="animate-spin" \/>/);
+  assert.match(screen, /\{transferLabel \|\| cameraStatus === "starting" \? <LoadingRing size=\{30\} color=\{"currentColor"\} \/>/);
 });
 
 test("a running job is not hidden by the completion panel", async () => {

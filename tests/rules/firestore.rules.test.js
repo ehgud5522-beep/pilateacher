@@ -7033,6 +7033,14 @@ describe("강사 FC 복지 수업료 -- 지점별 지정 · 횟수만 · 8회 ·
     await assertFails(setDoc(monthRef(users.instructor), counts(users.instructor, { fcUserId: users.manager })), "누구에게 했는지는 넣지 않는다");
   });
 
+  test("일정 체크에서 온 날짜 목록 -- 8개까지 (2026-12-05, FC 가 날짜를 보고 확정)", async () => {
+    await designate();
+    const lessons = (n) => Array.from({ length: n }, (_, index) => ({ date: `2026-11-${String(index + 1).padStart(2, "0")}`, status: index ? "done" : "cancel" }));
+    await assertSucceeds(setDoc(monthRef(users.instructor), counts(users.instructor, { lessons: lessons(4) })));
+    await assertFails(setDoc(monthRef(users.instructor), counts(users.instructor, { lessons: lessons(9) })), "9개");
+    await assertFails(setDoc(monthRef(users.instructor), counts(users.instructor, { lessons: "12.3 진행" })), "목록이 아님");
+  });
+
   test("확정은 앱 누구도 못 쓴다 (서버만) · 확정된 달은 강사가 못 고침 · 되돌림은 사무실 쪽 사유 · 횟수 그대로", async () => {
     await designate();
     await assertFails(setDoc(monthRef(users.owner), counts(users.owner, { status: "confirmed", confirmedBy: users.owner, confirmedAt: serverTimestamp() })));
@@ -7224,6 +7232,37 @@ describe("강사 급여 명세 -- 대표급 조정 · 취소 기록 · 서버 �
     await assertFails(getDoc(accountRef(users.manager)), "FC 는 못 본다");
     await seedMonth("closed");
     await assertSucceeds(setDoc(accountRef(users.owner), account(users.owner)), "확정된 달이 있어도 계좌는 고친다");
+  });
+
+  test("급여명세서: 확정한 강사에게만 보낸다 · 다시 보내면 회차 +1 · 강사는 자기 것만 읽고 답만 (2026-12-05)", async () => {
+    const slipRef = (userId, id = `${MONTH}_${users.instructor}`) => doc(dbFor(userId), "organizations", ORG_A, "payslips", id);
+    const reviewRef = (userId) => doc(dbFor(userId), "organizations", ORG_A, "payReviews", `${MONTH}_${users.instructor}`);
+    const slip = (userId, extra = {}) => ({
+      organizationId: ORG_A, month: MONTH, instructorId: users.instructor, instructorName: "강사",
+      slip: { period: "11월분", net: 1000, branches: [{ name: "", lines: [{ label: "PT 수업", amount: 1000 }], gross: 1000, tax: 0, net: 1000 }] },
+      revision: 1, status: "sent", sentBy: userId, sentAt: serverTimestamp(), ...extra,
+    });
+    await assertFails(setDoc(slipRef(users.owner), slip(users.owner)), "확정 전에는 못 보낸다");
+    await assertSucceeds(setDoc(reviewRef(users.owner), { organizationId: ORG_A, month: MONTH, instructorId: users.instructor, status: "confirmed", updatedBy: users.owner, updatedAt: serverTimestamp() }));
+    await assertFails(setDoc(slipRef(users.owner), slip(users.owner, { revision: 2 })), "처음은 1회차");
+    await assertFails(setDoc(slipRef(users.manager), slip(users.manager)), "FC 는 못 보낸다");
+    await assertFails(setDoc(slipRef(users.instructor), slip(users.instructor)), "강사는 못 보낸다");
+    await assertSucceeds(setDoc(slipRef(users.owner), slip(users.owner)));
+    await assertFails(setDoc(slipRef(users.owner, `${MONTH}_${OTHER}`), slip(users.owner)), "id 와 강사가 다름");
+    await assertSucceeds(getDoc(slipRef(users.instructor)), "강사는 자기 명세서를 읽는다");
+    await assertSucceeds(getDocs(query(collection(dbFor(users.instructor), "organizations", ORG_A, "payslips"), where("instructorId", "==", users.instructor))));
+    await assertFails(getDocs(query(collection(dbFor(users.instructor), "organizations", ORG_A, "payslips"), where("month", "==", MONTH))), "남의 것까지 보는 목록은 안 됨");
+    await assertFails(getDoc(slipRef(users.manager)), "FC 는 못 본다");
+    /* 강사 답 */
+    await assertFails(updateDoc(slipRef(users.instructor), { status: "correction", correctionReason: "", respondedAt: serverTimestamp() }), "정정 요청은 사유가 있어야");
+    await assertFails(updateDoc(slipRef(users.instructor), { status: "agreed", correctionReason: "", respondedAt: serverTimestamp(), net: 9 }), "답 말고 다른 칸은 못 바꿈");
+    await assertFails(updateDoc(slipRef(users.manager), { status: "agreed", correctionReason: "", respondedAt: serverTimestamp() }), "남의 명세서에 답 못 함");
+    await assertSucceeds(updateDoc(slipRef(users.instructor), { status: "correction", correctionReason: "11/12 대타 1회 빠짐", respondedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(slipRef(users.instructor), { status: "agreed", correctionReason: "", respondedAt: serverTimestamp() }));
+    /* 다시 보내기 */
+    await assertFails(setDoc(slipRef(users.owner), slip(users.owner)), "다시 보낼 때 회차가 그대로면 거절");
+    await assertSucceeds(setDoc(slipRef(users.owner), slip(users.owner, { revision: 2 })), "고쳐서 다시 보냄 -- 답은 지워진다");
+    await assertFails(deleteDoc(slipRef(users.owner)));
   });
 
   test("세금 설정: 대표급만 쓰고 직원은 모두 읽는다", async () => {

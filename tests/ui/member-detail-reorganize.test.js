@@ -416,8 +416,8 @@ test("member and lesson-sheet source use one card, past labels, and exact lesson
   assert.match(source, /확인 필요 \$\{pendingSessionCount\}/);
   assert.match(source, /미처리 수업 \{unresolvedLessonRows\.length\}건/);
   assert.match(source, /이전 기록 더보기 · \$\{historyVisibility\.hidden\}건/);
-  const statusCard = source.slice(source.indexOf('data-member-section="status"'), source.indexOf('data-member-section="next-preparation"'));
-  assert.doesNotMatch(statusCard, /Avatar|detailStatus\.reasons|>상태</);
+  /* 맨 위 상태 칸은 2026-12-05 에 뺐다 (대표 "중복 표시"). */
+  assert.doesNotMatch(source, /data-member-section="status"/);
 });
 
 test("L: member detail and lesson sheet declare bounded vertical-only scroll containers", async () => {

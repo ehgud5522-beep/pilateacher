@@ -79,3 +79,27 @@
 
 /* 알약이 고른 탭을 말하므로 예전 밑줄 표시는 감춘다. */
 .pt-tab-glider ~ .app-motion-tab .app-motion-tab-mark { display: none; }
+
+/* ── 동그라미 로딩 (2026-12-05 대표: "맨 앞 로딩창 동그라미로 게이지 형태로 로그인되는 걸로, 고급스럽게.
+   더보기에서도 로딩할 때 동그라미 돌아가는 걸로") ── LoadingRing (App.jsx). 원 둘레를 따라 호가 차오르며 돈다.
+   움직임 줄이기 기기에서도 로딩 중이라는 사실은 보여야 하니 멈추지 않고 느리게만 돈다. */
+@keyframes pt-ring-spin { to { transform: rotate(360deg); } }
+@keyframes pt-ring-breathe {
+  0% { stroke-dashoffset: 88; }
+  50% { stroke-dashoffset: 22; }
+  100% { stroke-dashoffset: 88; }
+}
+@keyframes pt-ring-gauge {
+  0% { stroke-dashoffset: 100; }
+  70% { stroke-dashoffset: 18; }
+  100% { stroke-dashoffset: 8; }
+}
+.pt-ring { display: inline-block; flex-shrink: 0; vertical-align: -0.2em; }
+.pt-ring-spin { animation: pt-ring-spin 1.05s linear infinite; transform-origin: 50% 50%; }
+.pt-ring-arc { stroke-dasharray: 100 100; animation: pt-ring-breathe 1.6s ease-in-out infinite; }
+.pt-ring-gauge .pt-ring-spin { animation-duration: 2.6s; }
+.pt-ring-gauge .pt-ring-arc { animation: pt-ring-gauge 2.4s cubic-bezier(.4, 0, .2, 1) forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .pt-ring-spin { animation-duration: 2.8s; }
+  .pt-ring-arc, .pt-ring-gauge .pt-ring-arc { animation: none; stroke-dashoffset: 30; }
+}

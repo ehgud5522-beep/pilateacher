@@ -436,7 +436,7 @@ import {
   recordActivityDocument, recordActivitySignature, recordBoardSummary, recordRowView,
 } from "./features/records/record-activity.js";
 import { beforeAfterBoard, shareInstructorView, shareMemberLabel } from "./features/records/before-after-board.js";
-import { beforeAfterNudge, lastSentAtOf, recordNudge } from "./features/records/record-nudges.js";
+import { beforeAfterNudge, isMemberNudgeAudience, lastSentAtOf, markMemberNudgeSeen, memberNudgeSeenToday, memberOpenNudges, MEMBER_NUDGE_CODE, recordNudge } from "./features/records/record-nudges.js";
 import {
   ABSENT_DAYS, MEMBER_NOTE_DAYS, RADAR_URGENT_DAYS, RADAR_URGENT_REMAINING, RATE_MIN_SAMPLE,
   RADAR_EXPIRY_DAYS, RADAR_REMAINING_MAX, RATE_WINDOW_DAYS, interviewSections, isAttendanceSignal, radarPassLabel, radarSignalLabel, radarSummary, renewalRadar, renewalRateLabel,
@@ -447,8 +447,9 @@ import {
   submissionChangeText, submittedSummaryOf, kstDateTimeLabel, attachedMemberHint, detachToNameOnly, memberSidesOf, pairBrief, splitPairsForBoard,
 } from "./features/sales/sales-board.js";
 import { MATCH_VIEW, PAIR, PAIR_VIEW, SALES_KIND_LABELS, isGroup, matchEntry, refundRangeMonths, salesRecordsOf, suggestionsFor } from "../functions/shared/sales-incentive.mjs";
-import { FC_LESSON_MONTHLY_CAP, FC_LESSON_RATE, fcLessonTotals } from "../functions/shared/fc-lessons.mjs";
+import { FC_LESSON_MONTHLY_CAP, FC_LESSON_RATE, fcLessonTotals, isDesignated as isFcDesignated } from "../functions/shared/fc-lessons.mjs";
 import { fcConfirmFailureText, fcCountErrors, myFcLessonView } from "./features/sales/fc-lesson-view.js";
+import { FC_MANAGER_LESSON_TITLE, FC_MANAGER_MEMBER_ID, FC_MANAGER_STATUS, fcManagerMonth, fcLessonDatesLine, fcManagerLessonDates, fcManagerPickerLine, fcManagerStatusOf, fcSubmitShrinks, fcUncheckedPast } from "./features/sales/fc-manager-lessons.js";
 import {
   listFcLessonMonths, readFcDesignation, readFcLessonMonth, reopenFcLessonMonth, saveFcCounts, saveFcDesignation,
 } from "./data/repositories/fc-lesson-repository.js";
@@ -467,9 +468,12 @@ import {
   addPayAdjustment, cancelPayAdjustment, listMyPayAdjustments, listPayAdjustments, listPayCloseRuns, listPayStatements,
   markPayMonthPaid, readPayMonth, readPayStatement, readPayTaxSettings, reopenPayMonth, savePayTaxSettings,
   listPayCheckAcks, readPayCheck, savePayCheckAck, listPayReviews, savePayReview, listPayAccounts, savePayAccount,
+  listPayslips, listPayslipsForMonths, readMyPayslip, sendPayslip, respondPayslip,
 } from "./data/repositories/pay-statement-repository.js";
+import { payslipOf, payslipView, payslipOutdated, PAYSLIP_STATUS, PAYSLIP_REASON_MAX } from "./features/payroll/payslip.js";
 import { payAccountErrors, payAccountLine, payAccountsByInstructor } from "./features/payroll/pay-account.js";
 import { initialPayMonth, rememberPayMonth } from "./features/payroll/pay-month.js";
+import { payCardPreviousLine, payCardPreviousMonth } from "./features/payroll/pay-card.js";
 import { laterDeltaByPass, monthSessionsByPass, passProgressAtMonthEnd, passProgressLine } from "./features/payroll/pass-progress.js";
 import { loadSettleChecks, saveSettleChecks, settleCheckCount, settleCheckKey, toggleSettleCheck } from "./features/payroll/settle-checks.js";
 import { PAY_REVIEW, adjustmentLabel, adjustmentsAtLocation, payReviewCounts, payReviewOf } from "./features/payroll/pay-review.js";
@@ -478,7 +482,7 @@ import { listRecentMemberSummaries, readClientName, readMemberSummary } from "./
 import { selectLessonBriefing } from "./features/lesson-record/briefing-view.js";
 import { RENEWAL_ALERT, livePassesOf, renewalForecast, renewalLine, renewalRates } from "../functions/shared/renewal-forecast.mjs";
 import { listRecentDeductions, listRenewalCandidates } from "./data/repositories/renewal-repository.js";
-import LessonBriefing, { Sentence } from "./features/schedule/LessonBriefing.jsx";
+import LessonBriefing, { WordChips, Sentence } from "./features/schedule/LessonBriefing.jsx";
 import { AI_SUMMARY_STATE, memberAiSummaryView } from "./features/lesson-record/member-ai-summary-view.js";
 import { lastLessonTimeOf, recentMembers, registerSummaryLine, suggestLessonKind } from "./features/schedule/register-view.js";
 import { ATTENDANCE, LESSON_STAGE, confirmBarView, doneTitle, effectiveNoshowFee, effectiveStatus, expirySuffix, expiryView, initialStage, nextConfirmStep, nextWeekLabel, remainingIsLow } from "./features/schedule/lesson-manage-view.js";
@@ -552,7 +556,7 @@ import {
   ACCOUNT_DELETION_PHASE_LABELS, ACCOUNT_DELETION_PHASES, DELETE_CONFIRMATION_PHRASE,
   collectOwnedBlobIds, runAccountDeletion,
 } from "./features/account/account-deletion.js";
-import { Users, Settings as SettingsIcon, Search, ChevronRight, ChevronLeft, Plus, Camera, MessageSquare, Check, X, Trash2, ArrowLeft, Target, ClipboardList, RotateCcw, Redo2, Palette, Sparkles, Copy, ArrowUpRight, ArrowDownRight, Loader as Loader2, Pencil, UserPlus, Activity, Ticket, Calendar, Clock, Bell, Download, Share2, TriangleAlert as AlertTriangle, CircleAlert as AlertCircle, LogOut, Mail, Star, Sun, Moon, Smartphone, Move, Crosshair, ChevronDown, ImagePlus, SlidersHorizontal, CalendarDays, ArrowUpDown, Minus, Upload, Link2, Users as Users2, Play, RefreshCw, Megaphone } from "lucide-react";
+import { Users, Settings as SettingsIcon, Search, ChevronRight, ChevronLeft, Plus, Camera, MessageSquare, Check, X, Trash2, ArrowLeft, Target, ClipboardList, RotateCcw, Redo2, Palette, Sparkles, Copy, ArrowUpRight, ArrowDownRight, Pencil, UserPlus, Activity, Ticket, Calendar, Clock, Bell, Download, Share2, TriangleAlert as AlertTriangle, CircleAlert as AlertCircle, LogOut, Mail, Star, Sun, Moon, Smartphone, Move, Crosshair, ChevronDown, ImagePlus, SlidersHorizontal, CalendarDays, ArrowUpDown, Minus, Upload, Link2, Users as Users2, Play, RefreshCw, Megaphone, BellOff } from "lucide-react";
 import { TYPE } from "./features/ui/type-scale.js";
 import { TEXT_SCALES, TEXT_SCALE_KEY, applyTextScale, normalizeTextScale } from "./features/ui/text-scale.js";
 import { overlayZ } from "./features/ui/overlay-stack.js";
@@ -2567,6 +2571,23 @@ const SPLASH_THEME = Object.freeze({
   track: "rgba(255,255,255,0.10)",
   bar: "linear-gradient(90deg, #FF6FAA 0%, #EC1A72 100%)",
 });
+/* 동그라미 로딩 (2026-12-05 대표 "로딩창 동그라미로 게이지 형태로, 고급스럽게 · 더보기에서도 동그라미 돌아가게").
+   gauge: 시작 화면처럼 호가 차오르는 게이지. 아니면 숨 쉬듯 늘었다 줄며 도는 동그라미. 움직임은 premium-motion.css. */
+function LoadingRing({ size = 16, stroke = 0, color = PRIMARY, track = "rgba(127,127,127,0.18)", gauge = false, label = "", className = "" }) {
+  const width = stroke || Math.max(2, Math.round(size / 8));
+  const radius = 20 - width / 2;
+  return (
+    <span className={`pt-ring ${gauge ? "pt-ring-gauge" : ""} ${className}`} role={label ? "status" : undefined} aria-label={label || undefined} aria-hidden={label ? undefined : "true"}
+      style={{ width: size, height: size }} data-loading-ring={gauge ? "gauge" : "spin"}>
+      <svg viewBox="0 0 40 40" width={size} height={size} className="pt-ring-spin" style={{ display: "block" }}>
+        <circle cx="20" cy="20" r={radius} fill="none" stroke={track} strokeWidth={width} />
+        <circle cx="20" cy="20" r={radius} fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" pathLength="100" className="pt-ring-arc"
+          transform="rotate(-90 20 20)" />
+      </svg>
+    </span>
+  );
+}
+
 function Splash() {
   return (
     <div className="fixed inset-0 z-50 overflow-hidden" data-splash style={{ background: SPLASH_THEME.background }}>
@@ -2586,8 +2607,10 @@ function Splash() {
         <p className="splash-fade2 mt-2 text-center text-xs font-medium leading-relaxed" style={{ color: SPLASH_THEME.sub }}>수업 후 10초만 말하면,<br />다음 수업 전에 기억해드려요.</p>
       </div>
       <div className="absolute inset-x-0 bottom-16 flex flex-col items-center gap-3">
-        <div className="h-1 w-32 overflow-hidden rounded-full" style={{ backgroundColor: SPLASH_THEME.track }}>
-          <div className="loadbar h-full rounded-full" style={{ background: SPLASH_THEME.bar }} />
+        {/* 막대 대신 동그라미 게이지 (2026-12-05 대표) -- 로고 색 호가 둘레를 따라 차오르며 돈다. */}
+        <div className="splash-fade relative flex items-center justify-center" style={{ width: 54, height: 54 }} data-splash-gauge>
+          <LoadingRing size={54} stroke={3} gauge color={SPLASH_THEME.accent} track={SPLASH_THEME.track} label="로그인하는 중" />
+          <span className="absolute rounded-full" style={{ width: 6, height: 6, backgroundColor: SPLASH_THEME.accent, boxShadow: `0 0 12px ${SPLASH_THEME.accent}` }} aria-hidden="true" />
         </div>
         <p className="splash-fade2 text-xs" style={{ color: SPLASH_THEME.faint, letterSpacing: "0.18em" }}>PILATEACHER</p>
       </div>
@@ -2770,7 +2793,7 @@ function AuthScreen({ accounts, onLogin, onSignup, onToast }) {
                 <button key={p.key} onClick={() => handleSocial(p.key)} disabled={!!busy} aria-busy={busy === p.key}
                   className="flex w-full items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-extrabold disabled:cursor-not-allowed disabled:opacity-55"
                   style={{ backgroundColor: p.bg, color: p.fg, border: p.border ? `1px solid ${p.border}` : "none" }}>
-                  {busy === p.key ? <Loader2 size={15} className="animate-spin" /> : null}{p.label}
+                  {busy === p.key ? <LoadingRing size={15} color={"currentColor"} /> : null}{p.label}
                 </button>
               ))}
               <div className="flex items-center gap-3 py-3">
@@ -3209,7 +3232,7 @@ function SalesBriefModal({ alert, onClose, onToast }) {
       )}
       <div className="mt-3 rounded-2xl p-4" style={{ backgroundColor: TINT }}>
         <p className="text-xs font-extrabold" style={{ color: PRIMARY }}>상담 멘트</p>
-        {loading ? <p className="mt-2 flex items-center gap-2 text-sm" style={{ color: SUB }}><Loader2 size={14} className="animate-spin" /> 회원 데이터를 분석하는 중…</p>
+        {loading ? <p className="mt-2 flex items-center gap-2 text-sm" style={{ color: SUB }}><LoadingRing size={14} color={"currentColor"} /> 회원 데이터를 분석하는 중…</p>
           : error ? <p className="mt-2 text-sm font-bold" style={{ color: WARN }}>{error}. 저장된 기록은 그대로 확인할 수 있습니다.</p>
             : <p className="mt-2 whitespace-pre-line text-sm leading-relaxed" style={{ color: INK }}>{text}</p>}
       </div>
@@ -3716,7 +3739,7 @@ function ScheduleColorSettings({ scheduleColors, onChange }) {
   );
 }
 
-function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatus, onStatusAll, onCareGrade, onNoshowFee, onGroupDone, onNoComment, onSaveNote, onToast, onSettings, memberPresetId, onConsumeMemberPreset, quickAddRequest, onConsumeQuickAdd, openLessonId, onConsumeOpenLesson, onOpenMember, onAddMember, onOpenAttendance, organizationMode = false, rateOf, careOptionsOf, onSettleLesson, onUnsettleLesson, onReadMemberNote, onSaveMemberNote, canUnsettle = false, payCard = null, ownerMessage = "", memberCancelOn = false, inbox = null,
+function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatus, onStatusAll, onCareGrade, onNoshowFee, onGroupDone, onNoComment, onSaveNote, onToast, onSettings, memberPresetId, onConsumeMemberPreset, quickAddRequest, onConsumeQuickAdd, openLessonId, onConsumeOpenLesson, onOpenMember, onAddMember, onOpenAttendance, organizationMode = false, rateOf, careOptionsOf, onSettleLesson, onUnsettleLesson, onReadMemberNote, onSaveMemberNote, canUnsettle = false, payCard = null, ownerMessage = "", memberCancelOn = false, inbox = null, fcManagerOn = false, onFcChecked = null,
   /* 큐 정리용 서버 상태 읽기 (2026-11-07, lesson-queue.js). 센터 소속일 때만 넘어온다. */
   readQueueLessonStates = null,
   /* 일정 동기화 상태 한 줄 (2026-11-20, sync-status-view.js). 문제가 있을 때만 맨 위에, 빈 화면에는 늘. */
@@ -3747,6 +3770,8 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
     if (!item?.readAt) inbox?.onRead?.(item);
     /* 금요일 "이번 주 확정 안 된 수업" (2026-12-05) -- 확정할 수업 목록을 바로 연다. */
     if (String(item?.kind || "") === INBOX_KIND.WEEKLY_UNSETTLED) { setInboxOpen(false); setQueueOpen(true); return; }
+    /* 급여명세서 (2026-12-05) -- 강사는 그 달 내 급여, 대표 · 총괄은 급여 정정 요청. */
+    if ([INBOX_KIND.PAYSLIP_SENT, INBOX_KIND.PAYSLIP_CORRECTION].includes(String(item?.kind || "")) && inbox?.onOpenPayslip) { setInboxOpen(false); inbox.onOpenPayslip(item); return; }
     /* 수업이 없는 알림(매출 인센 확정 · FC 발급)은 읽음만 -- "일정에 아직 없어요" 를 띄우지 않는다. */
     if (!String(item?.lessonId || "").trim()) return;
     const lesson = lessonForInboxItem(item, db.schedule);
@@ -3756,6 +3781,7 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
     setEditing(lesson);
   };
   const [editing, setEditing] = useState(null);
+  const fcUnchecked = useMemo(() => fcUncheckedPast(db?.schedule, todayISO()), [db?.schedule]);
   const [del, setDel] = useState(null);
   const [focusedMemberId, setFocusedMemberId] = useState(null);
   /* 유형 색은 계정에 함께 저장되는 설정값 — 없으면 기본 프리셋 */
@@ -4118,8 +4144,41 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
         </button>
       </div>
 
-      {inbox ? <InboxTicker label={inboxLabel} lines={inboxLines} error={inbox.error} triggerRef={inboxTriggerRef} onOpen={() => setInboxOpen(true)} /> : null}
+      {/* 알림 끄기 (2026-12-05 대표 "알림 끄기 버튼, 총괄 · 대표 화면에만, 너무 알람이 많음"). 끄면 맨 위 띠가 접히고 폰 푸시도 안 간다.
+          알림함은 그대로 쌓인다 -- 꺼진 줄의 [켜기] 로 되돌린다. inbox.mute 는 대표 · 총괄에게만 온다. */}
+      {inbox && inbox.mute?.on ? (
+        <div className="flex min-h-10 shrink-0 items-center gap-2 px-3" data-inbox-muted style={{ backgroundColor: CANVAS, borderBottom: `1px solid ${LINE}` }}>
+          <BellOff size={15} style={{ color: SUB, flexShrink: 0 }} aria-hidden="true" />
+          <button type="button" onClick={() => setInboxOpen(true)} className="min-w-0 flex-1 truncate text-left text-sm font-bold" style={{ color: SUB }}>
+            알림 꺼짐{inboxLabel ? ` · ${inboxLabel}` : ""} · 알림함 보기
+          </button>
+          <button type="button" disabled={inbox.mute.busy} onClick={() => inbox.mute.toggle(false)} data-inbox-unmute
+            className="h-8 shrink-0 rounded-full px-3 text-xs font-extrabold disabled:opacity-50" style={{ backgroundColor: PRIMARY, color: "#fff" }}>켜기</button>
+        </div>
+      ) : inbox ? (
+        <div className="flex shrink-0 items-stretch" style={{ backgroundColor: CARD }}>
+          <div className="min-w-0 flex-1"><InboxTicker label={inboxLabel} lines={inboxLines} error={inbox.error} triggerRef={inboxTriggerRef} onOpen={() => setInboxOpen(true)} /></div>
+          {inbox.mute ? (
+            <button type="button" disabled={inbox.mute.busy} onClick={() => inbox.mute.toggle(true)} aria-label="알림 끄기" data-inbox-mute
+              className="flex shrink-0 items-center gap-1 px-3 text-xs font-extrabold disabled:opacity-50"
+              style={{ color: SUB, backgroundColor: CANVAS, borderBottom: `1px solid ${LINE}`, borderLeft: `1px solid ${LINE}` }}>
+              <BellOff size={14} aria-hidden="true" />끄기
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       <OwnerMessageBar message={ownerMessage} />
+      {/* 체크 안 한 FC매니저 수업 (2026-12-05 대표: 체크를 깜빡하지 않게). 지난 수업 중 [진행] / [캔슬] 을 안 누른 것 -- 누르면 첫 수업이 열린다. */}
+      {fcUnchecked.length ? (
+        <button type="button" data-fc-unchecked-banner={fcUnchecked.length}
+          onClick={() => { const first = fcUnchecked[0]; setCursor(first.date || todayISO()); setEditing(first); }}
+          className="flex min-h-10 w-full shrink-0 items-center gap-2 px-3 text-left" style={{ backgroundColor: WARN_S, borderBottom: `1px solid ${LINE}` }}>
+          <span className="min-w-0 flex-1 truncate text-sm font-extrabold" style={{ color: WARN }}>
+            체크 안 한 FC매니저 수업 {fcUnchecked.length}건 · 진행 / 캔슬을 눌러야 수업료가 나가요
+          </span>
+          <span className="shrink-0 text-xs font-extrabold" style={{ color: WARN }}>체크하기 ›</span>
+        </button>
+      ) : null}
       <DailySentenceBanner />
       {onSettings && <div className="flex shrink-0 justify-end px-2" style={{ backgroundColor: CARD, borderBottom: `1px solid ${LINE}` }}>
         <button type="button" ref={colorSettingsTriggerRef} onClick={() => setColorSettingsOpen(true)}
@@ -4182,7 +4241,7 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
         ) : null}
       </div>}
 
-      {editing && <ScheduleForm onRepeatNextWeek={repeatNextWeek} memberCancelAcked={isMemberCancelAcked(liveEditing)} draftAccountId={draftAccountId} onAckMemberCancel={() => ackMemberCancel(liveEditing)} draft={liveEditing} members={db.members} schedule={db.schedule} briefingOf={briefingOf} scheduleColors={scheduleColors} returnFocusRef={scheduleTriggerRef} onClose={() => setEditing(null)}
+      {editing && <ScheduleForm onRepeatNextWeek={repeatNextWeek} fcManagerOn={fcManagerOn} onFcChecked={onFcChecked} memberCancelAcked={isMemberCancelAcked(liveEditing)} draftAccountId={draftAccountId} onAckMemberCancel={() => ackMemberCancel(liveEditing)} draft={liveEditing} members={db.members} schedule={db.schedule} briefingOf={briefingOf} scheduleColors={scheduleColors} returnFocusRef={scheduleTriggerRef} onClose={() => setEditing(null)}
         onSubmit={(v, opened) => { onSave(v, opened); setEditing(null); }} onDelete={(id) => { onDelete(id); setEditing(null); }}
         onStatus={onStatus} onStatusAll={onStatusAll} onCareGrade={onCareGrade} onNoshowFee={onNoshowFee} onGroupDone={onGroupDone}
         organizationMode={organizationMode} rateOf={rateOf} careOptionsOf={careOptionsOf} onSettleLesson={onSettleLesson} onUnsettleLesson={onUnsettleLesson} onReadMemberNote={onReadMemberNote} onSaveMemberNote={onSaveMemberNote} onToast={onToast} canUnsettle={canUnsettle}
@@ -4611,7 +4670,10 @@ function LessonNoteDraftStatus({ draft }) {
     {draft.conflict && <><p>다른 창의 초안 또는 저장된 기록이 변경됐어요. 내용을 확인한 뒤 계속해 주세요.</p>{draft.alternatives.map((text,i)=><pre key={i} style={{whiteSpace:'pre-wrap'}}>{text}</pre>)}<button type="button" onClick={draft.resolve}>현재 초안으로 계속</button></>}
   </div>;
 }
-function ScheduleForm({ onRepeatNextWeek = null, draftAccountId, memberCancelAcked = false, onAckMemberCancel, draft, members, schedule, briefingOf, returnFocusRef, onClose, onSubmit, onDelete, onStatus, onStatusAll, onCareGrade, onNoshowFee, onGroupDone, onNoComment, onSaveNote, onOpenMember, onFocusMemberWeek, scheduleColors = null, organizationMode = false, rateOf, careOptionsOf, onSettleLesson, onUnsettleLesson, onReadMemberNote, onSaveMemberNote, onToast, canUnsettle = false }) {
+/* FC매니저 수업 (2026-12-05 대표: "FC 수업하는 강사 지정되면 수업에 회원칸 맨 위에 FC매니저 수업 넣기로 해서 넣을 수 있게").
+   그 달 FC 복지 수업 강사로 지정된 사람에게만 회원 선택 맨 위에 선다. 고르면 회원 수업이 아니라 개인 일정으로 저장된다 --
+   FC 는 앱에 회원으로 있지 않고 회원권에서 빠질 것도 없다. 수업료는 지금처럼 FC 복지 수업(횟수)으로 정산한다. */
+function ScheduleForm({ fcManagerOn = false, onFcChecked = null, onRepeatNextWeek = null, draftAccountId, memberCancelAcked = false, onAckMemberCancel, draft, members, schedule, briefingOf, returnFocusRef, onClose, onSubmit, onDelete, onStatus, onStatusAll, onCareGrade, onNoshowFee, onGroupDone, onNoComment, onSaveNote, onOpenMember, onFocusMemberWeek, scheduleColors = null, organizationMode = false, rateOf, careOptionsOf, onSettleLesson, onUnsettleLesson, onReadMemberNote, onSaveMemberNote, onToast, canUnsettle = false }) {
   const rosterRefresh = useContext(RosterRefreshContext);
   /* 확정된 수업은 출석을 바꿀 수 없다. 상태를 바꿔도 이미 나간 차감은 따라오지
      않고, 둘이 어긋나면 어느 것이 맞는지 알 수 없다. */
@@ -4626,8 +4688,9 @@ function ScheduleForm({ onRepeatNextWeek = null, draftAccountId, memberCancelAck
     [organizationMode, settledLesson, rateOf, draft],
   );
   const aiRecording = useContext(AIRecordingStatusContext);
-  const currentIds = draft.memberIds || attendeesOf(draft).map((a) => a.memberId).filter(Boolean);
-  const initialKind = draft.personal
+  const fcManagerDraft = Boolean(draft.personal) && draft.title === FC_MANAGER_LESSON_TITLE;
+  const currentIds = fcManagerDraft ? [FC_MANAGER_MEMBER_ID] : draft.memberIds || attendeesOf(draft).map((a) => a.memberId).filter(Boolean);
+  const initialKind = fcManagerDraft ? "solo" : draft.personal
     ? (draft.title === "상담" ? "consult" : "off")
     : draft.type === "그룹" ? "group" : draft.type === "듀엣" || currentIds.length > 1 ? "duet" : "solo";
   const duration = draft.dur || (draft.start && draft.end ? Math.max(10, minOf(draft.end) - minOf(draft.start)) : DEFAULT_CLASS_DURATION);
@@ -4637,7 +4700,9 @@ function ScheduleForm({ onRepeatNextWeek = null, draftAccountId, memberCancelAck
   const [equipmentIds, setEquipmentIds] = useState(() => equipmentIdsOf(draft));
   const typeTones = useMemo(() => scheduleTypeTones(scheduleColors, THEME), [scheduleColors, THEME]);
   const [memberIds, setMemberIds] = useState(currentIds);
-  const [memberNames, setMemberNames] = useState(currentIds.map((id) => members.find((m) => m.id === id)?.name || ""));
+  /* FC매니저 수업 체크 (2026-12-05 대표 "수업했는지 안 했는지 체크 꼭"): 진행 · 캔슬 · 아직. 체크한 것만 수업료에 들어간다. */
+  const [fcStatus, setFcStatus] = useState(() => fcManagerStatusOf(draft));
+  const [memberNames, setMemberNames] = useState(currentIds.map((id) => (id === FC_MANAGER_MEMBER_ID ? FC_MANAGER_LESSON_TITLE : members.find((m) => m.id === id)?.name || "")));
   const [del, setDel] = useState(false);
   const openedDraftRef = useRef(draft);
   /* 앞날의 일정은 열자마자 고치는 칸을 펼친다 -- 잘못 넣은 것을 고치러 연 것이다
@@ -4820,8 +4885,13 @@ function ScheduleForm({ onRepeatNextWeek = null, draftAccountId, memberCancelAck
     return myStart < b && a < myEnd;
   });
   /* 그룹 인원은 비워도 기본 8명으로 저장한다 — 빈 칸 때문에 등록 버튼이 막히면 안 된다 */
+  const fcManagerPicked = kind === "solo" && memberIds[0] === FC_MANAGER_MEMBER_ID;
+  /* 월 8회 (fc-lessons.mjs 상한과 같다) -- 날짜가 든 달, 지금 고치는 수업은 빼고 센다. */
+  const fcMonth = fcManagerMonth(schedule, String(f.date || "").slice(0, 7), { excludeId: draft.id || "" });
+  /* FC매니저 수업은 개인 수업 한 칸에만 -- 듀엣 · 관리 수업으로 바꾸면 다시 고르게 한다. */
+  const fcManagerMisplaced = !fcManagerPicked && isMemberLesson && chosenIds.includes(FC_MANAGER_MEMBER_ID);
   const ready = !!f.date && !!f.start && (!isMemberLesson || (chosenIds.length === neededSlots && !unresolved && !duplicateChoice))
-    && noRest.length === 0;
+    && noRest.length === 0 && !fcManagerMisplaced && !(fcManagerPicked && fcMonth.full);
   const [repeatNotice, setRepeatNotice] = useState(null);
   const repeatDateLabel = draft?.date ? (() => { const next = addDaysISO(draft.date, 7); return `${next.slice(5).replace("-", ".")}(${dow(next)}) ${draft.start || ""}`.trim(); })() : "";
   const tryRepeatNextWeek = () => {
@@ -5016,6 +5086,13 @@ function ScheduleForm({ onRepeatNextWeek = null, draftAccountId, memberCancelAck
   /* 회원 고르기 (시트 · 최근 회원 칩이 같은 길). 새 일정의 첫 칸이면 회원권을 보고 유형 · 짝 · 길이를 채운다 --
      2:1 이면 짝까지, 관리권만 있으면 그 관리로. 이미 있는 일정은 유형을 건드리지 않는다. */
   const selectMember = (slot, id) => {
+    if (id === FC_MANAGER_MEMBER_ID) {
+      if (fcMonth.full && !fcManagerDraft) { onToast?.({ ok: false, msg: `FC매니저 수업은 한 달 ${FC_LESSON_MONTHLY_CAP}회까지예요` }); return; }
+      setKind("solo");
+      setMemberIds([FC_MANAGER_MEMBER_ID]);
+      setMemberNames([FC_MANAGER_LESSON_TITLE]);
+      return;
+    }
     const item = members.find((memberItem) => memberItem.id === id);
     const ids = [...memberIds];
     const names = [...memberNames];
@@ -5041,9 +5118,11 @@ function ScheduleForm({ onRepeatNextWeek = null, draftAccountId, memberCancelAck
     setMemberIds(ids);
     setMemberNames(names);
   };
-  const submit = () => {
+  /* override: FC매니저 수업 [진행] · [캔슬] 을 누르면 그 값으로 바로 저장한다 (버튼 onClick 의 이벤트는 무시). */
+  const submit = (override = null) => {
+    const fcOverride = override && typeof override === "object" && Object.prototype.hasOwnProperty.call(override, "fcStatus") ? override : null;
     const previous = attendeesOf(draft);
-    const personal = kind === "consult" || kind === "off";
+    const personal = kind === "consult" || kind === "off" || fcManagerPicked;
     /* 열 때의 일정을 함께 넘긴다 -- 저장하는 쪽이 바뀐 칸만 지금 일정에 얹는다 (mergeFormEdit). */
     onSubmit({
       id: draft.id || uid(), date: f.date, start: f.start, end: addMin(f.start, Number(f.dur) || 50),
@@ -5060,9 +5139,11 @@ function ScheduleForm({ onRepeatNextWeek = null, draftAccountId, memberCancelAck
       noshowCount: isGroup ? draft.noshowCount : undefined,
       groupDone: isGroup ? !!draft.groupDone : undefined,
       groupCancelled: isGroup ? !!draft.groupCancelled : undefined,
-      attendees: isMemberLesson ? chosenIds.map((id) => previous.find((a) => a.memberId === id) || { memberId: id, status: "booked", deductFrom: null, noshowFee: null }) : [],
+      attendees: isMemberLesson && !fcManagerPicked ? chosenIds.map((id) => previous.find((a) => a.memberId === id) || { memberId: id, status: "booked", deductFrom: null, noshowFee: null }) : [],
       personal: personal || undefined,
-      title: personal ? (kind === "consult" ? "상담" : (draft.personal && draft.title && draft.title !== "상담" ? draft.title : "휴무")) : undefined,
+      fcStatus: fcManagerPicked ? (fcOverride ? fcOverride.fcStatus : fcStatus) || undefined : undefined,
+      title: fcManagerPicked ? FC_MANAGER_LESSON_TITLE
+        : personal ? (kind === "consult" ? "상담" : (draft.personal && draft.title && draft.title !== "상담" && draft.title !== FC_MANAGER_LESSON_TITLE ? draft.title : "휴무")) : undefined,
       ...(draft.aiRecommendation ? { aiRecommendation: draft.aiRecommendation } : {}),
     }, openedDraftRef.current);
   };
@@ -5072,6 +5153,38 @@ function ScheduleForm({ onRepeatNextWeek = null, draftAccountId, memberCancelAck
       <div className="space-y-4">
         {/* 회원이 앱에서 취소한 수업 (2026-11-07). 지우지 않고 남긴다 -- [확인] 하면 첫 화면 "회원 취소 N건" 에서
             빠진다. 개인 수업이면 그 시간이 비었다고 함께 말한다. */}
+        {/* FC매니저 수업 체크 (2026-12-05 대표 "수업했는지 안 했는지 체크 꼭 해야 하고 규칙대로 수업료"). 체크한 것만
+            FC 복지 수업 횟수로 들어간다 -- 진행 25,000 · 캔슬 15,000, 한 달 8회, FC · 대표 · 총괄 확정 (fc-lessons.mjs). */}
+        {draft.id && fcManagerPicked && (
+          <div className="rounded-xl p-3" style={{ backgroundColor: fcStatus ? CANVAS : WARN_S }} data-fc-manager-check={fcStatus || "none"}>
+            <p className="font-extrabold" style={{ fontSize: TYPE.body, color: fcStatus ? INK : WARN }}>
+              {fcStatus === FC_MANAGER_STATUS.DONE ? "FC매니저 수업 · 진행했어요" : fcStatus === FC_MANAGER_STATUS.CANCEL ? "FC매니저 수업 · 캔슬됐어요" : "FC매니저 수업 했나요? 꼭 체크해 주세요"}
+            </p>
+            <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>진행 25,000원 · 캔슬 15,000원 · 체크한 것만 FC 복지 수업료로 들어가요</p>
+            <div className="mt-2 grid grid-cols-2 gap-1.5">
+              {[[FC_MANAGER_STATUS.DONE, "진행", GOOD], [FC_MANAGER_STATUS.CANCEL, "캔슬", WARN]].map(([value, label, color]) => (
+                <button key={value} type="button" aria-pressed={fcStatus === value}
+                  onClick={() => {
+                    const next = fcStatus === value ? "" : value;
+                    setFcStatus(next);
+                    submit({ fcStatus: next });
+                    /* 체크하면 그 달 FC 복지 수업 횟수로 바로 제출 (2026-12-05 대표 "FC 수업하고 나면 급여 집계에 자동으로") --
+                       이 수업을 뺀 그 달 체크 + 이번 체크. 확정은 원래대로 FC · 대표 · 총괄. */
+                    const month = String(f.date || "").slice(0, 7);
+                    const rest = fcManagerMonth(schedule, month, { excludeId: draft.id || "" });
+                    /* 날짜도 같이 (FC 가 확정할 때 언제 했는지 본다) -- 이 수업은 방금 누른 값으로. */
+                    const withThis = (schedule || []).filter((lesson) => String(lesson?.id || "") !== String(draft.id || ""))
+                      .concat(next ? [{ id: draft.id, personal: true, title: FC_MANAGER_LESSON_TITLE, date: f.date, fcStatus: next }] : []);
+                    onFcChecked?.({ month, done: rest.done + (next === FC_MANAGER_STATUS.DONE ? 1 : 0), cancel: rest.cancel + (next === FC_MANAGER_STATUS.CANCEL ? 1 : 0), lessons: fcManagerLessonDates(withThis, month) });
+                  }}
+                  className="h-11 font-extrabold" data-fc-manager-status={value}
+                  style={{ borderRadius: 10, fontSize: TYPE.body, backgroundColor: fcStatus === value ? color : CARD, color: fcStatus === value ? "#fff" : color, border: `1px solid ${color}` }}>
+                  {fcStatus === value ? `✓ ${label}` : label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {draft.id && hasMemberCancel(draft) && (
           <div className="flex items-center gap-3 rounded-xl px-3 py-2.5" data-member-cancel-banner
             style={{ backgroundColor: WARN_S, border: `1px solid ${LINE}` }}>
@@ -5760,7 +5873,11 @@ function ScheduleForm({ onRepeatNextWeek = null, draftAccountId, memberCancelAck
       }} />}
     {picker?.type === "member" && <ChoiceBottomSheet title="회원 선택" subtitle="기존 회원과 정확히 연결합니다" value={memberIds[picker.slot] || ""} onClose={() => setPicker(null)}
       freshness searchPlaceholder="이름 또는 연락처" matches={(option, query) => clientMatchesSearch(option.member, query)}
-      options={members.filter(isActive).map((item) => ({ value: item.id, member: item, label: item.name || "이름 미입력", description: `잔여 ${left(item)}회${item.contractEnd ? ` · ${ymd(item.contractEnd)}까지` : ""}` }))}
+      options={[
+        ...((fcManagerOn || fcManagerDraft) && picker.slot === 0 && kind === "solo"
+          ? [{ value: FC_MANAGER_MEMBER_ID, member: { name: FC_MANAGER_LESSON_TITLE }, label: FC_MANAGER_LESSON_TITLE, description: fcManagerPickerLine(fcManagerDraft ? { ...fcMonth, full: false } : fcMonth) }] : []),
+        ...members.filter(isActive).map((item) => ({ value: item.id, member: item, label: item.name || "이름 미입력", description: `잔여 ${left(item)}회${item.contractEnd ? ` · ${ymd(item.contractEnd)}까지` : ""}` })),
+      ]}
       onSelect={(id) => selectMember(picker.slot, id)} />}
     </>
   );
@@ -7740,7 +7857,10 @@ function PassUsageBar({ journey }) {
    1. 지금 회원권: "N회 남음" 을 크게, 그 아래 한 회 = 한 칸(40회 이하) 또는 막대 하나, "사용 · 전체".
       미리 끊은 다음 회원권은 합치지 않고 "다음 회원권 · N회 대기" 한 줄 (회원 카드의 PassUsageBar 와 같은 판정)
    2. 등록 이력(접힘): 회원권마다 한 줄 -- "3차 · 32회 (서비스 2) · 18회 남음", 최근 것이 위 (passHistoryRows) */
-const PASS_CELL_LIMIT = 40;
+/* 칸으로 통일 (2026-12-05 대표 "칸 수 나오는 사람도 있고 게이지 나오는 사람도 있고 왜 달라, 칸 수로 체크하게 통일").
+   한 줄 10칸 -- 70회권이면 7줄, 줄 수로 세기 쉽다. 아주 큰 회원권(200회 넘음)만 막대. */
+const PASS_CELL_LIMIT = 200;
+const PASS_CELLS_PER_ROW = 10;
 const PASS_HISTORY_TONE = Object.freeze({
   using: () => ({ color: BRAND_D, fontWeight: 800 }),
   waiting: () => ({ color: PRIMARY, fontWeight: 700 }),
@@ -7764,12 +7884,12 @@ function MemberPassProgress({ journey }) {
               <span style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK2 }}>회 남음</span>
             </span>
           </div>
-          <div role="img" aria-label={`${usage.usage}, ${usage.remaining}회 남음`} className="mt-2 flex w-full min-w-0"
-            style={{ gap: cells ? (usage.total > 24 ? 1.5 : 2.5) : 0 }} data-pass-cells={cells ? usage.total : undefined}>
+          <div role="img" aria-label={`${usage.usage}, ${usage.remaining}회 남음`} className={`mt-2 w-full min-w-0 ${cells ? "grid" : "flex"}`}
+            style={cells ? { gridTemplateColumns: `repeat(${PASS_CELLS_PER_ROW}, minmax(0, 1fr))`, gap: 3 } : undefined} data-pass-cells={cells ? usage.total : undefined}>
             {cells
               ? Array.from({ length: usage.total }, (_, index) => (
-                <span key={index} aria-hidden="true" className="min-w-0 flex-1"
-                  style={{ height: 12, borderRadius: 3, backgroundColor: index < usage.used ? BRAND : TINT, border: index < usage.used ? "none" : `1px solid ${RING}`, boxSizing: "border-box" }} />
+                <span key={index} aria-hidden="true" className="min-w-0"
+                  style={{ height: 14, borderRadius: 3, backgroundColor: index < usage.used ? BRAND : TINT, border: index < usage.used ? "none" : `1px solid ${RING}`, boxSizing: "border-box" }} />
               ))
               : (
                 <span aria-hidden="true" className="w-full overflow-hidden" style={{ height: 12, borderRadius: 6, backgroundColor: TINT }}>
@@ -7960,7 +8080,7 @@ function MemberAiSummaryCard({ member, sessions, onConsult = null }) {
       </div>
       {/* 동의가 없으면 아래 동의 칸이 "왜 없는지 · 어떻게 받는지" 를 말한다 -- 같은 말을 위에서 또 하지 않는다. */}
       {!granted ? null : view.state === AI_SUMMARY_STATE.LOADING ? (
-        <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p>
+        <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p>
       ) : view.state === AI_SUMMARY_STATE.ERROR ? (
         <p role="status" className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: WARN }}>요약을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요 (코드 {view.statusCode})</p>
       ) : view.state === AI_SUMMARY_STATE.EMPTY ? (
@@ -8071,6 +8191,39 @@ function MemberDataConsentCard({ member, sectionStyle, embedded = false }) {
         </div>
       )}
     </section>
+  );
+}
+
+/* 회원을 열 때 독려 알림창 (2026-12-05). 할 일만 짧게, [확인] 하나 -- 동의가 빠졌으면 [동의 받으러 가기]. */
+function MemberNudgeDialog({ name, lines, onClose, onConsent }) {
+  useBackClose(true, onClose);
+  const hasConsent = lines.some((line) => line.code === MEMBER_NUDGE_CODE.CONSENT);
+  return createPortal(
+    <div className="fixed inset-0 flex items-center justify-center p-5" style={{ zIndex: 80, backgroundColor: "rgba(15, 23, 42, 0.45)" }}
+      role="dialog" aria-modal="true" aria-label="회원 독려 알림" onClick={onClose} data-member-nudge-dialog>
+      <div className="pt-detail-in w-full max-w-sm rounded-2xl p-5" style={{ backgroundColor: CARD, boxShadow: "0 18px 50px rgba(0,0,0,0.25)" }} onClick={(event) => event.stopPropagation()}>
+        <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: BRAND_D }}>{name} 회원</p>
+        <p className="mt-1" style={{ fontSize: TYPE.title, fontWeight: 800, color: INK }}>잠깐, 챙겨 주세요</p>
+        <div className="mt-3 space-y-2">
+          {lines.map((line) => (
+            <div key={line.code} className="rounded-xl p-3" style={{ backgroundColor: line.code === MEMBER_NUDGE_CODE.CONSENT ? WARN_S : TINT }} data-member-nudge={line.code}>
+              <p style={{ fontSize: TYPE.body, fontWeight: 800, color: line.code === MEMBER_NUDGE_CODE.CONSENT ? WARN : INK }}>{line.title}</p>
+              <p className="mt-0.5" style={{ fontSize: TYPE.caption, lineHeight: 1.55, color: INK2 }}>{line.text}</p>
+            </div>
+          ))}
+        </div>
+        <div className={`mt-4 grid gap-2 ${hasConsent ? "grid-cols-2" : "grid-cols-1"}`}>
+          <button type="button" onClick={onClose} className="h-12 font-extrabold" data-member-nudge-ok
+            style={{ borderRadius: 12, backgroundColor: hasConsent ? CANVAS : BRAND, color: hasConsent ? INK : "#fff", fontSize: TYPE.body }}>확인</button>
+          {hasConsent ? (
+            <button type="button" onClick={onConsent} className="h-12 font-extrabold" data-member-nudge-consent
+              style={{ borderRadius: 12, backgroundColor: BRAND, color: "#fff", fontSize: TYPE.body }}>동의 받으러 가기</button>
+          ) : null}
+        </div>
+        <p className="mt-2 text-center" style={{ fontSize: TYPE.caption, color: SUB }}>이 회원은 오늘 다시 뜨지 않아요</p>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -8224,6 +8377,23 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
   /* 5단계: 재등록 상담 소재 초안. 누를 때만 서버(AI)를 부르고, 결과는 초안 -- 강사가 고쳐 상담 메모로 저장한다. */
   const consultContext = useContext(ServerNotesContext);
   const consultClientId = consultContext.consultOn ? String(member?.orgClientId || "") : "";
+  /* 독려 알림창 (2026-12-05 대표: "회원 동의 안 누른 · 수업기록 안 하는 · 비포애프터 안 보내는 강사들한테 그 회원 누를 때 독려 알림창").
+     판정은 record-nudges.js (3번에 1번 · 한 달에 한 장, 동의는 서버 동의 카드와 같은 판정). 같은 회원은 하루 한 번. 막지 않는다. */
+  /* 담당 강사에게만 (2026-12-05 대표: 대표 · 총괄 화면에는 띄우지 않는다). */
+  const nudgeClientId = consultContext.organizationId && isMemberNudgeAudience({ member, viewerId, ownerLevel: isOwnerLevelRole(viewerRole) })
+    ? String(member?.orgClientId || "") : "";
+  useEffect(() => { if (nudgeClientId) consultContext.requestBeforeAfter?.(nudgeClientId); }, [nudgeClientId, consultContext]);
+  const nudgeShare = nudgeClientId ? consultContext.beforeAfterFor?.(nudgeClientId) || null : null;
+  const openNudges = useMemo(() => (nudgeClientId ? memberOpenNudges({
+    member, schedule, consentOn: Boolean(consultContext.consentOn), consentGranted: memberDataConsentGranted(member), share: nudgeShare,
+  }) : []), [nudgeClientId, member, schedule, consultContext.consentOn, nudgeShare]);
+  const [nudgeOpen, setNudgeOpen] = useState(false);
+  useEffect(() => {
+    if (!nudgeClientId || nudgeOpen || !openNudges.length || memberNudgeSeenToday(member?.id)) return;
+    setNudgeOpen(true);
+    markMemberNudgeSeen(member?.id);
+  }, [nudgeClientId, openNudges.length, member?.id, nudgeOpen]);
+  useEffect(() => { setNudgeOpen(false); }, [member?.id]);
   const [consult, setConsult] = useState({ busy: false, points: null, message: "" });
   const runConsultPoints = async () => {
     setSheet("consult-points");
@@ -8309,8 +8479,6 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
   };
   const holdHistory = member.holdHistory || [];
   const sectionStyle = { backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: "12px 14px" };
-  const statusSurface = detailStatus.risk === "critical" ? BAD_S : detailStatus.risk === "warning" ? WARN_S : TINT;
-  const statusInk = detailStatus.risk === "critical" ? BAD : detailStatus.risk === "warning" ? WARN : BRAND_D;
   const openBodyPhotoCard = () => {
     if (!bodyPhotoSurface.comparisonPairAvailable) return;
     if (!bodyPhotoSurface.beforeAssessmentId || !bodyPhotoSurface.afterAssessmentId || bodyPhotoSurface.beforeAssessmentId === bodyPhotoSurface.afterAssessmentId) {
@@ -8328,33 +8496,26 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
   const Section = ({ title, action, children }) => <section style={sectionStyle}><div className="mb-2 flex items-center gap-2"><h2 className="min-w-0 flex-1" style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>{title}</h2>{action}</div>{children}</section>;
   return (
     <div ref={layoutRootRef} className="relative flex h-full min-h-0 flex-col" style={{ backgroundColor: PAGE }}>
+      {nudgeOpen && openNudges.length ? (
+        <MemberNudgeDialog name={member.name || "이 회원"} lines={openNudges} onClose={() => setNudgeOpen(false)}
+          onConsent={() => {
+            setNudgeOpen(false);
+            setTimeout(() => document.querySelector('[data-member-section="data-consent"]')?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+          }} />
+      ) : null}
       <header className="flex shrink-0 items-center" style={{ height: 52, padding: "0 8px", backgroundColor: CARD, borderBottom: `1px solid ${LINE}` }}>
         <button type="button" onClick={onBack} aria-label="회원 목록" className="pt-member-back flex h-11 w-11 items-center justify-center" style={{ color: SUB }}><ChevronLeft size={19} /></button>
         <div className="min-w-0 flex-1"><div className="flex min-w-0 items-center gap-2"><h1 className="truncate" style={{ fontSize: TYPE.title, fontWeight: 600, color: INK }}>{member.name || "이름 미입력"}</h1>{member.isSample === true && <span className="shrink-0 rounded-full px-2 py-0.5 text-body font-bold" style={{ backgroundColor: TINT, color: BRAND_D, border: `1px solid ${RING}` }}>예시</span>}</div><p style={{ fontSize: TYPE.body, color: SUB }}>{isHold(member) ? "홀딩" : isEnded(member) ? "종료" : "활성"}{singleInstructorMode ? "" : ` · 담당 ${member.instructor || "미지정"}`}</p></div>
       </header>
       <main ref={scrollContainerRef} data-member-detail-scroll className="pt-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden" style={{ padding: "8px 12px calc(18px + max(env(safe-area-inset-bottom, 0px), 12px))" }}>
         <div data-member-detail-content className="min-w-0 max-w-full space-y-2">
-          {/* 한눈에 셋 (2026-11-16). 전에는 "잔여 · 다음 예약 · 만료" 를 한 줄로 이어 써서 폰에서 두세 줄로 접혔다. */}
-          <section ref={firstSummaryRef} data-member-section="status" style={{ ...sectionStyle, padding: "10px 12px", backgroundColor: statusSurface, borderColor: statusInk }}>
-            <div className="grid min-w-0 grid-cols-3 gap-2">
-              {[
-                ["잔여", `${detailStatus.remaining}회`, statusInk, ""],
-                ["다음 예약", detailStatus.nextLesson ? formatMemberLessonDate(detailStatus.nextLesson.date) : "없음", INK, ""],
-                /* 만료일 강조 (2026-12-05 대표): 잔여와 같은 크기, 가까우면 색 · D-day. */
-                ["만료", detailStatus.expiry ? formatMemberLessonDate(detailStatus.expiry) : "없음", expiryInk(daysUntilExpiry(detailStatus.expiry)), expiryTag(daysUntilExpiry(detailStatus.expiry))],
-              ].map(([label, value, ink, tag]) => (
-                <div key={label} className="min-w-0" data-member-status={label}>
-                  <p className="font-bold" style={{ fontSize: TYPE.body, color: SUB }}>{label}</p>
-                  <p className="mt-0.5 truncate font-extrabold tabular-nums" style={{ fontSize: TYPE.heading, lineHeight: 1.25, color: ink }}>{value}</p>
-                  {tag ? <p className="truncate font-extrabold tabular-nums" style={{ fontSize: TYPE.body, color: ink }}>{tag}</p> : null}
-                </div>
-              ))}
-            </div>
-            {pendingSessionCount > 0 && <p className="mt-2 text-body font-extrabold" style={{ color: WARN }}>확인할 수업 기록 {pendingSessionCount}건</p>}
-            {MEMBER_DETAIL_BODY_CARD && detailStatus.risk !== "normal" && bodyPhotoSurface.latest && bodyPhotoSurface.daysSinceLatest !== null && <p className="mt-1.5 text-body font-medium tabular-nums" style={{ color: INK2, opacity: 0.78 }}>최근 체형사진 · {bodyPhotoSurface.daysSinceLatest}일 전</p>}
-          </section>
+          {/* 맨 위 상태 칸(잔여 · 다음 예약 · 만료)을 뺐다 (2026-12-05 대표 "맨 위에 노란색은 중복 표시니까 빼 줘") --
+              셋 다 바로 아래 회원권 카드(잔여 · 만료 D-day)와 최근 수업일 · 다음 예약일 칸에 있다. 확인할 기록만 한 줄 남긴다. */}
+          {pendingSessionCount > 0 ? (
+            <p data-member-pending-records className="rounded-xl px-3 py-2 font-extrabold" style={{ fontSize: TYPE.body, color: WARN, backgroundColor: WARN_S }}>확인할 수업 기록 {pendingSessionCount}건</p>
+          ) : null}
           {/* 이용권 · 결제는 잔여 바로 아래 (2026-12-05 대표 "회원 탭에서 이용권 결제 칸 잔여 바로 아래에"). 전에는 수업 기록 · 체형 아래 맨 끝. */}
-          <details open data-member-management-card="membership" style={{ ...sectionStyle, padding: 0, overflow: "hidden", backgroundColor: TINT, borderColor: "#D5D1EB" }}>
+          <details ref={firstSummaryRef} open data-member-management-card="membership" style={{ ...sectionStyle, padding: 0, overflow: "hidden", backgroundColor: TINT, borderColor: "#D5D1EB" }}>
             <summary aria-label="이용권·결제 관리 카드 열기" className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-3.5 py-3"><span className="min-w-0 flex-1"><span className="block truncate font-extrabold" style={{ fontSize: TYPE.title, color: INK }}>이용권·결제</span><span className="mt-0.5 block truncate" style={{ fontSize: TYPE.body, color: SUB }}>{passCards ? passCards.summary : `${member.passName || "이용권 없음"} · 잔여 ${left(member)}회 (정규 ${num(member.regular)} · 서비스 ${num(member.service)}) · ${member.contractEnd ? ymd(member.contractEnd) : "만료일 미설정"}`}</span></span><ChevronDown size={16} style={{ color: SUB }} /></summary>
             <div data-member-management-content="membership" style={{ padding: "0 12px 12px" }}>
           {/* 바깥 카드가 이미 같은 색의 틀이다 -- 안에서 다시 테두리를 두르면 상자 속 상자가 된다. */}
@@ -8465,7 +8626,7 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
           ) : null}
           <section ref={recentCardRef} data-member-section="next-preparation" aria-label="다음 수업 준비" style={sectionStyle}>
             <div className="mb-2 flex min-w-0 items-center gap-2">{/* AI 요약 카드가 있는 계정에서는 반짝이 표시를 뺀다 -- AI 표시는 그 카드 하나로. */}{consultContext.consentOn ? null : <Sparkles size={14} className="shrink-0" style={{ color: BRAND_D }} />}<h2 className="min-w-0 flex-1 truncate text-sm font-extrabold" style={{ color: INK }}>다음 수업 준비</h2>{latestLessonSession?.source === "ai" && <span className="shrink-0 text-body font-bold" style={{ color: BRAND_D }}>AI 요약 · {formatMemberLessonDate(latestLessonSession.date)}{latestLessonSession.confirmationState !== "confirmed" ? " · 확인 필요" : ""}</span>}</div>
-            <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] gap-x-2 gap-y-2"><span className="text-body font-bold" style={{ color: SUB }}>지난 수업</span><span className="min-w-0 break-words text-sm font-bold" style={{ color: INK2 }}>{latestLessonSession ? `${formatMemberLessonDate(latestLessonSession.date)} · ${latestLessonRepresentative.display}` : "기록 없음"}</span><span className="text-body font-bold" style={{ color: SUB }}>다음 확인</span><span className="min-w-0 break-words text-sm font-bold" style={{ color: BRAND_D }}>{preparation.next}</span></div>
+            <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] gap-x-2 gap-y-2"><span className="pt-1 text-body font-bold" style={{ color: SUB }}>지난 수업</span>{/* 날짜를 빼고 단어 칩으로 크게 (2026-12-05 대표 "앞에 날짜 빼고 단어에 집중, 색깔로 강조"). */}<span className="min-w-0" data-member-prep-last>{latestLessonSession ? <WordChips text={latestLessonRepresentative.display} size={TYPE.body} /> : <span className="text-sm font-bold" style={{ color: SUB }}>기록 없음</span>}</span><span className="pt-1 text-body font-bold" style={{ color: BRAND_D }}>다음 확인</span><span className="min-w-0" data-member-prep-next><WordChips text={preparation.next} tone="next" size={TYPE.title} /></span></div>
             {hasMemoryOverview && <details className="mt-2 min-w-0 border-t pt-2" style={{ borderColor: LINE }}><summary className="cursor-pointer list-none text-body font-bold" style={{ color: SUB }}>변화·회원 반응 자세히 보기</summary><div className="mt-2 grid min-w-0 grid-cols-[72px_minmax(0,1fr)] gap-2"><span className="text-body font-bold" style={{ color: SUB }}>변화</span><span className="break-words text-sm" style={{ color: INK2 }}>{preparation.change}</span><span className="text-body font-bold" style={{ color: SUB }}>회원 반응</span><span className="break-words text-sm" style={{ color: INK2 }}>{preparation.reaction}</span></div></details>}
           </section>
           {/* 차감 달력 (2026-11-30): 아래 "수업 기록" 은 이 기기에서 쓴 기록이라 기기마다 다르다 -- 달력은 센터 원장이라 어디서나 같다. */}
@@ -9258,7 +9419,7 @@ function PhotoCompare({ member, photos, briefing, onSavePhoto, onRemove, onSaveM
       {loading && (
         <div className="safe-all fixed inset-0 z-50 flex items-center justify-center px-6" style={{ backgroundColor: "rgba(0,0,0,0.55)" }}>
           <div className="flex max-w-full flex-col items-center gap-3 rounded-3xl px-8 py-7" style={{ backgroundColor: CARD }}>
-            <Loader2 size={26} className="animate-spin" style={{ color: PRIMARY }} />
+            <LoadingRing size={26} color={PRIMARY} />
             <p className="text-sm font-extrabold" style={{ color: INK }}>사진을 불러오는 중…</p>
             <Sub>큰 사진은 몇 초 걸릴 수 있어요</Sub>
           </div>
@@ -9537,7 +9698,7 @@ function OverallReview({ member, briefing, onToast, schedule }) {
           <button onClick={() => make(tab)} disabled={loading}
             className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-2xl py-3.5 text-sm font-extrabold text-white disabled:opacity-60"
             style={{ backgroundColor: tab === "coach" ? INK : PRIMARY }}>
-            {loading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+            {loading ? <LoadingRing size={16} color={"currentColor"} /> : <Sparkles size={16} />}
             {loading ? "분석 중" : tab === "coach" ? "강사용 코칭노트 만들기" : "회원용 멘트 만들기"}
           </button>
         )}
@@ -10187,7 +10348,7 @@ function ResultCardMaker({ member, saved, centerName, onToast, onGoAnalyze, init
                     </button>
                   ) : keys.length ? (
                     <div className="flex items-center justify-center gap-2 rounded-2xl py-10" style={{ backgroundColor: CANVAS }}>
-                      <Loader2 size={16} className="animate-spin" style={{ color: PRIMARY }} /><Sub>미리보기 만드는 중…</Sub>
+                      <LoadingRing size={16} color={PRIMARY} /><Sub>미리보기 만드는 중…</Sub>
                     </div>
                   ) : (
                     <Sub className="block rounded-2xl py-10 text-center" style={{ backgroundColor: CANVAS }}>아래에서 보여줄 항목을 1개 이상 고르세요</Sub>
@@ -10231,7 +10392,7 @@ function ResultCardMaker({ member, saved, centerName, onToast, onGoAnalyze, init
                     </Field>
                   ))}
                   <PrimaryBtn disabled={busy || !keys.length} onClick={build}>
-                    {busy ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} 크게 보고 저장하기
+                    {busy ? <LoadingRing size={15} color={"currentColor"} /> : <Download size={15} />} 크게 보고 저장하기
                   </PrimaryBtn>
                   {!keys.length && <Sub className="block text-center">보여줄 항목을 1개 이상 고르세요</Sub>}
                 </>
@@ -11236,7 +11397,7 @@ function PostureCaptureScreen({
               화면에 가려지면 그 대기가 다시 소리 없이 지나간다. */}
           {(transferLabel || iosStableCaptureFallback || ["starting", "error", "paused"].includes(cameraStatus)) && !pendingCapture && (transferLabel || !captureCompleteIdle) && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0D1016]/88 px-7 text-center">
-              {transferLabel || cameraStatus === "starting" ? <Loader2 size={30} className="animate-spin" /> : cameraStatus === "error" || cameraStatus === "paused" ? <AlertTriangle size={30} style={{ color: "#F2B84B" }} /> : <Camera size={30} />}
+              {transferLabel || cameraStatus === "starting" ? <LoadingRing size={30} color={"currentColor"} /> : cameraStatus === "error" || cameraStatus === "paused" ? <AlertTriangle size={30} style={{ color: "#F2B84B" }} /> : <Camera size={30} />}
               <div><p className="text-sm font-extrabold">{transferLabel || (iosStableCaptureFallback ? "사진 촬영 또는 선택" : cameraStatus === "starting" ? "카메라 준비 중" : cameraStatus === "paused" ? "카메라가 일시 중지되었습니다" : "카메라를 열 수 없습니다")}</p>{!transferLabel && (iosStableCaptureFallback || cameraError) && <p className="mt-1 text-xs leading-relaxed text-white/65">{iosStableCaptureFallback ? (ghost ? "이 빌드의 아이폰에서는 겹쳐 찍기를 쓸 수 없어요. 기본 카메라로 찍은 뒤 변화 카드에서 [자동으로 맞추기]를 눌러 주세요." : "App Store 안정화 빌드에서는 iOS 기본 사진 선택 화면을 사용합니다.") : cameraError}</p>}</div>
               {/* 진행 중에는 아무 버튼도 내주지 않는다. 다시 시도할 것이 없다. */}
               {!transferLabel && cameraStatus !== "starting" && (iosStableCaptureFallback
@@ -11255,7 +11416,7 @@ function PostureCaptureScreen({
       <footer className="safe-b shrink-0 px-3 pt-2" style={{ background: "linear-gradient(0deg, rgba(13,16,22,1), rgba(13,16,22,.9))" }}>
         {(cameraError || captureImportError) && <p className="mb-2 rounded-lg px-3 py-2 text-center text-caption font-bold" style={{ backgroundColor: "rgba(179,57,46,.24)", color: "#FFB8B1" }}>{cameraError || captureImportError}</p>}
         {pendingCapture ? (
-          <div className="grid grid-cols-2 gap-2 pb-1"><button type="button" onClick={retakePending} disabled={busy} className="flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold disabled:opacity-40" style={{ border: "1px solid rgba(255,255,255,.22)" }}><RotateCcw size={16} />다시 촬영</button><button type="button" onClick={usePending} disabled={busy} className="flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-extrabold text-white disabled:opacity-40" style={{ backgroundColor: BRAND }}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}사용하기</button></div>
+          <div className="grid grid-cols-2 gap-2 pb-1"><button type="button" onClick={retakePending} disabled={busy} className="flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold disabled:opacity-40" style={{ border: "1px solid rgba(255,255,255,.22)" }}><RotateCcw size={16} />다시 촬영</button><button type="button" onClick={usePending} disabled={busy} className="flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-extrabold text-white disabled:opacity-40" style={{ backgroundColor: BRAND }}>{busy ? <LoadingRing size={16} color={"currentColor"} /> : <Check size={16} />}사용하기</button></div>
         ) : captureCompleteIdle ? (
           <div className="grid gap-2 pb-1"><button type="button" onClick={onContinue} disabled={busy} className="flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-extrabold text-white disabled:opacity-40" style={{ backgroundColor: BRAND }}><ChevronRight size={17} />다음 분석 단계</button><button type="button" onClick={() => iosStableCaptureFallback ? onOpenAlbum(activeView) : startCamera()} disabled={busy} className="h-10 text-xs font-bold text-white/70 disabled:opacity-40"><RotateCcw size={13} className="mr-1 inline" />{postureViewLabel(activeView)} 다시 촬영</button></div>
         ) : iosStableCaptureFallback ? (
@@ -12281,7 +12442,7 @@ function PoseAnalyzer({ member, photos, onSavePose, onUpdatePose, onDeletePose, 
           }} />
           {analysisStarted && busy && (
             <section role="status" aria-live="polite" className="py-8 text-center" style={{ borderRadius: 16, backgroundColor: LAVENDER_S, border: `1px solid #D5D1EB` }}>
-              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full" style={{ backgroundColor: CARD, color: BRAND_D }}><Loader2 size={24} className="animate-spin" /></span>
+              <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full" style={{ backgroundColor: CARD, color: BRAND_D }}><LoadingRing size={24} color={"currentColor"} /></span>
               <h2 className="mt-4 text-lg font-extrabold" style={{ color: INK }}>AI 분석 중</h2>
               <p className="mt-1 text-xs leading-relaxed" style={{ color: INK2 }}>{postureViewLabel(view)} 사진에서 관절점을 찾고 실제 측정값을 계산하고 있습니다.</p>
               <p className="mt-2 text-caption" style={{ color: SUB }}>사진과 초안은 이미 기기에 저장되어 있습니다.</p>
@@ -12995,7 +13156,7 @@ function SequenceCard({ members, schedule, photos, onWriteNote, onToast, compact
               영상을 불러오지 못했습니다{String(err.reason) === "forbidden" || /referer|referrer|API key/i.test(String(err.message)) ? " · 유튜브 키의 리퍼러 제한에 이 주소를 추가해 주세요" : " · 네트워크를 확인해 주세요"}
             </Sub>
           )}
-          {!err && !pool && <div className="flex justify-center py-6"><Loader2 size={18} className="animate-spin" style={{ color: PRIMARY }} /></div>}
+          {!err && !pool && <div className="flex justify-center py-6"><LoadingRing size={18} color={PRIMARY} /></div>}
           {!err && pool && vids.length === 0 && !busy && <Sub className="block py-3 text-center">'{kw}' 영상이 아직 없습니다 · 다른 키워드를 눌러 보세요</Sub>}
           {busy && <Sub className="block text-center">'{kw}' 영상을 채널에서 찾는 중…</Sub>}
           <div className="grid grid-cols-2 gap-2">
@@ -13370,7 +13531,7 @@ function AssessmentComparisonViewer({ beforeSet, afterSet, view, showGuides, mem
       {mode !== "side" && <div className="mt-2 flex items-center gap-2 rounded-xl px-3 py-2" style={{ backgroundColor: alignment.available ? GOOD_S : CANVAS }}><span className="min-w-0 flex-1"><span className="block text-xs font-extrabold" style={{ color: alignment.available ? GOOD : INK2 }}>신체 자동 정렬</span><span className="block text-caption" style={{ color: SUB }}>{alignment.available ? "신체 높이와 중심 위치를 Before에 맞춥니다" : "두 사진의 저장된 관절점이 부족합니다"}</span></span><button type="button" disabled={!alignment.available} aria-pressed={alignEnabled && alignment.available} onClick={() => setAlignEnabled((value) => !value)} className="h-9 min-w-14 rounded-full px-2 text-caption font-extrabold disabled:opacity-45" style={{ backgroundColor: alignEnabled && alignment.available ? GOOD : CARD, color: alignEnabled && alignment.available ? "#fff" : SUB, border: `1px solid ${alignment.available ? GOOD : LINE}` }}>{alignEnabled && alignment.available ? "ON" : "OFF"}</button></div>}
       {mode === "overlay" && <div className="mt-3 flex items-center gap-2"><span className="text-caption font-bold" style={{ color: SUB }}>After 투명도</span><input aria-label="After 투명도" type="range" min="0" max="100" value={opacity} onChange={(event) => setOpacity(Number(event.target.value))} className="min-w-0 flex-1" style={{ accentColor: BRAND }} /><span className="w-8 text-right text-caption font-bold tabular-nums" style={{ color: BRAND_D }}>{opacity}%</span></div>}
       {mode !== "side" && <p className="mt-2 text-caption font-bold" style={{ color: SUB }}>{zoom > 1.02 ? `${zoom.toFixed(1)}× · 두 번 두드리면 원래 크기` : "두 손가락으로 확대·이동할 수 있습니다"}</p>}
-      {mode === "side" && <button type="button" disabled={savingSide || !beforePhoto?.src || !afterPhoto?.src} onClick={async () => { setSavingSide(true); await shareBeforeAfter(beforePhoto, afterPhoto, memberName, onToast, true); setSavingSide(false); }} className="mt-3 flex h-11 w-full items-center justify-center gap-2 text-xs font-extrabold text-white disabled:opacity-45" style={{ borderRadius: 10, backgroundColor: BRAND }}>{savingSide ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}나란히 이미지 저장</button>}
+      {mode === "side" && <button type="button" disabled={savingSide || !beforePhoto?.src || !afterPhoto?.src} onClick={async () => { setSavingSide(true); await shareBeforeAfter(beforePhoto, afterPhoto, memberName, onToast, true); setSavingSide(false); }} className="mt-3 flex h-11 w-full items-center justify-center gap-2 text-xs font-extrabold text-white disabled:opacity-45" style={{ borderRadius: 10, backgroundColor: BRAND }}>{savingSide ? <LoadingRing size={14} color={"currentColor"} /> : <Download size={14} />}나란히 이미지 저장</button>}
       {sameDayComparison && <p className="mt-2 text-center text-caption font-bold" style={{ color: SUB }}>같은 날 촬영</p>}
       {!!metrics.length && <div className="mt-3" style={{ padding: 11, borderRadius: 11, backgroundColor: CANVAS }}>
         <p className="text-xs font-extrabold" style={{ color: INK }}>측정값 변화</p>
@@ -13938,7 +14099,7 @@ function AssessmentWorkspace({ member, photos, settings, diagnosticAccountId = n
       {(draftGuard?.step === "confirm" || draftGuard?.step === "discarding") && <ScheduleBottomSheet title="진행 중인 비포애프터를 삭제하고 새로 시작할까요?" subtitle="현재 저장된 사진과 기록을 정리한 뒤 새 비포애프터를 시작합니다." onClose={closeDraftGuard} dismissible={draftGuard.step !== "discarding"} aboveTabBar>
         <div className="grid grid-cols-2 gap-2">
           <button type="button" disabled={draftGuard.step === "discarding"} onClick={() => setDraftGuard(null)} className="h-12 text-sm font-bold disabled:opacity-50" style={{ borderRadius: 11, backgroundColor: CANVAS, color: SUB }}>취소</button>
-          <button type="button" disabled={draftGuard.step === "discarding"} onClick={confirmDiscardAndStartNew} className="flex h-12 items-center justify-center gap-2 text-sm font-extrabold text-white disabled:opacity-60" style={{ borderRadius: 11, backgroundColor: BAD }}>{draftGuard.step === "discarding" ? <><Loader2 size={15} className="animate-spin" />정리 중</> : "삭제하고 새로 시작"}</button>
+          <button type="button" disabled={draftGuard.step === "discarding"} onClick={confirmDiscardAndStartNew} className="flex h-12 items-center justify-center gap-2 text-sm font-extrabold text-white disabled:opacity-60" style={{ borderRadius: 11, backgroundColor: BAD }}>{draftGuard.step === "discarding" ? <><LoadingRing size={15} color={"currentColor"} />정리 중</> : "삭제하고 새로 시작"}</button>
         </div>
       </ScheduleBottomSheet>}
       {roleSheet && <ChoiceBottomSheet title="촬영 구분 선택" subtitle="이 촬영 세트를 비포·애프터 비교에서 어떻게 사용할지 선택해 주세요" value={pendingRole} options={[{ value: "before", label: "비포", description: "비교 기준이 되는 촬영" }, { value: "after", label: "에프터", description: "변화를 비교할 촬영" }, { value: "unassigned", label: "나중에 선택", description: "촬영 후에도 구분할 수 있습니다" }]} onClose={() => setRoleSheet(false)} onSelect={saveSelectedRole} />}
@@ -16629,10 +16790,10 @@ function VoiceNote({ onApply, onDraftChange = null, savedNote = null, highlight,
         ) : voicePhase === "waiting" && (starting || voiceAvailability === "checking") ? (
           <div className="flex shrink-0 gap-1.5">
             {userAttemptedStart && <button type="button" onClick={cancelRecording} className="min-h-11 rounded-full px-3 text-xs font-extrabold" style={{ backgroundColor: CARD, color: SUB, border: `1px solid ${LINE}` }}>취소</button>}
-            <button type="button" disabled className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-extrabold text-white opacity-60" style={{ backgroundColor: BRAND }}><Loader2 size={12} className="animate-spin" /> 대기 중…</button>
+            <button type="button" disabled className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-extrabold text-white opacity-60" style={{ backgroundColor: BRAND }}><LoadingRing size={12} color={"currentColor"} /> 대기 중…</button>
           </div>
         ) : voicePhase === "organizing" ? (
-          <button type="button" disabled className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-extrabold text-white opacity-60" style={{ backgroundColor: BRAND }}><Loader2 size={12} className="animate-spin" /> 정리 중…</button>
+          <button type="button" disabled className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 py-2 text-xs font-extrabold text-white opacity-60" style={{ backgroundColor: BRAND }}><LoadingRing size={12} color={"currentColor"} /> 정리 중…</button>
         ) : voicePhase === "result" ? (
           <span className="flex min-h-11 shrink-0 items-center rounded-full px-3 text-xs font-extrabold" style={{ backgroundColor: GOOD_S, color: GOOD }}>결과</span>
         ) : voicePhase === "failed" ? (
@@ -16667,7 +16828,7 @@ function VoiceNote({ onApply, onDraftChange = null, savedNote = null, highlight,
         <p className="mt-2 text-caption leading-relaxed" style={{ color: INK2 }}>음성은 기록 정리를 위해 서버로 전송된 뒤 즉시 삭제되며 보관하지 않습니다.</p>
         <a href="https://pilateacher.vercel.app/privacy.html" target="_blank" rel="noreferrer" className="mt-2 inline-flex min-h-11 items-center text-caption font-extrabold underline" style={{ color: BRAND_D }}>개인정보처리방침 보기</a>
         {consentGate.error && <p role="alert" className="mt-1 text-caption font-bold leading-relaxed" style={{ color: BAD }}>{consentGate.error}</p>}
-        <div className="mt-2 grid grid-cols-2 gap-1.5"><button type="button" onClick={declineVoiceConsent} disabled={consentGate.busy} className="h-11 rounded-lg text-xs font-extrabold disabled:opacity-40" style={{ backgroundColor: CANVAS, color: INK2 }}>직접 입력</button><button type="button" onClick={approveVoiceConsent} disabled={consentGate.busy} className="flex h-11 items-center justify-center gap-1.5 rounded-lg text-xs font-extrabold text-white disabled:opacity-50" style={{ backgroundColor: BRAND }}>{consentGate.busy && <Loader2 size={12} className="animate-spin" />}동의하고 계속</button></div>
+        <div className="mt-2 grid grid-cols-2 gap-1.5"><button type="button" onClick={declineVoiceConsent} disabled={consentGate.busy} className="h-11 rounded-lg text-xs font-extrabold disabled:opacity-40" style={{ backgroundColor: CANVAS, color: INK2 }}>직접 입력</button><button type="button" onClick={approveVoiceConsent} disabled={consentGate.busy} className="flex h-11 items-center justify-center gap-1.5 rounded-lg text-xs font-extrabold text-white disabled:opacity-50" style={{ backgroundColor: BRAND }}>{consentGate.busy && <LoadingRing size={12} color={"currentColor"} />}동의하고 계속</button></div>
       </div>}
       {!consentGate && !text && ["waiting", "permission_required"].includes(voicePhase) && <div className="mt-3 rounded-xl p-3" style={{ backgroundColor: CARD, border: `1px solid ${LINE}` }}>
         <p className="text-sm font-extrabold" style={{ color: INK }}>수업 내용을 편하게 말해주세요</p>
@@ -17493,7 +17654,7 @@ function HandoffCard({ db, photos, account, onImport, onToast }) {
             <Sub>기본 미포함 · 용량 증가</Sub>
           </button>
           <button onClick={make} disabled={busy} className="flex w-full items-center justify-center gap-1.5 rounded-2xl py-3.5 text-sm font-extrabold text-white disabled:opacity-60" style={{ backgroundColor: BRAND }}>
-            {busy ? <Loader2 size={15} className="animate-spin" /> : <Ticket size={15} />} 인계 코드 만들기
+            {busy ? <LoadingRing size={15} color={"currentColor"} /> : <Ticket size={15} />} 인계 코드 만들기
           </button>
           <button onClick={() => exportAll(false)} className="flex w-full items-center justify-center gap-1.5 rounded-2xl py-3 text-sm font-bold" style={{ backgroundColor: CANVAS, color: INK }}>
             <Download size={14} /> 비상 백업 파일 내보내기 (.json)
@@ -17527,7 +17688,7 @@ function HandoffCard({ db, photos, account, onImport, onToast }) {
             <div className="flex gap-1.5">
               <input value={code} onChange={(e) => setCode(fmtCode(e.target.value))} placeholder="ABCD-2345" className={inputCls} style={{ letterSpacing: "0.12em" }} />
               <button onClick={take} disabled={busy || normCode(code).length < 8} className="shrink-0 rounded-2xl px-4 text-sm font-extrabold text-white disabled:opacity-50" style={{ backgroundColor: BRAND }}>
-                {busy ? <Loader2 size={15} className="animate-spin" /> : "받기"}
+                {busy ? <LoadingRing size={15} color={"currentColor"} /> : "받기"}
               </button>
             </div>
           </Field>
@@ -17682,7 +17843,7 @@ function SettingsTab({ db, photos, account, savedAt, demoMode, onChangeSettings,
           <button onClick={() => albumRef.current?.click()} className="relative shrink-0" aria-label="프로필 사진 변경">
             <Avatar src={account?.photo} name={account?.name} size={52} radius={16} />
             <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full border-2 border-white" style={{ background: GRAD }}>
-              {busy ? <Loader2 size={11} color="#fff" className="animate-spin" /> : <Camera size={11} color="#fff" />}
+              {busy ? <LoadingRing size={11} color={"#fff"} /> : <Camera size={11} color="#fff" />}
             </span>
           </button>
           <div className="min-w-0 flex-1">
@@ -18127,6 +18288,198 @@ function PayReviewBar({ view, net = 0, locked = false, busy = false, errorCode =
   );
 }
 
+/* ── 급여명세서 (2026-12-05 대표: "확정 누른 다음 해당 강사에게 급여명세서 보내기, 깔끔하게 정리된 상태로.
+   강사가 보고 모두 맞음 or 정정 요청(사유)") ── 모양 · 문구는 features/payroll/payslip.js. 보낸 순간의 명세를 굳혀 보낸다. */
+function PayslipSheet({ slip, title = "급여명세서" }) {
+  if (!slip) return null;
+  const many = (slip.branches || []).length > 1;
+  return (
+    <div className="rounded-xl p-4" style={{ backgroundColor: CARD, border: `1px solid ${LINE}` }} data-payslip-sheet>
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="font-extrabold" style={{ fontSize: TYPE.title, color: INK }}>{title}</p>
+        <p style={{ fontSize: TYPE.caption, color: SUB }}>{slip.period}</p>
+      </div>
+      {(slip.branches || []).map((branch, index) => (
+        <div key={`${branch.name}/${index}`} className="mt-3" data-payslip-branch>
+          {branch.name ? <p className="font-bold" style={{ fontSize: TYPE.caption, color: BRAND_D }}>{branch.name}</p> : null}
+          {(branch.lines || []).map((line, lineIndex) => (
+            <div key={`${line.label}/${lineIndex}`} className="flex items-baseline justify-between gap-3 py-1.5" style={{ borderBottom: `1px dashed ${LINE}` }}>
+              <span className="min-w-0" style={{ fontSize: TYPE.body, color: INK }}>
+                {line.label}{line.note ? <span style={{ fontSize: TYPE.caption, color: SUB }}> · {line.note}</span> : null}
+              </span>
+              <span className="shrink-0 tabular-nums font-bold" style={{ fontSize: TYPE.body, color: line.amount < 0 ? WARN : INK }}>₩{won(line.amount)}</span>
+            </div>
+          ))}
+          {many ? (
+            <p className="mt-1 text-right tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>
+              세전 ₩{won(branch.gross)} · 세금 ₩{won(branch.tax)} · 실수령 ₩{won(branch.net)}
+            </p>
+          ) : null}
+        </div>
+      ))}
+      <div className="mt-3 grid gap-1" style={{ fontSize: TYPE.body }}>
+        <div className="flex justify-between tabular-nums" style={{ color: SUB }}><span>세전 합계</span><span>₩{won(slip.gross)}</span></div>
+        <div className="flex justify-between tabular-nums" style={{ color: SUB }}><span>세금</span><span>- ₩{won(slip.tax)}</span></div>
+        <div className="mt-1 flex items-baseline justify-between tabular-nums">
+          <span className="font-extrabold" style={{ color: INK }}>{slip.netLabel || "실수령"}</span>
+          <span className="font-extrabold" style={{ fontSize: TYPE.heading, color: BRAND_D }} data-payslip-net>₩{won(slip.net)}</span>
+        </div>
+        {slip.payDate ? <p className="text-right" style={{ fontSize: TYPE.caption, color: SUB }}>지급일 {slip.payDate}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+/** 대표 · 총괄: 강사별 [확정] 아래 -- 보내기 / 다시 보내기 · 강사 답 · 정정 사유. */
+function PayslipSendBar({ doc, net = 0, confirmed = false, busy = false, errorCode = "", onSend, preview = null }) {
+  const [open, setOpen] = useState(false);
+  const view = payslipView(doc);
+  const outdated = payslipOutdated(doc, net);
+  return (
+    <div className="mt-2 rounded-lg p-3" style={{ backgroundColor: CANVAS }} data-payslip-send={view.code}>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="min-w-0 flex-1 font-bold" style={{ fontSize: TYPE.caption, color: INK }}>
+          급여명세서{doc?.revision > 1 ? ` · ${doc.revision}번째` : ""}
+        </p>
+        {salesPill(view.tone, view.label)}
+      </div>
+      {view.code === "correction" ? (
+        <p className="mt-1 rounded-md px-2 py-1.5" style={{ fontSize: TYPE.body, lineHeight: 1.5, color: WARN, backgroundColor: WARN_S }} data-payslip-reason>
+          정정 사유: {view.reason}
+        </p>
+      ) : null}
+      {outdated ? <p className="mt-1 tabular-nums" style={{ fontSize: TYPE.caption, color: WARN }}>보낸 뒤 숫자가 바뀌었어요 (보낸 실수령 ₩{won(doc.slip.net)} → 지금 ₩{won(net)}). 다시 보내 주세요.</p> : null}
+      {errorCode ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: WARN }}>보낸 명세서를 읽지 못했어요 (코드 {errorCode}).</p> : null}
+      {!confirmed ? (
+        <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}>위에서 [확정]을 누르면 보낼 수 있어요.</p>
+      ) : (
+        <div className="mt-2 grid grid-cols-2 gap-1.5">
+          <button type="button" onClick={() => setOpen((value) => !value)} className="h-10 font-bold"
+            style={{ borderRadius: 8, backgroundColor: CARD, color: SUB, border: `1px solid ${LINE}`, fontSize: TYPE.caption }} data-payslip-preview>
+            {open ? "미리보기 닫기" : "미리보기"}
+          </button>
+          <button type="button" disabled={busy || !preview} onClick={() => onSend?.()} className="h-10 font-extrabold disabled:opacity-40"
+            style={{ borderRadius: 8, backgroundColor: BRAND, color: "#fff", fontSize: TYPE.caption }} data-payslip-send-button>
+            {doc ? "다시 보내기" : "급여명세서 보내기"}
+          </button>
+        </div>
+      )}
+      {open && preview ? <div className="mt-2"><PayslipSheet slip={preview} title="보낼 명세서" /></div> : null}
+    </div>
+  );
+}
+
+/** 강사: 그 달 받은 명세서 -- 모두 맞아요 / 정정 요청(사유). */
+function InstructorPayslipCard({ organizationId, instructorId, month, initialDoc = undefined }) {
+  /* initialDoc: 화면 점검(스모크)용 -- 주면 읽지 않는다. */
+  const fixed = initialDoc !== undefined;
+  const [state, setState] = useState(fixed ? { loading: false, doc: initialDoc, errorCode: "" } : { loading: true, doc: null, errorCode: "" });
+  const [fixing, setFixing] = useState(false);
+  const [why, setWhy] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const load = useCallback(() => {
+    if (fixed || !organizationId || !instructorId || !month) return Promise.resolve();
+    return toleratingReadFailure(readMyPayslip(organizationId, instructorId, month))
+      .then((result) => setState({ loading: false, doc: (result.items || [])[0] || null, errorCode: result.errorCode || "" }));
+  }, [fixed, organizationId, instructorId, month]);
+  useEffect(() => { if (fixed) return; setState({ loading: true, doc: null, errorCode: "" }); setFixing(false); setMessage(""); load(); }, [fixed, load]);
+  const answer = (status) => {
+    setBusy(true); setMessage("");
+    respondPayslip(organizationId, { month, instructorId, status, reason: why })
+      .then(() => { setFixing(false); setWhy(""); return load(); })
+      .catch((error) => {
+        const code = String(error?.code || error?.message || "unknown");
+        setMessage(code === "payslip_reason_required" ? "정정 사유를 적어 주세요." : `답을 저장하지 못했어요 (코드 ${code})`);
+        deviceLog("payslip_respond_failed", { feature: "payslip", stage: status, errorDomain: "firestore", errorCode: code, message: String(error?.message || "").slice(0, 200), appBuild: APP_BUILD_LABEL });
+      })
+      .finally(() => setBusy(false));
+  };
+  if (state.loading) return null;
+  if (state.errorCode) return <p className="mb-3" style={{ fontSize: TYPE.caption, color: WARN }}>급여명세서를 읽지 못했어요 (코드 {state.errorCode}).</p>;
+  if (!state.doc) return null;
+  const view = payslipView(state.doc);
+  return (
+    <section className="mb-4" data-instructor-payslip={view.code}>
+      <PayslipSheet slip={state.doc.slip} title={state.doc.revision > 1 ? "급여명세서 · 고쳐서 다시 보냄" : "급여명세서"} />
+      <div className="mt-2 rounded-lg p-3" style={{ backgroundColor: CANVAS }}>
+        <div className="flex items-center gap-2">
+          <p className="min-w-0 flex-1 font-bold" style={{ fontSize: TYPE.body, color: INK }}>명세서가 맞나요?</p>
+          {salesPill(view.tone, view.code === "sent" ? "확인 전" : view.code === "agreed" ? "모두 맞아요 보냄" : "정정 요청 보냄")}
+        </div>
+        {view.code === "correction" ? <p className="mt-1" style={{ fontSize: TYPE.body, color: WARN }}>보낸 사유: {view.reason}</p> : null}
+        {fixing ? (
+          <div className="mt-2 grid gap-1.5">
+            <textarea value={why} onChange={(event) => setWhy(event.target.value)} maxLength={PAYSLIP_REASON_MAX} rows={3} aria-label="정정 요청 사유"
+              placeholder="어디가 다른지 적어 주세요 (예: 11/12 대타 1회가 빠졌어요)" className="w-full px-3 py-2"
+              style={{ borderRadius: 8, border: `1px solid ${LINE}`, fontSize: TYPE.body, backgroundColor: CARD, color: INK }} data-payslip-reason-input />
+            <div className="grid grid-cols-2 gap-1.5">
+              <button type="button" onClick={() => { setFixing(false); setWhy(""); }} className="h-11 font-bold" style={{ borderRadius: 8, backgroundColor: CARD, color: SUB, fontSize: TYPE.body }}>그만두기</button>
+              <button type="button" disabled={busy || !why.trim()} onClick={() => answer(PAYSLIP_STATUS.CORRECTION)} className="h-11 font-extrabold disabled:opacity-40"
+                style={{ borderRadius: 8, backgroundColor: WARN, color: "#fff", fontSize: TYPE.body }} data-payslip-correction-send>정정 요청 보내기</button>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-2 grid grid-cols-2 gap-1.5">
+            <button type="button" disabled={busy || view.code === "agreed"} onClick={() => answer(PAYSLIP_STATUS.AGREED)} className="h-11 font-extrabold disabled:opacity-50"
+              style={{ borderRadius: 8, backgroundColor: GOOD, color: "#fff", fontSize: TYPE.body }} data-payslip-agree>모두 맞아요</button>
+            <button type="button" disabled={busy} onClick={() => { setWhy(view.reason || ""); setFixing(true); }} className="h-11 font-extrabold disabled:opacity-50"
+              style={{ borderRadius: 8, backgroundColor: CARD, color: WARN, border: `1px solid ${WARN}`, fontSize: TYPE.body }} data-payslip-correction>정정 요청</button>
+          </div>
+        )}
+        {message ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: WARN }}>{message}</p> : null}
+      </div>
+    </section>
+  );
+}
+
+/** 대표 · 총괄 설정 → 급여 정정 요청 (2026-12-05): 최근 3달 보낸 명세서, 정정 요청이 맨 위. */
+const PAYSLIP_STATUS_RANK = { correction: 0, sent: 1, agreed: 2 };
+function PayCorrectionsAdmin({ organizationId, onOpenMonth }) {
+  const months = useMemo(() => {
+    const base = monthKey(todayISO());
+    return [0, -1, -2].map((offset) => shiftRatingMonth(base, offset));
+  }, []);
+  const [state, setState] = useState({ loading: true, items: [], errorCode: "" });
+  useEffect(() => {
+    let alive = true;
+    toleratingReadFailure(listPayslipsForMonths(organizationId, months)).then((result) => {
+      if (alive) setState({ loading: false, items: result.items || [], errorCode: result.errorCode || "" });
+    });
+    return () => { alive = false; };
+  }, [organizationId, months]);
+  const sorted = [...state.items].sort((a, b) => (PAYSLIP_STATUS_RANK[a.status] ?? 3) - (PAYSLIP_STATUS_RANK[b.status] ?? 3) || String(b.month).localeCompare(String(a.month)));
+  const counts = sorted.reduce((sum, item) => ({ ...sum, [item.status]: (sum[item.status] || 0) + 1 }), {});
+  return (
+    <div className="grid gap-3" data-pay-corrections>
+      <p style={{ fontSize: TYPE.body, color: SUB, lineHeight: 1.5 }}>
+        강사에게 보낸 급여명세서와 강사 답이에요. 정정 요청이 맨 위에 와요. 고친 뒤 급여 집계에서 [다시 보내기]를 누르면 강사가 다시 확인해요.
+      </p>
+      <div className="flex flex-wrap gap-1.5">
+        {salesPill("warn", `정정 요청 ${counts.correction || 0}`)}{salesPill("muted", `확인 대기 ${counts.sent || 0}`)}{salesPill("good", `확인 완료 ${counts.agreed || 0}`)}
+      </div>
+      {state.loading ? <p style={{ fontSize: TYPE.body, color: SUB }}><LoadingRing size={16} className="mr-1.5" />불러오는 중…</p> : null}
+      {state.errorCode ? <p style={{ fontSize: TYPE.body, color: WARN }}>명세서를 읽지 못했어요 (코드 {state.errorCode}).</p> : null}
+      {!state.loading && !state.errorCode && !sorted.length ? <p style={{ fontSize: TYPE.body, color: SUB }}>최근 3달 보낸 급여명세서가 없어요.</p> : null}
+      {sorted.map((item) => {
+        const view = payslipView(item);
+        return (
+          <button type="button" key={item.id} onClick={() => onOpenMonth?.(item.month)} className="rounded-xl p-3 text-left"
+            style={{ backgroundColor: CARD, border: `1px solid ${view.code === "correction" ? WARN : LINE}` }} data-pay-correction-row={view.code}>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="min-w-0 flex-1 font-extrabold" style={{ fontSize: TYPE.body, color: INK }}>{item.instructorName || item.instructorId}</p>
+              <span style={{ fontSize: TYPE.caption, color: SUB }}>{Number(String(item.month).slice(5, 7))}월분{item.revision > 1 ? ` · ${item.revision}번째` : ""}</span>
+              {salesPill(view.tone, view.label)}
+            </div>
+            {view.code === "correction" ? <p className="mt-1" style={{ fontSize: TYPE.body, lineHeight: 1.5, color: WARN }}>{view.reason}</p> : null}
+            <p className="mt-1 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>보낸 실수령 ₩{won(item.slip?.net)}</p>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /* ── 급여 명세 (2026-11-21 대표 승인): 수업료 + 수업료 외 + 조정 = 세전 → 세금 → 실수령, 다음 달 15일 지급 ──
    강사 화면과 대표 급여 집계가 같은 판을 쓴다. 대표 쪽(editable)만 조정 넣기 · 지우기 · 세금 종류 바꾸기가 붙는다.
    급여 확정된 달은 잠근다 -- 숫자는 확정 때 남긴 명세(payStatements) 그대로. 계산은 features/payroll/pay-statement.js. */
@@ -18226,7 +18579,9 @@ function PayStatementSection({
                 {branch.parts.salesPersonal ? row("매출 인센", signed(branch.parts.salesPersonal), { code: "sales", note: "확정된 개인 매출 인센 (OT · 환수 포함)" }) : null}
                 {branch.parts.salesGroup ? row("그룹 매출 인센", signed(branch.parts.salesGroup), { code: "sales-group" }) : null}
                 {branch.parts.fc ? row("FC 복지 수업료", signed(branch.parts.fc), { code: "fc" }) : null}
-                {branch.parts.executive ? row("간부 인센", signed(branch.parts.executive), { code: "executive" }) : null}
+                {branch.parts.executive ? row("간부 인센", signed(branch.parts.executive), { code: "executive", note: "점장 · 부원장 · 팀장" }) : null}
+                {/* 메인 보너스는 간부 인센과 따로 (2026-12-05 대표). 그 전에 확정한 달은 간부 인센에 함께 들어 있다. */}
+                {branch.parts.mainBonus ? row("메인 보너스", signed(branch.parts.mainBonus), { code: "main-bonus" }) : null}
                 {adjustLines(branch.adjustments || [])}
                 {tail(branch)}
               </div>
@@ -18303,23 +18658,30 @@ const SMOKE_LARGE_TEXT = {
    회원권 없어 빠지지 않는 수업은 **자세히 보기(내 급여 화면) 맨 위 요약으로 옮겼다** --
    거기에 확정 대기 N건 · 금액이 같은 계산(upcomingPayRows)으로 있다. 큰 글씨에서는 줄이
    접힌다 (높이 고정 없음). upcoming 은 받기만 하고 그리지 않는다 (부르는 쪽 그대로). */
-function InstructorPayCard({ pay, loading, error, upcoming = null, extras = null, statement = null, statementNote = "", month = "", onOpen }) {
+function InstructorPayCard({ pay, loading, error, upcoming = null, extras = null, statement = null, statementNote = "", month = "", previous = null, onOpen, onOpenPrevious }) {
   const headline = payHeadline(pay, upcoming);
+  /* 몇 월 숫자인지 (2026-12-05 대표 "일정 탭 급여와 최종 급여 집계가 다르다는 강사가 많음"). 급여 집계는 15일까지 지난달을 연다 --
+     카드도 달 이름을 말하고, 15일까지는 지난달 확정 급여(보낸 명세서)를 아래 한 줄로 같이 둔다. */
+  const monthNumber = Number(String(month).slice(5, 7)) || 0;
+  const isCurrent = !month || month === monthKey(todayISO());
+  const cardLabel = monthNumber ? `${monthNumber}월 급여` : "이번 달 급여";
+  const previousLine = previous ? payCardPreviousLine(previous) : null;
   /* 카드 전체가 하나의 버튼이다. 오른쪽 "자세히 보기" 는 같은 버튼 안의 글자라
      어디를 눌러도 같은 화면으로 간다 -- 버튼 안에 버튼을 두지 않는다. */
-  return (
+  const card = (
     <button type="button" onClick={onOpen} data-pay-card className="w-full text-left"
       style={{ minHeight: 48, padding: "6px 12px 6px 16px", backgroundColor: CARD, borderBottom: `1px solid ${LINE}` }}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
         <div className="min-w-0" style={{ flex: "1 1 10rem" }}>
           {loading ? (
-            <p style={{ fontSize: TYPE.body, fontWeight: 600, color: SUB }}>이번 달 급여 불러오는 중…</p>
+            <p style={{ fontSize: TYPE.body, fontWeight: 600, color: SUB }}><LoadingRing size={15} className="mr-1.5" />이번 달 급여 불러오는 중…</p>
           ) : error ? (
             // 0원으로 보이면 강사가 "이번 달 수업이 없었나" 하고 넘어간다.
             <p style={{ fontSize: TYPE.body, color: BAD }}>이번 달 급여를 불러오지 못했습니다 (코드 {error})</p>
           ) : (
             <p className="flex flex-wrap items-baseline gap-x-2" style={{ overflowWrap: "anywhere" }}>
-              <span style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }}>이번 달 급여</span>
+              <span style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }}>{cardLabel}</span>
+              {isCurrent ? <span data-pay-card-progress style={{ fontSize: TYPE.caption, fontWeight: 600, color: SUB }}>진행 중</span> : null}
               <span className="tabular-nums" data-pay-amount style={{ fontSize: TYPE.heading, lineHeight: 1.25, fontWeight: 800, color: INK }}>
                 ₩{won(headline.confirmed)}
               </span>
@@ -18335,6 +18697,8 @@ function InstructorPayCard({ pay, loading, error, upcoming = null, extras = null
               {statement.taxType === TAX_TYPE.NONE
                 ? `${payPeriodLabel(month)} · 지급액 ₩${won(statement.gross)} (공제는 따로)`
                 : `${payPeriodLabel(month)} · 실수령 ₩${won(statement.net)} (세전 ₩${won(statement.gross)})`}
+              {/* 강사 화면에 아직 없는 것 -- 최종은 급여명세서 숫자다. */}
+              {isCurrent ? " · 그룹 수업료 · 간부 인센은 확정 뒤 명세서로" : ""}
             </p>
           ) : null}
           {!loading && !error && !statement && statementNote ? (
@@ -18347,6 +18711,17 @@ function InstructorPayCard({ pay, loading, error, upcoming = null, extras = null
         </span>
       </div>
     </button>
+  );
+  if (!previousLine) return card;
+  return (
+    <div data-pay-card-wrap>
+      {card}
+      <button type="button" onClick={onOpenPrevious} data-pay-card-previous={previousLine.code} className="flex w-full items-center gap-2 text-left"
+        style={{ minHeight: 44, padding: "6px 12px 6px 16px", backgroundColor: previousLine.code === "sent" ? TINT : CANVAS, borderBottom: `1px solid ${LINE}` }}>
+        <span className="min-w-0 flex-1 tabular-nums" style={{ fontSize: TYPE.caption, fontWeight: 700, color: previousLine.code === "sent" ? BRAND_D : SUB, overflowWrap: "anywhere" }}>{previousLine.text}</span>
+        <ChevronRight size={16} style={{ color: SUB, flexShrink: 0 }} aria-hidden="true" />
+      </button>
+    </div>
   );
 }
 
@@ -18438,7 +18813,7 @@ function InstructorPayDetail({
       </header>
 
       <div className="pt-scroll min-h-0 flex-1 overflow-y-auto" style={{ padding: "12px 12px calc(env(safe-area-inset-bottom, 0px) + 24px)" }}>
-        {loading ? <p style={{ fontSize: TYPE.body, color: SUB }}>불러오는 중…</p> : null}
+        {loading ? <p style={{ fontSize: TYPE.body, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
         {!loading && error ? (
           <div style={{ padding: 14, borderRadius: 14, backgroundColor: CARD }}>
             <p style={{ fontSize: TYPE.body, color: BAD }}>급여를 불러오지 못했습니다 (코드 {error})</p>
@@ -18449,6 +18824,9 @@ function InstructorPayDetail({
 
         {!loading && !error ? (
           <>
+            {/* 급여명세서 (2026-12-05) -- 대표가 보낸 달이면 맨 위. 모두 맞아요 / 정정 요청(사유). */}
+            <InstructorPayslipCard organizationId={organizationId} instructorId={currentUserId} month={month}
+              initialDoc={initialState ? (initialState.payslip || null) : undefined} />
             {/* ① 요약 -- 3초 안에: 예상 · 확정 · 확정 대기 */}
             <section data-pay-summary style={{ padding: 16, borderRadius: 16, backgroundColor: CARD, border: `1px solid ${LINE}` }}>
               <p style={{ fontSize: TYPE.body, fontWeight: 600, color: INK2 }}>{isThisMonth ? "이번 달" : `${Number(String(month).slice(5, 7))}월`} 예상 수업료</p>
@@ -18787,7 +19165,7 @@ function AttendanceCheck({
         ) : null}
       </div>
 
-      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
       {!loading && loadError
         ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: BAD }}>회원권을 불러오지 못했습니다 (코드 {loadError}).</p>
         : null}
@@ -19598,7 +19976,7 @@ function PassIssue({
           </button>
         ) : null}
       </div>
-      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
       {!loading && loadError
         ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: BAD }}>발급에 필요한 정보를 불러오지 못했습니다 (코드 {loadError}).</p>
         : null}
@@ -20361,7 +20739,7 @@ function InstructorHandoverScreen({
         <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>그만두는 강사</h2>
         <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>고르면 그 강사가 맡은 회원권이 모두 나옵니다.<MoreInfo>잔여가 남아 있고 만료되지 않은 것만입니다 — 끝난 회원권의 지난 수업료는 그대로 그 강사의 급여로 남습니다.</MoreInfo></div>
         {loading ? (
-          <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p>
+          <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p>
         ) : (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {instructors.filter((item) => String(item?.status || "") === "active").map((item) => {
@@ -21261,7 +21639,7 @@ function InstructorAdmin({
       {locationDraft?.error ? <p className="mt-1.5" style={{ fontSize: TYPE.caption, color: BAD }}>{locationDraft.error}</p> : null}
       <LocationFilter locations={scopedLocations} counts={locationCounts} value={locationFilter} onChange={setLocationFilter} />
       <div className="mt-3">
-        {loading ? <p style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+        {loading ? <p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
         {!loading && loadError
           ? <p style={{ fontSize: TYPE.caption, color: BAD }}>강사 목록을 불러오지 못했습니다 (코드 {loadError}).</p>
           : null}
@@ -22592,7 +22970,7 @@ function InstructorTotalSection({ organizationId, clientId, passes, nameOfInstru
         return (
           <div key={instructorId} className="mt-2" data-instructor-total={instructorId} style={{ padding: 10, borderRadius: 10, backgroundColor: CANVAS }}>
             <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK }}>{nameOfInstructor(instructorId)} 강사</p>
-            {!row ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+            {!row ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
             {row?.error ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: BAD }}>누적을 읽지 못했어요 (코드 {row.error})</p> : null}
             {row && !row.error ? row.found.map(({ id, sessions }) => {
               const editing = edit && edit.instructorId === instructorId && edit.clientId === id;
@@ -23095,7 +23473,7 @@ function ClientDetail({
         ) : null}
       </div>
 
-      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
       {!loading && error ? (
         <div className="mt-3">
           <p style={{ fontSize: TYPE.caption, color: BAD }}>회원권을 불러오지 못했습니다 (코드 {error}).</p>
@@ -23663,7 +24041,7 @@ function ClientDirectory({
         </p>
       ) : null}
       <div className="mt-3">
-        {loading ? <p style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+        {loading ? <p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
         {!loading && loadError ? <p style={{ fontSize: TYPE.caption, color: BAD }}>{loadError}</p> : null}
         {!loading && !loadError && clients.length === 0
           ? <p style={{ fontSize: TYPE.caption, color: SUB }}>등록된 회원이 없습니다. 등록을 눌러 첫 회원을 추가하세요.</p>
@@ -24100,7 +24478,7 @@ function ProductCatalog({ organization, currentUserId, store, onRetryOrganizatio
           style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>추가</button>
       </div>
       <div className="mt-3">
-        {loading ? <p style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+        {loading ? <p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
         {!loading && loadError ? <p style={{ fontSize: TYPE.caption, color: BAD }}>{loadError}</p> : null}
         {!loading && !loadError && products.length === 0
           ? <p style={{ fontSize: TYPE.caption, color: SUB }}>등록된 상품이 없습니다. 추가를 눌러 첫 상품을 만드세요.</p>
@@ -24607,7 +24985,7 @@ function CenterMigration({
             : `양식의 "2. 회원권" 시트를 올립니다. 1차에서 만든 회원에 이름과 연락처로 붙습니다.`}
         </p>
 
-        {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+        {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
         {!loading && loadError ? (
           <div className="mt-3">
             <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: BAD }}>
@@ -25189,7 +25567,7 @@ function IssueReport({
       </section>
 
       {loading ? (
-        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p></section>
+        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p></section>
       ) : null}
 
       {!loading && loadError ? (
@@ -25382,7 +25760,7 @@ function TeacherPushSettingsView({ organizationId, call = fbTeacherPushSettings,
           </button>
         </div>
         <p className="mt-3 rounded-lg px-3 py-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: INK2, backgroundColor: CANVAS }}>
-          {state.loading ? "설정을 불러오는 중…"
+          {state.loading ? <><LoadingRing size={14} className="mr-1.5" />설정을 불러오는 중…</>
             : !state.enabled ? "꺼져 있어요. 알림은 앱 안 알림함에만 쌓여요."
             : !isNative ? "알림은 폰 앱에서 받아요. 이 설정은 폰에도 그대로 적용돼요."
             : state.devices > 0 ? "이 계정의 폰으로 알림이 가요."
@@ -25447,7 +25825,7 @@ function MemberNoticeAdmin({ organization, store = undefined, initialNotice = un
       setSaving(false);
     }
   };
-  if (loading) return <p className="text-xs" style={{ color: SUB }}>공지를 불러오는 중…</p>;
+  if (loading) return <p className="text-xs" style={{ color: SUB }}><LoadingRing size={14} className="mr-1.5" />공지를 불러오는 중…</p>;
   const refused = memberNoticeError(draft);
   return (
     <div className="space-y-3" data-member-notice-admin>
@@ -25593,7 +25971,7 @@ function MemberAppAdmin({
       </section>
 
       {loading ? (
-        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p></section>
+        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p></section>
       ) : null}
 
       {!loading && loadError ? (
@@ -25812,7 +26190,7 @@ function PayrollSummary({
       /* 심사용 회원을 빼려면 명부가 필요하다 -- 원장 항목에는 그 표시가
          없다. 이 화면이 예전에는 명부를 읽지 않았고, 읽기 한 번이 느는 대신
          가짜 회차가 강사 급여에 섞이지 않는다. */
-      const [payrollClients, instructorResult, locationResult, passResult, groupPayroll, salesMonthResult, fcMonthResult, executiveResult, adjustmentResult, payMonthResult, statementResult, taxResult, runResult, checkResult, ackResult, reviewResult, accountResult] = await Promise.all([
+      const [payrollClients, instructorResult, locationResult, passResult, groupPayroll, salesMonthResult, fcMonthResult, executiveResult, adjustmentResult, payMonthResult, statementResult, taxResult, runResult, checkResult, ackResult, reviewResult, accountResult, slipResult] = await Promise.all([
         toleratingReadFailure(listClients(organizationId, { store: clientStore })),
         toleratingReadFailure(listMemberships(organizationId, { store: instructorStore })),
         toleratingReadFailure(listLocations(organizationId, { store: locationStore })),
@@ -25836,6 +26214,8 @@ function PayrollSummary({
         toleratingReadFailure(listPayReviews(organizationId, month)),
         /* 급여 계좌 (2026-12-02). 못 읽어도 금액은 그대로 -- 계좌 칸에 그 사실만. */
         toleratingReadFailure(listPayAccounts(organizationId)),
+        /* 급여명세서 (2026-12-05). 못 읽어도 금액은 그대로 -- 보내기 칸에 그 사실만. */
+        toleratingReadFailure(listPayslips(organizationId, month)),
       ]);
       /* 집계보다 명부를 먼저 읽는다. 계정을 바꾼 강사를 한 사람으로 합치려면
          previousUids 가 있어야 하고, 그것은 소속 문서에만 있다 -- 나중에
@@ -25866,6 +26246,7 @@ function PayrollSummary({
         check: checkResult.items || null, acks: ackResult.items || [], checkErrorCode: checkResult.errorCode || ackResult.errorCode || "",
         reviews: reviewResult.items || [], reviewErrorCode: reviewResult.errorCode || "",
         accounts: accountResult.items || [], accountErrorCode: accountResult.errorCode || "",
+        slips: slipResult.items || [], slipErrorCode: slipResult.errorCode || "",
         errorCode: adjustmentResult.errorCode || payMonthResult.errorCode || statementResult.errorCode || taxResult.errorCode || "",
       });
       setNamesFailed(
@@ -26093,6 +26474,21 @@ function PayrollSummary({
       })
       .finally(() => setPayBusy(false));
   };
+  /* 급여명세서 (2026-12-05): 강사별 [확정] 뒤 보내기. 보낼 때의 명세를 깔끔한 줄로 굳혀 보낸다 -- 다시 보내면 회차 +1, 강사 답은 지워진다. */
+  const slipOf = (instructorId) => (payDocs.slips || []).find((item) => canonicalInstructorId(String(item.instructorId || "")) === String(instructorId)) || null;
+  const sendSlip = (instructorId) => () => {
+    const slip = payslipOf({ statement: statements.get(instructorId), month, nameOfLocation });
+    if (!slip) return Promise.resolve();
+    setPayBusy(true); setPayMessage("");
+    return sendPayslip(organizationId, { month, instructorId, instructorName: nameOfInstructor(instructorId), slip, revision: (Number(slipOf(instructorId)?.revision) || 0) + 1 }, { uid: currentUid })
+      .then(reload)
+      .catch((error) => {
+        const code = String(error?.code || error?.message || "unknown");
+        setPayMessage(`급여명세서를 보내지 못했어요 (코드 ${code})`);
+        deviceLog("payslip_send_failed", { feature: "payslip", stage: "send", errorDomain: "firestore", errorCode: code, message: String(error?.message || "").slice(0, 200), appBuild: APP_BUILD_LABEL });
+      })
+      .finally(() => setPayBusy(false));
+  };
   /* locationId: 지점 탭 · 지점 묶음에서 열면 그 지점. 명세는 지점마다 한 장 (2026-12-04) -- 지점 탭은 그 지점 것만 보이고, 조정도 그 지점에 붙는다. */
   const statementSlotFor = (row, locationId = "") => (statements.get(row.instructorId) ? (
     <>
@@ -26100,6 +26496,9 @@ function PayrollSummary({
         busy={payBusy} errorCode={payDocs.accountErrorCode || ""} onSave={saveAccount(row.instructorId)} />
       <PayReviewBar key={`${row.instructorId}/${reviewOf(row.instructorId).code}`} view={reviewOf(row.instructorId)} net={statements.get(row.instructorId).net}
         locked={payStatus.locked} busy={payBusy} errorCode={payDocs.reviewErrorCode || ""} onSave={saveReview(row.instructorId)} />
+      <PayslipSendBar doc={slipOf(row.instructorId)} net={statements.get(row.instructorId).net} confirmed={reviewOf(row.instructorId).code === "confirmed"}
+        busy={payBusy} errorCode={payDocs.slipErrorCode || ""} onSend={sendSlip(row.instructorId)}
+        preview={payslipOf({ statement: statements.get(row.instructorId), month, nameOfLocation })} />
       <PayStatementSection compact statement={statements.get(row.instructorId)} month={month} status={payStatus} editable={!closeBlockers.length} busy={payBusy}
         locationName={locationId ? nameOfLocation(locationId) : ""} nameOfLocation={nameOfLocation} branchId={locationId}
         onAddAdjustment={addAdjustment(row.instructorId, locationId)} onCancelAdjustment={cancelAdjustment} onTaxType={setTaxType(row.instructorId)} />
@@ -26356,7 +26755,7 @@ function PayrollSummary({
       ) : null}
 
       {loading ? (
-        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p></section>
+        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p></section>
       ) : null}
 
       {!loading && loadError ? (
@@ -26793,7 +27192,7 @@ function ClientPhoneCheck({ organization, onList, onOpenClient, onRetryOrganizat
       </p>
 
       {state.stage === "loading" ? (
-        <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p>
+        <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p>
       ) : null}
 
       {state.stage === "failed" ? (
@@ -26998,7 +27397,7 @@ function ExpiryReportScreen({
         </div>
 
         {state.stage === "loading" ? (
-          <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p>
+          <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p>
         ) : null}
         {state.stage === "failed" ? (
           <p className="mt-3" style={{ fontSize: TYPE.caption, color: BAD }}>
@@ -27227,7 +27626,7 @@ function DuetUnmarkedReview({ organization, locationStore, instructorStore, onRe
       </h2>
       <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>최근 60일 확정된 듀엣 중 한 회원이 출석 · 노쇼 · 취소 없이 "예약" 으로 남은 수업입니다.<MoreInfo>차감은 맞게 나갔습니다. 여기서는 바꾸지 않습니다 — 담당 강사에게 확인해 주세요.</MoreInfo></div>
       {error ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: BAD }}>불러오지 못했어요 (코드 {error})</p> : null}
-      {!error && !rows ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {!error && !rows ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
       {!error && rows && rows.length === 0 ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>확인할 수업이 없습니다.</p> : null}
       {!error && rows && rows.length > 0 ? (
         <div className="mt-3">
@@ -27482,7 +27881,7 @@ export function OwnerMessageAdmin({ organization, noticeStore, onManage, onToast
     <section data-owner-message-admin style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>이사님 전달사항</h2>
       <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>강사 앱 · 웹 일정 탭 맨 위에 한 줄로 보입니다.<MoreInfo>비워 두면 아무것도 보이지 않습니다. 이사님(대표 계정)만 바꿀 수 있습니다.</MoreInfo></div>
-      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
       {!loading && loadError ? (
         <div className="mt-3">
           <p role="alert" style={{ fontSize: TYPE.caption, color: BAD }}>불러오지 못했습니다 (코드 {loadError}).</p>
@@ -27725,7 +28124,7 @@ function NoticeCentre({
           : "다시 표시하지 않기를 누른 공지도 여기서 읽을 수 있습니다."}
       </p>
 
-      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
       {!loading && loadError ? (
         <p role="alert" className="mt-3" style={{ fontSize: TYPE.caption, color: BAD }}>
           불러오지 못했습니다 (코드 {loadError}).
@@ -28806,7 +29205,9 @@ function AggregateSplit({ wide, detail, children }) {
   return (
     <div className="mt-3 grid items-start gap-3" style={{ gridTemplateColumns: "minmax(0, 1fr) 340px" }} data-aggregate-split>
       <div className="min-w-0">{children}</div>
-      <aside style={{ position: "sticky", top: 0, border: `1px solid ${LINE}`, borderRadius: 12, backgroundColor: CANVAS, padding: 12 }} data-aggregate-detail>
+      {/* 자기 스크롤 (2026-12-05 대표 "급여 집계 이 부분에 스크롤이 없어서 어떨 땐 내려가고 안 내려감"): 붙어 있는(sticky) 칸이
+          화면보다 길면 아랫부분에 닿을 수 없었다 -- 화면 높이로 자르고 안에서 내린다. */}
+      <aside className="pt-scroll" style={{ position: "sticky", top: 0, maxHeight: "calc(100dvh - 96px)", overflowY: "auto", overscrollBehavior: "contain", scrollbarGutter: "stable", border: `1px solid ${LINE}`, borderRadius: 12, backgroundColor: CANVAS, padding: 12 }} data-aggregate-detail>
         {detail || <p style={{ fontSize: TYPE.caption, color: SUB }}>표에서 강사를 고르면 여기에 자세히 보여요.</p>}
       </aside>
     </div>
@@ -29913,7 +30314,7 @@ function MySalesScreen({ organization, currentUserId, passStore, clientStore, in
         <b style={{ color: INK }}>내가 낸 매출만</b> 넣어요. FC · 대표도 같은 결제를 따로 넣고, 두 쪽이 같아야 확정돼요. 금액은 실제로 받은 현금가.
       </p>
       {error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{error}</p> : null}
-      {!view && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {!view && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
       {view ? (
         <>
           <SummaryTiles items={salesStatementTiles(view.statement)} />
@@ -30254,7 +30655,7 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
         </p>
       </details>
       {error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{error}</p> : null}
-      {!data && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {!data && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
       {data?.warning ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{data.warning}</p> : null}
       {notice ? <p className="mt-2 font-bold" style={{ fontSize: TYPE.caption, color: notice.tone === "good" ? GOOD : notice.tone === "bad" ? BAD : WARN }} data-sales-notice>{notice.text}</p> : null}
       {data ? (
@@ -30319,7 +30720,7 @@ function FcCountStepper({ label, rate, value, onChange, disabled, max }) {
   );
 }
 
-function FcLessonSection({ organization, currentUserId, month, initialState = null }) {
+function FcLessonSection({ organization, currentUserId, month, initialState = null, schedule = [] }) {
   const organizationId = organization?.organizationId || "";
   const [state, setState] = useState(() => initialState || null);
   const [error, setError] = useState("");
@@ -30349,7 +30750,8 @@ function FcLessonSection({ organization, currentUserId, month, initialState = nu
     if (errors.length) return;
     setBusy(true); setMessage("");
     try {
-      await saveFcCounts(organizationId, currentUserId, month, counts, { uid: currentUserId });
+      const sameAsSchedule = counts.done === scheduleCounts.done && counts.cancel === scheduleCounts.cancel && fromSchedule.scheduled > 0;
+      await saveFcCounts(organizationId, currentUserId, month, { ...counts, lessons: sameAsSchedule ? fcManagerLessonDates(schedule, month) : null }, { uid: currentUserId });
       setMessage("제출했어요. FC · 대표 · 총괄이 확인 뒤 확정해요.");
       await load();
     } catch (thrown) {
@@ -30361,13 +30763,34 @@ function FcLessonSection({ organization, currentUserId, month, initialState = nu
   /* 지정되지 않았고 넣은 것도 없으면 칸을 아예 보이지 않는다 -- 강사 대부분에게 이 칸은 없다. */
   if (view && !view.designated && !view.hasCounts) return null;
   const left = Math.max(0, FC_LESSON_MONTHLY_CAP - counts.done - counts.cancel);
+  /* 일정의 FC매니저 수업 체크 (2026-12-05 대표 "수업했는지 안 했는지 체크 꼭, 규칙대로 수업료"). 체크한 것만 횟수로 -- 저장 · 확정은 원래 길. */
+  const fromSchedule = fcManagerMonth(schedule, month, { today: todayISO() });
+  const scheduleCounts = { done: Math.min(fromSchedule.done, FC_LESSON_MONTHLY_CAP), cancel: Math.min(fromSchedule.cancel, Math.max(0, FC_LESSON_MONTHLY_CAP - fromSchedule.done)) };
+  const scheduleDiffers = scheduleCounts.done !== counts.done || scheduleCounts.cancel !== counts.cancel;
   return (
     <div className="mt-4 pt-3" style={{ borderTop: `1px solid ${LINE}` }} data-fc-lessons>
       <p className="font-bold" style={{ fontSize: TYPE.body, color: INK }}>FC 복지 수업</p>
       <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>이번 달 FC 수업 담당이에요</p>
       <MoreInfo>한 달 진행 + 캔슬 {FC_LESSON_MONTHLY_CAP}회까지 넣을 수 있어요. 매출 인센과 따로 정산돼요.</MoreInfo>
       {error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{error}</p> : null}
-      {!state && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {!state && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
+      {view && fromSchedule.scheduled ? (
+        <div className="mt-2 rounded-lg p-3" style={{ backgroundColor: fromSchedule.uncheckedPast ? WARN_S : CANVAS }} data-fc-from-schedule>
+          <p className="font-bold tabular-nums" style={{ fontSize: TYPE.body, color: INK }}>
+            일정 체크 · 진행 {fromSchedule.done}회 · 캔슬 {fromSchedule.cancel}회 · {salesWon(fromSchedule.totals.amount)}
+          </p>
+          <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: fromSchedule.uncheckedPast ? WARN : SUB }}>
+            이번 달 넣은 FC매니저 수업 {fromSchedule.scheduled}회 (최대 {FC_LESSON_MONTHLY_CAP}회 · 다 안 채워도 돼요)
+            {fromSchedule.unchecked ? ` · 체크 안 함 ${fromSchedule.unchecked}회${fromSchedule.uncheckedPast ? ` (지난 수업 ${fromSchedule.uncheckedPast}회 -- 일정에서 진행 · 캔슬을 눌러 주세요)` : ""}` : ""}
+          </p>
+          {view.locked || !view.designated ? null : (
+            <button type="button" disabled={busy || !scheduleDiffers} onClick={() => setDraft(scheduleCounts)} className="mt-2 h-10 w-full font-bold disabled:opacity-40"
+              style={{ borderRadius: 8, backgroundColor: CARD, color: BRAND_D, border: `1px solid ${BRAND_D}`, fontSize: TYPE.caption }} data-fc-apply-schedule>
+              {scheduleDiffers ? "일정 체크대로 횟수 넣기" : "일정 체크와 같아요"}
+            </button>
+          )}
+        </div>
+      ) : null}
       {view ? (
         <>
           <div className="mt-2 space-y-1.5">
@@ -30442,6 +30865,10 @@ function FcLessonBoardSection({ organization, instructorId, month, currentUserId
         {over ? salesPill("warn", `${FC_LESSON_MONTHLY_CAP}회 넘음`) : null}
         {view.designated ? null : salesPill("warn", "이번 달 지정 강사 아님")}
       </div>
+      {/* 언제 했는지 (2026-12-05 대표: FC 가 날짜를 보고 확정). 일정 체크에서 온 제출만 날짜가 있다. */}
+      {fcLessonDatesLine(state.monthDoc?.lessons)
+        ? <p className="tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }} data-fc-board-dates>{fcLessonDatesLine(state.monthDoc.lessons)}</p>
+        : <p style={{ fontSize: TYPE.caption, color: FAINT }} data-fc-board-dates="none">날짜 없음 · 강사가 횟수만 직접 넣었어요</p>}
       {notice ? <p className="font-bold" style={{ fontSize: TYPE.caption, color: notice.tone === "good" ? GOOD : notice.tone === "bad" ? BAD : WARN }}>{notice.text}</p> : null}
       {view.locked ? (
         <div className="space-y-1.5">
@@ -30495,7 +30922,7 @@ function FcDesignationEditor({ organization, month, teachers, locations, current
     <div className="mt-3 p-3" style={{ borderRadius: 10, backgroundColor: CANVAS }} data-fc-designation>
       <p className="font-bold" style={{ fontSize: TYPE.caption, color: INK }}>{ratingMonthLabel(month)} FC 복지 수업 담당 (지점마다 한 명)</p>
       <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>정한 강사만 그 달 FC 수업 진행 · 캔슬 횟수를 넣을 수 있어요.</p>
-      {!loaded ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : (
+      {!loaded ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : (
         <div className="mt-2 space-y-1.5">
           {places.map((place) => (
             <label key={place.id} className="flex items-center gap-2" style={{ fontSize: TYPE.caption, color: INK2 }} data-fc-designate-branch={place.id}>
@@ -30545,12 +30972,12 @@ function FcMonthNav({ month, setMonth }) {
 }
 
 /** 강사: 내 FC 복지 수업 횟수 넣기 (그 달 지정된 사람만 넣을 수 있다). */
-function MyFcLessonScreen({ organization, currentUserId, initialState = null }) {
+function MyFcLessonScreen({ organization, currentUserId, initialState = null, schedule = [] }) {
   const [month, setMonth] = useState(initialState?.month || currentRatingMonth());
   return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }} data-fc-mine-screen>
       <FcMonthNav month={month} setMonth={setMonth} />
-      <FcLessonSection key={month} organization={organization} currentUserId={currentUserId} month={month} initialState={initialState?.fc || null} />
+      <FcLessonSection key={month} organization={organization} currentUserId={currentUserId} month={month} initialState={initialState?.fc || null} schedule={schedule} />
     </section>
   );
 }
@@ -30588,7 +31015,7 @@ function FcLessonBoardScreen({ organization, currentUserId, instructorStore, ini
       <FcMonthNav month={month} setMonth={setMonth} />
       <MoreInfo>지점마다 담당 강사 한 명이 진행 · 캔슬 횟수를 넣고, 여기서 확정하면 급여의 "FC 복지 수업료" 로 들어가요.</MoreInfo>
       {error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{error}</p> : null}
-      {!data && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {!data && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
       {data && ownerView ? <FcDesignationEditor key={month} organization={organization} month={month} teachers={data.teachers} locations={data.locations} currentUserId={currentUserId} initialState={initialState?.designation || null} /> : null}
       {data ? (
         <div className="mt-3 space-y-2">
@@ -31103,7 +31530,7 @@ function InstructorScopeAdmin({
         </p>
 
         {check.stage === "loading" ? (
-          <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p>
+          <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p>
         ) : null}
 
         {check.stage === "failed" ? (
@@ -31648,7 +32075,7 @@ function AuditLog({
       </section>
 
       {loading ? (
-        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p></section>
+        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p></section>
       ) : null}
 
       {!loading && loadError ? (
@@ -31959,6 +32386,17 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
   const showPayroll = organization.ready
     && !organization.isLegacy
     && isOwnerLevelRole(organization.role);
+  /* 급여 정정 요청 건수 (2026-12-05 대표 "급여 집계 아래 따로, 15일 전에 확인만 하면 됨") -- 메뉴 이름 옆에 숫자. 못 읽으면 숫자 없이. */
+  const [payCorrectionCount, setPayCorrectionCount] = useState(0);
+  useEffect(() => {
+    if (!showPayroll || !organization.organizationId) { setPayCorrectionCount(0); return undefined; }
+    let alive = true;
+    const base = monthKey(todayISO());
+    toleratingReadFailure(listPayslipsForMonths(organization.organizationId, [base, shiftRatingMonth(base, -1)])).then((result) => {
+      if (alive) setPayCorrectionCount((result.items || []).filter((item) => item.status === "correction").length);
+    });
+    return () => { alive = false; };
+  }, [showPayroll, organization.organizationId]);
   /* 발급 내역도 대표만 본다. 급여 집계와 같은 조건을 쓴다 -- 둘 다 센터 전체를
      보는 화면이라 경계가 같아야 하고, 한쪽만 바꾸면 다음 사람이 왜 다른지
      알 수 없다. */
@@ -32242,6 +32680,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
     payroll: "급여 집계",
     "group-payroll": "그룹 급여 정산",
     "executive-pay": "간부 인센",
+    "pay-corrections": "급여 정정 요청",
     issues: "발급 내역",
     "member-app": "회원 앱",
     "member-app-status": "보니따 앱 설치 현황",
@@ -32316,6 +32755,9 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
       /* 간부 인센 (2026-12-04): 지점마다 실매출 · 목표 · 그룹재등록 · 내부 PT 와 그 지점 간부. 급여와 같은 사람(대표 · 총괄). */
       ...(showPayroll ? [{ key: "executive-pay", title: "간부 인센", description: "점장 · 부원장 · 팀장", Icon: ClipboardList }] : []),
       ...(showPayroll ? [{ key: "payroll", title: "급여 집계", description: "지점별 최종 명세", Icon: ArrowUpRight }] : []),
+      /* 급여명세서 답 (2026-12-05 대표 "급여 정정 요청 탭 칸도 따로"). 강사가 [정정 요청]을 보내면 맨 위에 선다. */
+      ...(showPayroll ? [{ key: "pay-corrections", title: payCorrectionCount ? `급여 정정 요청 ${payCorrectionCount}건` : "급여 정정 요청",
+        description: payCorrectionCount ? "15일 전에 확인해 주세요" : "명세서 답 · 15일 전 확인", Icon: ClipboardList }] : []),
       /* 발급 내역도 대표만 본다 -- 센터 전체의 매출은 한 사람의 것이 아니다. */
       ...(showIssues ? [{ key: "issues", title: "발급 내역", description: "이달 판매", Icon: Ticket }] : []),
     ] },
@@ -32451,8 +32893,8 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
      항목은 위 묶음에서 key 로 가져온다 -- 권한(보일지 말지)은 묶음이 이미 정했으므로 여기서 다시 정하지 않는다.
      PC 왼쪽 메뉴는 전체 목록 그대로 (화면을 옮겨 다니는 자리라 빠지면 길을 잃는다). 개인 모드에는 없다. */
   const roleHomeSpec = !inOrganization || !organization.ready ? null
-    : organization.role === ROLES.OWNER ? { label: "대표 전용", keys: ["renewal-radar", "record-board", "pass-issue", "clients", "sales-board", "executive-pay", "payroll", "instructor-admin"] }
-    : organization.role === ROLES.AREA_MANAGER ? { label: "총괄매니저 전용", keys: ["renewal-radar", "record-board", "pass-issue", "clients", "sales-board", "executive-pay", "payroll", "instructor-admin"] }
+    : organization.role === ROLES.OWNER ? { label: "대표 전용", keys: ["renewal-radar", "record-board", "pass-issue", "clients", "sales-board", "executive-pay", "payroll", "pay-corrections", "instructor-admin"] }
+    : organization.role === ROLES.AREA_MANAGER ? { label: "총괄매니저 전용", keys: ["renewal-radar", "record-board", "pass-issue", "clients", "sales-board", "executive-pay", "payroll", "pay-corrections", "instructor-admin"] }
     : organization.role === ROLES.MANAGER ? { label: "FC 전용", keys: ["flow-pt", "pass-issue", "clients", "expiry", "sales-board", "fc-board", "group-payroll", "sales-mine", "renewal-radar"] }
     : organization.role === ROLES.INSTRUCTOR ? { label: "강사 전용", keys: ["report", "sales-mine", "expiry", "fc-mine", "renewal-radar", "lesson-ratings"] }
     : null;
@@ -32689,7 +33131,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
                 <section style={sectionStyle}>
                   <p style={{ fontSize: TYPE.caption, color: SUB }}>{monthLabel(`${reportMonth}-01`)}</p>
                   {payLoading ? (
-                    <p className="mt-1" style={{ fontSize: TYPE.title, fontWeight: 600, color: SUB }}>불러오는 중…</p>
+                    <p className="mt-1" style={{ fontSize: TYPE.title, fontWeight: 600, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p>
                   ) : payError ? (
                     /* 0건으로 보이면 "이번 달 수업이 없었나" 하고 넘어간다. */
                     <p className="mt-1" style={{ fontSize: TYPE.body, fontWeight: 600, color: BAD }}>불러오지 못했습니다 (코드 {payError})</p>
@@ -33025,6 +33467,10 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
             clientStore={clientStore} passStore={passStore}
             onRetryOrganization={onRetryOrganization} onToast={onToast} />
         )}
+        {view === "pay-corrections" && showPayroll && (
+          <PayCorrectionsAdmin key={organization.organizationId} organizationId={organization.organizationId}
+            onOpenMonth={(month) => { rememberPayMonth(month); setView("payroll"); }} />
+        )}
         {view === "member-notice" && showMemberApp && (
           <MemberNoticeAdmin organization={organization} onToast={onToast} />
         )}
@@ -33061,7 +33507,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
           <MySalesScreen organization={organization} currentUserId={account?.id || ""} passStore={passStore} clientStore={clientStore} />
         )}
         {view === "fc-mine" && fcMineItems.length > 0 && (
-          <MyFcLessonScreen organization={organization} currentUserId={account?.id || ""} />
+          <MyFcLessonScreen organization={organization} currentUserId={account?.id || ""} schedule={db?.schedule || []} />
         )}
         {view === "fc-board" && showSalesBoard && (
           <FcLessonBoardScreen organization={organization} currentUserId={account?.id || ""} instructorStore={instructorStore} />
@@ -33198,7 +33644,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
         {view === "account" && (
           <div className="space-y-3">
             <section style={sectionStyle}><div className="flex items-center gap-3">
-              <button type="button" onClick={() => albumRef.current?.click()} className="relative shrink-0" aria-label="프로필 사진 변경"><Avatar src={account?.photo} name={account?.name} size={52} radius={13} /><span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full" style={{ backgroundColor: BRAND, color: "#fff" }}>{busy ? <Loader2 size={10} className="animate-spin" /> : <Camera size={10} />}</span></button>
+              <button type="button" onClick={() => albumRef.current?.click()} className="relative shrink-0" aria-label="프로필 사진 변경"><Avatar src={account?.photo} name={account?.name} size={52} radius={13} /><span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full" style={{ backgroundColor: BRAND, color: "#fff" }}>{busy ? <LoadingRing size={10} color={"currentColor"} /> : <Camera size={10} />}</span></button>
               <div className="min-w-0 flex-1"><h2 className="truncate" style={{ fontSize: TYPE.body, fontWeight: 650, color: INK }}>{account?.name || "계정"}</h2><p className="mt-0.5 truncate" style={{ fontSize: TYPE.caption, color: SUB }}>{account?.email || "이메일 미등록"}</p><p className="mt-0.5 truncate" style={{ fontSize: TYPE.caption, color: SUB }}>{PROVIDER_LABEL[account?.provider] || "로그인"} 계정</p></div>
             </div>
             <div className="mt-3 flex flex-wrap gap-1.5"><button type="button" onClick={() => albumRef.current?.click()} style={{ height: 36, padding: "0 11px", borderRadius: 8, backgroundColor: TINT, color: BRAND, fontSize: TYPE.caption, fontWeight: 650 }}>사진 {account?.photo ? "변경" : "등록"}</button><button type="button" onClick={() => cameraRef.current?.click()} style={{ height: 36, padding: "0 11px", borderRadius: 8, backgroundColor: CANVAS, color: SUB, fontSize: TYPE.caption, fontWeight: 600 }}>촬영</button>{account?.photo && <button type="button" onClick={() => onChangePhoto(null)} style={{ height: 36, padding: "0 11px", borderRadius: 8, color: SUB, fontSize: TYPE.caption }}>삭제</button>}</div>
@@ -33228,7 +33674,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
                   <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>{account?.provider === "apple" ? "최종 삭제 전에 Apple로 본인 확인합니다." : account?.provider === "google" ? "최종 삭제 전에 Google로 본인 확인합니다." : "최종 삭제 전에 비밀번호로 본인 확인합니다."}</p>
                   {deleteError && <div role="alert" className="rounded-lg p-3" style={{ backgroundColor: BAD_S, color: BAD, fontSize: TYPE.caption, lineHeight: 1.5 }}>{deleteError}</div>}
                   {busy && <p aria-live="polite" style={{ fontSize: TYPE.caption, color: SUB }}>삭제 단계: {ACCOUNT_DELETION_PHASE_LABELS[deletePhase] || deletePhase}</p>}
-                  <div className="grid grid-cols-2 gap-2"><button type="button" disabled={busy} onClick={() => setView("account")} className="h-11" style={{ borderRadius: 9, border: `1px solid ${LINE}`, color: INK2, fontSize: TYPE.caption, fontWeight: 650 }}>취소</button><button type="button" disabled={busy || deletePhrase.trim() !== DELETE_CONFIRMATION_PHRASE || (account?.provider === "email" && !deletePassword)} onClick={submitAccountDeletion} className="flex h-11 items-center justify-center gap-1.5 disabled:opacity-40" style={{ borderRadius: 9, backgroundColor: BAD, color: "#fff", fontSize: TYPE.caption, fontWeight: 700 }}>{busy ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}영구 삭제</button></div>
+                  <div className="grid grid-cols-2 gap-2"><button type="button" disabled={busy} onClick={() => setView("account")} className="h-11" style={{ borderRadius: 9, border: `1px solid ${LINE}`, color: INK2, fontSize: TYPE.caption, fontWeight: 650 }}>취소</button><button type="button" disabled={busy || deletePhrase.trim() !== DELETE_CONFIRMATION_PHRASE || (account?.provider === "email" && !deletePassword)} onClick={submitAccountDeletion} className="flex h-11 items-center justify-center gap-1.5 disabled:opacity-40" style={{ borderRadius: 9, backgroundColor: BAD, color: "#fff", fontSize: TYPE.caption, fontWeight: 700 }}>{busy ? <LoadingRing size={14} color={"currentColor"} /> : <Trash2 size={14} />}영구 삭제</button></div>
                 </div>
               )}
             </section>
@@ -33242,7 +33688,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
               <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK }}>AI 수업기록 진단</p>
               <div className="mt-1 flex items-center gap-2"><p className="min-w-0 flex-1" style={{ fontSize: TYPE.caption, color: SUB }}>상태 {aiRecording.status} · 대기 {diagnosticQueue.length}건</p><button type="button" onClick={clearDiagnosticQueue} disabled={!diagnosticQueue.length} className="min-h-11 shrink-0 rounded-lg px-3 text-caption font-extrabold disabled:opacity-40" style={{ backgroundColor: CARD, color: BAD, border: `1px solid ${LINE}` }}>대기 비우기</button></div>
               <p className="mt-1 break-all" style={{ fontSize: TYPE.caption, lineHeight: 1.45, color: SUB }}>Gateway: {aiProvider.getStatus().gatewayUrl || "미설정"}</p>
-              <button type="button" aria-label="진단 보내기" disabled={diagnosticSending} onClick={sendRemoteDiagnostics} className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-lg text-xs font-extrabold text-white disabled:opacity-45" style={{ backgroundColor: BRAND }}>{diagnosticSending ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}진단 보내기</button>
+              <button type="button" aria-label="진단 보내기" disabled={diagnosticSending} onClick={sendRemoteDiagnostics} className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-lg text-xs font-extrabold text-white disabled:opacity-45" style={{ backgroundColor: BRAND }}>{diagnosticSending ? <LoadingRing size={14} color={"currentColor"} /> : <Upload size={14} />}진단 보내기</button>
               <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.45, color: SUB }}>최근 진단 50건과 앱·기기 정보만 전송합니다.<MoreInfo>음성·말한 내용은 보내지 않습니다.</MoreInfo></div>
               <div className="mt-3 rounded-lg p-2.5" style={{ backgroundColor: CARD, border: `1px solid ${LINE}` }}>
                 <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK }}>로그인 단계 진단</p>
@@ -34602,6 +35048,13 @@ export function createAppScreenSmokeCases() {
         pay={smokePay} loading={false} error="" onClose={noop} onRetry={noop} onChangeMonth={noop}
         initialState={{ passes: smokePasses, clients: smokeClients }} />
     )) },
+    /* 급여명세서 (2026-12-05) -- 대표가 보낸 달이면 맨 위에 명세서 + 모두 맞아요 / 정정 요청. */
+    { name: "이달 예상 급여 · 급여명세서 받음", element: providerWith(smokeInstructorOrg, (
+      <InstructorPayDetail organization={readyOrganizationContext(smokeInstructorOrg)} month="2026-09"
+        pay={smokePay} loading={false} error="" onClose={noop} onRetry={noop} onChangeMonth={noop}
+        initialState={{ passes: smokePasses, clients: smokeClients, payslip: { month: "2026-09", instructorId: "u1", revision: 1, status: "sent",
+          slip: payslipOf({ month: "2026-09", statement: { taxType: "freelance", branches: [{ locationId: "", pt: 1200000, group: 300000, parts: { executive: 200000, mainBonus: 100000 }, adjustments: [], gross: 1800000, tax: { total: 59400 }, net: 1740600 }], gross: 1800000, tax: { total: 59400 }, net: 1740600 } }) } }} />
+    )) },
     { name: "이달 예상 급여 · 빈 달", element: providerWith(smokeInstructorOrg, (
       <InstructorPayDetail organization={readyOrganizationContext(smokeInstructorOrg)} month="2026-09"
         pay={{ total: 0, sessions: 0, byCategory: [], entries: [] }} loading={false} error=""
@@ -35792,6 +36245,19 @@ export default function App() {
   const organizationRoster = organizationContext.ready
     && !organizationContext.isLegacy
     && Boolean(organizationContext.organizationId);
+  /* 일정 탭 급여 카드 아래 지난달 최종 급여 (2026-12-05) -- 15일까지만, 대표가 보낸 급여명세서로. 못 읽으면 코드. */
+  const [previousSlip, setPreviousSlip] = useState(null);
+  useEffect(() => {
+    const month = payCardPreviousMonth(new Date());
+    const organizationId = organizationContext.organizationId;
+    if (!month || !organizationRoster || !organizationId || !account?.id) { setPreviousSlip(null); return undefined; }
+    let alive = true;
+    setPreviousSlip({ month, loading: true });
+    toleratingReadFailure(readMyPayslip(organizationId, account.id, month)).then((result) => {
+      if (alive) setPreviousSlip({ month, doc: (result.items || [])[0] || null, errorCode: result.errorCode || "" });
+    });
+    return () => { alive = false; };
+  }, [organizationRoster, organizationContext.organizationId, account?.id, payOpen]);
 
   /* 담당 변경을 누를 수 있는 사람. **대표·총괄매니저·FC매니저**다 -- 강사가
      자기 회원권을 남에게 넘기거나 남의 것을 가져올 수 있으면 그것은 급여를
@@ -37845,6 +38311,31 @@ export default function App() {
       record: (entry) => deviceLog("teacher_push_register", { feature: "teacher_push", ...entry }),
     }).catch((error) => deviceLog("teacher_push_register", { feature: "teacher_push", stage: "register", errorDomain: "capacitor_plugin", errorCode: error?.code || "unknown", message: error?.message }));
   }, [teacherPushOrg, account?.id]);
+  /* 알림 끄기 (2026-12-05 대표, 대표 · 총괄만). 폰 푸시 스위치(teacherPush/{uid}.enabled, 더보기 → 알림 설정과 같은 값)를 끄고
+     맨 위 알림 띠를 접는다. 앱 안 알림함은 그대로 쌓인다. */
+  const inboxMuteOn = Boolean(teacherPushOrg && account?.id && isOwnerLevelRole(organizationContext.role));
+  const [inboxMute, setInboxMute] = useState({ on: false, busy: false });
+  useEffect(() => {
+    if (!inboxMuteOn) return undefined;
+    let alive = true;
+    fbTeacherPushSettings({ action: "get", organizationId: teacherPushOrg })
+      .then((result) => { if (alive) setInboxMute({ on: result?.enabled === false, busy: false }); })
+      .catch((error) => deviceLog("teacher_push_settings_failed", { feature: "teacher_push", stage: "mute_get", errorDomain: "functions", errorCode: String(error?.details?.code || error?.code || "unknown"), message: error?.message }));
+    return () => { alive = false; };
+  }, [inboxMuteOn, teacherPushOrg]);
+  const toggleInboxMute = useCallback(async (mute) => {
+    setInboxMute({ on: mute, busy: true });
+    try {
+      const result = await fbTeacherPushSettings({ action: "set", organizationId: teacherPushOrg, enabled: !mute });
+      setInboxMute({ on: result?.enabled === false, busy: false });
+      setToast({ ok: true, msg: mute ? "알림을 껐어요 · 알림함에는 계속 쌓여요" : "알림을 켰어요" });
+    } catch (error) {
+      const code = String(error?.details?.code || error?.code || "unknown").replace(/^functions\//, "");
+      deviceLog("teacher_push_settings_failed", { feature: "teacher_push", stage: "mute_set", errorDomain: "functions", errorCode: code, message: error?.message });
+      setInboxMute({ on: !mute, busy: false });
+      setToast({ ok: false, msg: `알림 설정을 바꾸지 못했어요 (코드 ${code})` });
+    }
+  }, [teacherPushOrg]);
   const readInboxItem = useCallback((item) => {
     const uid = account?.id;
     if (!uid || !item?.id || item.readAt) return;
@@ -37853,8 +38344,62 @@ export default function App() {
       errorCode: error?.code || error?.name || "unknown", message: error?.message,
     }));
   }, [account?.id]);
-  const inboxProps = useMemo(() => (inboxOn ? { items: inboxItems, error: inboxError, onRead: readInboxItem } : null),
-    [inboxOn, inboxItems, inboxError, readInboxItem]);
+  /* FC매니저 수업 (2026-12-05): 이번 달 FC 복지 수업 강사로 지정됐으면 일정 등록의 회원 선택 맨 위에 "FC매니저 수업".
+     못 읽으면 칸이 없을 뿐 -- 일정 등록은 그대로다. */
+  const [fcManagerOn, setFcManagerOn] = useState(false);
+  useEffect(() => {
+    const organizationId = organizationContext.organizationId;
+    if (!organizationRoster || !organizationId || !account?.id) { setFcManagerOn(false); return undefined; }
+    let alive = true;
+    readFcDesignation(organizationId, monthKey(todayISO()))
+      .then((designation) => { if (alive) setFcManagerOn(isFcDesignated(designation, account.id)); })
+      .catch((error) => {
+        if (!alive) return;
+        setFcManagerOn(false);
+        deviceLog("fc_designation_read_failed", { feature: "fc_lessons", stage: "schedule_picker", errorDomain: "firestore", errorCode: String(error?.code || "unknown"), appBuild: APP_BUILD_LABEL });
+      });
+    return () => { alive = false; };
+  }, [organizationRoster, organizationContext.organizationId, account?.id]);
+  /* 일정 체크 → FC 복지 수업 횟수 자동 제출 (2026-12-05 대표 "FC 수업하고 나면 급여 집계에 자동으로, 따로 표기").
+     급여 집계는 FC 복지 수업료를 따로 한 줄로 이미 센다(extra-pay.mjs fc_lessons) -- FC · 대표 · 총괄이 확정하면 금액이 들어간다. */
+  const syncFcFromSchedule = useCallback(async ({ month, done, cancel, lessons = null }) => {
+    const organizationId = organizationContext.organizationId;
+    if (!organizationId || !account?.id || !/^\d{4}-\d{2}$/.test(String(month || ""))) return;
+    try {
+      const current = await readFcLessonMonth(organizationId, account.id, month);
+      if (current?.status === "confirmed") { setToast({ ok: false, msg: `${Number(month.slice(5, 7))}월 FC 복지 수업은 이미 확정돼서 횟수가 바뀌지 않아요 · FC에게 되돌림을 요청해 주세요` }); return; }
+      if (Number(current?.done) === done && Number(current?.cancel) === cancel && current?.status === "submitted"
+        && fcLessonDatesLine(current?.lessons) === fcLessonDatesLine(lessons)) return;
+      /* 이미 낸 횟수보다 줄어들면 묻는다 (2026-12-05: FC 일정은 그 기기에만 있다 -- 새 폰 · 다른 기기에서 덜 세서 덮어쓰지 않게). */
+      if (fcSubmitShrinks(current, { done, cancel })) {
+        const before = (Number(current.done) || 0) + (Number(current.cancel) || 0);
+        const ok = typeof window !== "undefined" && window.confirm(`이미 낸 FC 복지 수업은 ${before}회(진행 ${Number(current.done) || 0} · 캔슬 ${Number(current.cancel) || 0})예요.
+이 기기 일정 체크는 ${done + cancel}회(진행 ${done} · 캔슬 ${cancel})라 줄어들어요.
+정말 줄일까요?`);
+        if (!ok) { setToast({ ok: true, msg: `FC 복지 수업 횟수는 ${before}회 그대로 뒀어요` }); return; }
+      }
+      await saveFcCounts(organizationId, account.id, month, { done: Math.min(done, FC_LESSON_MONTHLY_CAP), cancel: Math.min(cancel, Math.max(0, FC_LESSON_MONTHLY_CAP - done)), lessons }, { uid: account.id });
+      setToast({ ok: true, msg: `FC 복지 수업 진행 ${done}회 · 캔슬 ${cancel}회 제출 · FC 확정 뒤 급여에 들어가요` });
+    } catch (error) {
+      const code = String(error?.code || "unknown");
+      deviceLog("fc_lessons_auto_submit_failed", { feature: "fc_lessons", stage: "schedule_check", errorDomain: "firestore", errorCode: code, message: String(error?.message || "").slice(0, 200), appBuild: APP_BUILD_LABEL });
+      setToast({ ok: false, msg: `FC 복지 수업 횟수를 제출하지 못했어요 (코드 ${code}) · 더보기 → FC 복지 수업에서 다시 넣어 주세요` });
+    }
+  }, [organizationContext.organizationId, account?.id]);
+  /* 급여명세서 알림 (2026-12-05): 강사는 그 달 내 급여(명세서 맨 위), 대표 · 총괄은 더보기 → 급여 정정 요청. */
+  const openPayslipInbox = useCallback((item) => {
+    if (String(item?.kind || "") === INBOX_KIND.PAYSLIP_CORRECTION) {
+      setSettingsEntry((current) => ({ view: "pay-corrections", key: current.key + 1 }));
+      setTab("settings");
+      return;
+    }
+    if (/^\d{4}-\d{2}$/.test(String(item?.month || ""))) setPayMonth(String(item.month));
+    setPayOpen(true);
+  }, []);
+  const inboxProps = useMemo(() => (inboxOn ? {
+    items: inboxItems, error: inboxError, onRead: readInboxItem, onOpenPayslip: openPayslipInbox,
+    mute: inboxMuteOn ? { on: inboxMute.on, busy: inboxMute.busy, toggle: toggleInboxMute } : null,
+  } : null), [inboxOn, inboxItems, inboxError, readInboxItem, openPayslipInbox, inboxMuteOn, inboxMute, toggleInboxMute]);
   const rosterRealtimeOn = Boolean(organizationRoster) && rosterRealtimeEnabledFor(scheduleSyncConfig, account?.id);
   const realtimeScope = useMemo(() => (rosterRealtimeOn
     ? rosterRealtimeScope({
@@ -40832,7 +41377,8 @@ export default function App() {
         ) : null}
         <div key={tab} data-tab-dir={tabDirRef.current.dir} className="app-motion-content relative min-h-0 flex-1 overflow-hidden">
           <ServerNotesContext.Provider value={serverNotesValue}><Guard>
-            {tab === "schedule" && <ScheduleManager db={rosterDb} draftAccountId={account?.id} photos={photos} readQueueLessonStates={organizationRoster && organizationContext.organizationId ? queueLessonStatesReader : null} onToast={setToast} onSettings={(next) => saveDb({ ...db, settings: next })} onSave={saveSchedule} onDelete={deleteSchedule} onStatus={setStatus} onStatusAll={setStatusAll} onCareGrade={setCareGrade} onNoshowFee={setNoshowFee} onGroupDone={setGroupDone} onNoComment={noComment} onSaveNote={saveScheduleComment} memberPresetId={scheduleMemberId} onConsumeMemberPreset={() => setScheduleMemberId(null)} quickAddRequest={scheduleQuickAddRequest} onConsumeQuickAdd={() => setScheduleQuickAddRequest(0)} openLessonId={scheduleOpenLessonId} onConsumeOpenLesson={() => setScheduleOpenLessonId(null)} onAddMember={canRegisterInMemberTab || canOpenCentreRegistration ? requestMemberRegistration : undefined} organizationMode={organizationRoster} rateOf={previewRatesFor} careOptionsOf={careOptionsFor} onSettleLesson={settleLesson} onUnsettleLesson={unsettleLesson} onReadMemberNote={readMemberNoteFor} onSaveMemberNote={saveMemberNoteFor} canUnsettle={organizationRoster && isOwnerLevelRole(organizationContext.role)} memberCancelOn={organizationRoster && memberCancelEnabledFor(scheduleSyncConfig, account?.id)} inbox={inboxProps} onOpenAttendance={canCheckAttendance ? () => setAttendanceOpen(true) : undefined} ownerMessage={organizationRoster ? ownerMessage : ""} syncStatus={syncStatus} payCard={canSeeOwnPay ? <InstructorPayCard pay={instructorPay} loading={payLoading} error={payError} upcoming={upcomingPay} extras={payMonth === monthKey(todayISO()) ? payExtras : null} statement={payMonth === monthKey(todayISO()) ? myStatement : null} statementNote={payMonth === monthKey(todayISO()) ? myStatementNote : ""} month={payMonth} onOpen={() => setPayOpen(true)} /> : null} onOpenMember={(id, options) => { if (options?.consult) setConsultIntentId(id); setSelectedId(id); setDetailTab("summary"); setMobileView("detail"); setTab("members"); }} />}
+            {tab === "schedule" && <ScheduleManager db={rosterDb} draftAccountId={account?.id} photos={photos} readQueueLessonStates={organizationRoster && organizationContext.organizationId ? queueLessonStatesReader : null} onToast={setToast} onSettings={(next) => saveDb({ ...db, settings: next })} onSave={saveSchedule} onDelete={deleteSchedule} onStatus={setStatus} onStatusAll={setStatusAll} onCareGrade={setCareGrade} onNoshowFee={setNoshowFee} onGroupDone={setGroupDone} onNoComment={noComment} onSaveNote={saveScheduleComment} memberPresetId={scheduleMemberId} onConsumeMemberPreset={() => setScheduleMemberId(null)} quickAddRequest={scheduleQuickAddRequest} onConsumeQuickAdd={() => setScheduleQuickAddRequest(0)} openLessonId={scheduleOpenLessonId} onConsumeOpenLesson={() => setScheduleOpenLessonId(null)} onAddMember={canRegisterInMemberTab || canOpenCentreRegistration ? requestMemberRegistration : undefined} organizationMode={organizationRoster} rateOf={previewRatesFor} careOptionsOf={careOptionsFor} onSettleLesson={settleLesson} onUnsettleLesson={unsettleLesson} onReadMemberNote={readMemberNoteFor} onSaveMemberNote={saveMemberNoteFor} canUnsettle={organizationRoster && isOwnerLevelRole(organizationContext.role)} memberCancelOn={organizationRoster && memberCancelEnabledFor(scheduleSyncConfig, account?.id)} inbox={inboxProps} fcManagerOn={fcManagerOn} onFcChecked={syncFcFromSchedule} onOpenAttendance={canCheckAttendance ? () => setAttendanceOpen(true) : undefined} ownerMessage={organizationRoster ? ownerMessage : ""} syncStatus={syncStatus} payCard={canSeeOwnPay ? <InstructorPayCard pay={instructorPay} loading={payLoading} error={payError} upcoming={upcomingPay} extras={payMonth === monthKey(todayISO()) ? payExtras : null} statement={payMonth === monthKey(todayISO()) ? myStatement : null} statementNote={payMonth === monthKey(todayISO()) ? myStatementNote : ""} month={payMonth} previous={payMonth === monthKey(todayISO()) ? previousSlip : null}
+              onOpenPrevious={() => { if (previousSlip?.month) { setPayMonth(previousSlip.month); setPayOpen(true); } }} onOpen={() => setPayOpen(true)} /> : null} onOpenMember={(id, options) => { if (options?.consult) setConsultIntentId(id); setSelectedId(id); setDetailTab("summary"); setMobileView("detail"); setTab("members"); }} />}
             {tab === "members" && <div className={`h-full min-h-0 ${mobileView === "detail" && member ? "pt-member-detail-active" : ""}`}>
               <div className="pt-member-list-pane h-full min-h-0"><ReferenceMemberList passSummaryOf={passSummaryFor} locations={rosterLocations} members={rosterMembers} schedule={db.schedule} settings={db.settings} organizationMode={organizationRoster} rosterError={rosterError} onRetryRoster={() => setRosterRevision((value) => value + 1)} currentUserId={account?.id || ""} myMembersDefault={organizationRoster} canBrowseAll={!organizationRoster || canBrowseAllClients(organizationContext.role)} viewerRole={organizationContext.role} viewerLocationId={organizationContext.locationId || ""} viewerLocationIds={organizationContext.locationIds || []} registerRequest={memberRegistrationRequest} onConsumeRegisterRequest={() => setMemberRegistrationRequest(0)} onDeleteSamples={deleteSampleMembers} onAdd={addMember} canRegister={canRegisterInMemberTab} centreAccount={centreAccount} onOpenCentreRegistration={canOpenCentreRegistration ? openCentreRegistration : undefined} unlinkedLocal={centreAccount && roster ? roster.unlinkedLocal || [] : []} onUploadUnlinked={canOpenCentreRegistration ? uploadUnlinkedMember : undefined} onLinkUnlinked={linkUnlinkedMember} hiddenCount={roster?.hiddenCount || 0} onShowHidden={showAllRosterMembers} journeyOf={organizationRoster ? journeyFor : undefined} onSelect={(id) => { setSelectedId(id); setMobileView("detail"); }} /></div>
               {mobileView === "detail" && member && <div key={member.id} className="pt-member-detail-pane pt-detail-in h-full min-h-0">
@@ -41132,7 +41678,7 @@ export default function App() {
       {restoreOffer && <div className="fixed inset-0 z-[85] flex items-center justify-center px-5" role="dialog" aria-modal="true" aria-label="기존 기록 불러오기" style={{ backgroundColor: PAGE }}><section className="w-full max-w-[520px] rounded-2xl p-5" style={{ backgroundColor: CARD, boxShadow: SHADOW }}><h2 className="text-xl font-extrabold" style={{ color: INK }}>이 계정의 기록을 불러올까요?</h2><p className="mt-1 text-xs tabular-nums" style={{ color: SUB }}>{`지난 백업 ${backupTimeLabel(restoreOffer.cloud?.at)} · 회원 ${restoreOffer.cloud?.counts?.members ?? restoreOffer.cloud?.members ?? 0}명 · 수업 ${restoreOffer.cloud?.counts?.sessions ?? restoreOffer.cloud?.data?.schedule?.length ?? 0}건`}</p>
         <div className="mt-5 space-y-3">
           <p className="text-sm leading-relaxed" style={{ color: INK2 }}>불러오기 전에는 이 기기의 내용이 클라우드에 올라가지 않아요.</p>
-          {!restoreStartConfirm ? <><button type="button" disabled={restoreBusy} onClick={() => applyCloudRestore(restoreOffer)} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-extrabold text-white disabled:opacity-50" style={{ backgroundColor: BRAND }}>{restoreBusy ? <><Loader2 size={16} className="animate-spin" />불러오는 중…</> : "기록 불러오기"}</button><button type="button" disabled={restoreBusy} onClick={() => setRestoreStartConfirm(true)} className="h-12 w-full rounded-xl text-sm font-extrabold" style={{ backgroundColor: CANVAS, color: INK }}>새로 시작하기</button></> : <div className="rounded-xl p-3" style={{ backgroundColor: CANVAS }}><p className="text-sm font-bold leading-relaxed" style={{ color: INK }}>기존 기록은 클라우드에 그대로 남아요. 이 기기에서만 새로 시작할까요?</p><div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={() => setRestoreStartConfirm(false)} className="h-11 rounded-lg text-xs font-extrabold" style={{ backgroundColor: CARD, color: INK2 }}>돌아가기</button><button type="button" onClick={startFreshOnDevice} className="h-11 rounded-lg text-xs font-extrabold text-white" style={{ backgroundColor: BRAND }}>이 기기에서 시작</button></div></div>}
+          {!restoreStartConfirm ? <><button type="button" disabled={restoreBusy} onClick={() => applyCloudRestore(restoreOffer)} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-extrabold text-white disabled:opacity-50" style={{ backgroundColor: BRAND }}>{restoreBusy ? <><LoadingRing size={16} color={"currentColor"} />불러오는 중…</> : "기록 불러오기"}</button><button type="button" disabled={restoreBusy} onClick={() => setRestoreStartConfirm(true)} className="h-12 w-full rounded-xl text-sm font-extrabold" style={{ backgroundColor: CANVAS, color: INK }}>새로 시작하기</button></> : <div className="rounded-xl p-3" style={{ backgroundColor: CANVAS }}><p className="text-sm font-bold leading-relaxed" style={{ color: INK }}>기존 기록은 클라우드에 그대로 남아요. 이 기기에서만 새로 시작할까요?</p><div className="mt-3 grid grid-cols-2 gap-2"><button type="button" onClick={() => setRestoreStartConfirm(false)} className="h-11 rounded-lg text-xs font-extrabold" style={{ backgroundColor: CARD, color: INK2 }}>돌아가기</button><button type="button" onClick={startFreshOnDevice} className="h-11 rounded-lg text-xs font-extrabold text-white" style={{ backgroundColor: BRAND }}>이 기기에서 시작</button></div></div>}
         </div></section></div>}
       {lessonExamplesOpen && <LessonRecordExamplesModal onClose={() => setLessonExamplesOpen(false)} onPractice={(speech) => { setLessonExamplesOpen(false); window.dispatchEvent(new CustomEvent("pilateacher:practice-record-example", { detail: { speech } })); }} />}
       {onboardingOpen && <Onboarding replay={onboardingReplay} onSkip={completeAndCloseOnboarding} onRegisterMember={finishOnboardingAndRegister} onExploreSample={finishOnboardingWithSample} onLater={finishOnboardingToMembers} />}

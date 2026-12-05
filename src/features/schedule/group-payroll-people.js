@@ -16,7 +16,12 @@ const text = (value) => String(value ?? "").trim();
 /* 총괄매니저도 수업을 한다 (2026-12-04 대표: 주은 부원장을 급여 정산 때문에 잠깐 총괄로 두었더니 토월점 그룹 급여 칸이 사라짐).
    권한이 강사 · 총괄매니저인 활성 소속이면 칸에 선다. 서버(functions/src/group-payroll.js GROUP_PAYROLL_ROLES)와 같은 목록. */
 export const GROUP_PAYROLL_ROLES = Object.freeze(["instructor", "area_manager"]);
-const activeInstructor = (person) => person?.status === "active" && GROUP_PAYROLL_ROLES.includes(person?.role);
+/* 부원장은 권한과 상관없이 선다 (2026-12-05 대표 "그룹 급여 정산에 부원장 아직도 안 나옴").
+   부원장 표시(isDeputyDirector)는 강사 관리에서 권한과 따로 붙는다 -- FC매니저 권한의 부원장은 위 목록에 없어 칸에도,
+   [다른 지점 강사 추가] 에도 없었다. 대표 계정은 빼고. 서버(functions/src/group-payroll.js teaches)와 같은 판정. */
+export const teachesGroup = (person) => person?.status === "active"
+  && (GROUP_PAYROLL_ROLES.includes(person?.role) || (person?.isDeputyDirector === true && person?.role !== "owner"));
+const activeInstructor = teachesGroup;
 
 export function groupPayrollPeople({ instructors = [], locationId, storedIds = [], carriedIds = [], addedIds = [] }) {
   const byId = new Map(instructors.filter((person) => text(person?.userId)).map((person) => [text(person.userId), person]));

@@ -7,7 +7,9 @@ const count = (value) => Number.isInteger(value) && value >= 0 && value <= 1000;
 const rate = (value) => Number.isSafeInteger(value) && value > 0 ? value : 0;
 /* 그룹 급여 칸에 설 수 있는 권한 -- 총괄매니저도 수업한다 (2026-12-04, src/features/schedule/group-payroll-people.js 와 같은 목록). */
 const GROUP_PAYROLL_ROLES = Object.freeze(["instructor", "area_manager"]);
-const teaches = (person) => person?.status === "active" && GROUP_PAYROLL_ROLES.includes(person?.role);
+/* 부원장은 권한과 상관없이 (2026-12-05, group-payroll-people.js teachesGroup 과 같은 판정). 대표 계정은 빼고. */
+const teaches = (person) => person?.status === "active"
+  && (GROUP_PAYROLL_ROLES.includes(person?.role) || (person?.isDeputyDirector === true && person?.role !== "owner"));
 const locationsOf = (membership) => membership?.locationIds?.length && Array.isArray(membership.locationIds)
   ? membership.locationIds : [membership?.locationId].filter(Boolean);
 

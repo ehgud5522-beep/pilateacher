@@ -7,10 +7,12 @@
  *   organizations/{센터}/payrollSettings/tax             3.3% 를 떼지 않는 강사
  *   organizations/{센터}/payReviews/{YYYY-MM}_{강사}     강사별 확정 · 보류 (2026-12-02, src/features/payroll/pay-review.js)
  *   organizations/{센터}/payAccounts/{강사}              급여 계좌 (2026-12-02, src/features/payroll/pay-account.js)
+ *   organizations/{센터}/payslips/{YYYY-MM}_{강사}       보낸 급여명세서 · 강사 답 (2026-12-05, src/features/payroll/payslip.js)
  */
 import { readCollection } from "./repository-read.js";
 import { payReviewDoc, payReviewId } from "../../features/payroll/pay-review.js";
 import { normalizePayAccount } from "../../features/payroll/pay-account.js";
+import { payslipDoc, payslipId, payslipResponse } from "../../features/payroll/payslip.js";
 
 const load = () => import("firebase/firestore");
 const text = (value) => String(value ?? "").trim();
@@ -212,5 +214,67 @@ export async function savePayAccount(organizationId, instructorId, draft, { uid 
   await setDoc(doc(getFirestore(), "organizations", org(organizationId), "payAccounts", text(instructorId)), {
     organizationId: org(organizationId), instructorId: text(instructorId), ...normalizePayAccount(draft || {}),
     updatedBy: String(uid), updatedAt: serverTimestamp(),
+  });
+}
+
+/* ── 급여명세서 (2026-12-05 대표 "확정 뒤 강사에게 급여명세서 보내기 · 강사가 모두 맞음 or 정정 요청") ──
+   organizations/{센터}/payslips/{YYYY-MM}_{강사}. 모양 · 한도는 src/features/payroll/payslip.js, 알림은 서버 트리거(notifyPayslip). */
+
+/** 대표 · 총괄: 그 달 보낸 명세서 전부. */
+export function listPayslips(organizationId, month) {
+  return readCollection({
+    feature: "payslips",
+    path: `organizations/${organizationId}/payslips?month=${month}`,
+    read: async () => {
+      const { collection, getDocs, getFirestore, query, where } = await load();
+      const snapshot = await getDocs(query(collection(getFirestore(), "organizations", org(organizationId), "payslips"), where("month", "==", String(month))));
+      return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+    },
+  });
+}
+
+/** 대표 · 총괄: 정정 요청 화면 -- 최근 몇 달 것을 한 번에 (month in [...], 10 개까지). */
+export function listPayslipsForMonths(organizationId, months) {
+  const keys = [...new Set((months || []).map(text).filter(Boolean))].slice(0, 10);
+  return readCollection({
+    feature: "payslips",
+    path: `organizations/${organizationId}/payslips?months=${keys.join(",")}`,
+    read: async () => {
+      if (!keys.length) return [];
+      const { collection, getDocs, getFirestore, query, where } = await load();
+      const snapshot = await getDocs(query(collection(getFirestore(), "organizations", org(organizationId), "payslips"), where("month", "in", keys)));
+      return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+    },
+  });
+}
+
+/** 강사: 내 명세서 한 장 (없으면 빈 목록 -- 읽기 모양을 목록으로 맞춘다). */
+export function readMyPayslip(organizationId, instructorId, month) {
+  return readCollection({
+    feature: "payslips",
+    path: `organizations/${organizationId}/payslips/${payslipId(month, instructorId)}`,
+    read: async () => {
+      const { doc, getDoc, getFirestore } = await load();
+      const snapshot = await getDoc(doc(getFirestore(), "organizations", org(organizationId), "payslips", payslipId(month, instructorId)));
+      return snapshot.exists() ? [{ id: snapshot.id, ...snapshot.data() }] : [];
+    },
+  });
+}
+
+/** 대표 · 총괄: 보내기 / 다시 보내기. revision = 이전 회차 + 1 (처음 1). 강사 답은 지워진다. */
+export async function sendPayslip(organizationId, { month, instructorId, instructorName = "", slip, revision = 1 }, { uid }) {
+  const { doc, getFirestore, serverTimestamp, setDoc } = await load();
+  const data = payslipDoc({ organizationId: org(organizationId), month, instructorId, instructorName, slip, revision });
+  await setDoc(doc(getFirestore(), "organizations", org(organizationId), "payslips", payslipId(month, instructorId)), {
+    ...data, sentBy: String(uid), sentAt: serverTimestamp(),
+  });
+}
+
+/** 강사: 모두 맞아요 / 정정 요청(사유). */
+export async function respondPayslip(organizationId, { month, instructorId, status, reason = "" }) {
+  const { doc, getFirestore, serverTimestamp, updateDoc } = await load();
+  const answer = payslipResponse({ status, reason });
+  await updateDoc(doc(getFirestore(), "organizations", org(organizationId), "payslips", payslipId(month, instructorId)), {
+    ...answer, respondedAt: serverTimestamp(),
   });
 }

@@ -364,6 +364,7 @@ test("all primary tabs and detail surfaces render without a ReferenceError", asy
     "센터 회원 상세 · 회원권 없음",
     "이달 예상 급여",
     "이달 예상 급여 · 주 접힘",
+    "이달 예상 급여 · 급여명세서 받음",
     "이달 예상 급여 · 빈 달",
     "이달 예상 급여 · 조회 실패",
     "예상 급여 카드",

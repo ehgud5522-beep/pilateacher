@@ -29981,7 +29981,6 @@ function MySalesScreen({ organization, currentUserId, passStore, clientStore, in
           )}
         </>
       ) : null}
-      <FcLessonSection key={month} organization={organization} currentUserId={currentUserId} month={month} initialState={initialState?.fc || null} />
     </section>
   );
 }
@@ -30024,13 +30023,12 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
     if (!organizationId) return;
     setData(null); setError("");
     try {
-      const [members, locations, ledger, passes, clients, fcLessons] = await Promise.all([
+      const [members, locations, ledger, passes, clients] = await Promise.all([
         listMemberships(organizationId, { store: instructorStore }),
         toleratingReadFailure(listLocations(organizationId)),
         toleratingReadFailure(listSalesLedger(organizationId, month)),
         toleratingReadFailure(listPasses(organizationId, { store: passStore })),
         toleratingReadFailure(listClients(organizationId, { store: clientStore })),
-        ownerView ? toleratingReadFailure(listFcLessonMonths(organizationId, month)) : Promise.resolve({ items: [] }),
       ]);
       /* FC 는 맡은 지점 강사만 (규칙 · 서버와 같은 판단: 내 지점이 비었으면 전부, 강사 지점이 비었으면 보임). */
       const mine = scopedLocationIds(organization);
@@ -30058,7 +30056,6 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
         teachers, locations: locations.items, entriesByInstructor,
         monthsByInstructor: new Map(months.map((item) => [String(item.instructorId), item])),
         records: salesRecordsOf({ passes: passes.items, ledger: ledger.items, month }), clients: clients.items,
-        fcInstructorIds: new Set((fcLessons.items || []).filter((item) => (Number(item.done) || 0) + (Number(item.cancel) || 0) > 0).map((item) => String(item.instructorId))),
         warning: ledger.errorCode || passes.errorCode ? `앱 기록을 읽지 못해 대조 근거 · 후보가 비어 있어요 (코드 ${ledger.errorCode || passes.errorCode})` : "",
       });
     } catch (thrown) {
@@ -30069,7 +30066,7 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
   }, [organizationId, month, instructorStore, passStore, clientStore, organization, ownerView, currentUserId]);
   useEffect(() => { if (!initialState) load(); }, [load, initialState]);
   const clientNames = useMemo(() => new Map((data?.clients || []).map((item) => [String(item?.id || "").trim(), String(item?.name || "")])), [data]);
-  const rows = data ? salesBoardRows({ instructors: data.teachers, entriesByInstructor: data.entriesByInstructor, monthsByInstructor: data.monthsByInstructor, month, viewerUid: currentUserId, alsoInclude: data.fcInstructorIds,
+  const rows = data ? salesBoardRows({ instructors: data.teachers, entriesByInstructor: data.entriesByInstructor, monthsByInstructor: data.monthsByInstructor, month, viewerUid: currentUserId, 
     nameOfClient: (id) => clientNames.get(String(id || "").trim()) || "",
     /* 홈 지점 = 강사 관리의 첫 지점 -- 지점 칸이 빈 줄(예전 줄)을 그 지점으로 센다 (2026-12-04, 서버 확정과 같다). */
     homeOf: homeLocationOfMembership }) : [];
@@ -30236,8 +30233,6 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
               : !ownerView ? <p style={{ fontSize: TYPE.caption, color: SUB }} data-sales-confirm-hint>{CONFIRM_NOTICE_HINT}</p> : null}
           </div>
         )}
-        <FcLessonBoardSection key={`${row.instructorId}-${month}`} organization={organization} instructorId={row.instructorId} month={month} currentUserId={currentUserId}
-          initialState={initialState?.fcByInstructor?.[row.instructorId] || null} />
       </div>
     );
   };
@@ -30262,7 +30257,6 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
       {!data && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
       {data?.warning ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{data.warning}</p> : null}
       {notice ? <p className="mt-2 font-bold" style={{ fontSize: TYPE.caption, color: notice.tone === "good" ? GOOD : notice.tone === "bad" ? BAD : WARN }} data-sales-notice>{notice.text}</p> : null}
-      {data && ownerView ? <FcDesignationEditor key={month} organization={organization} month={month} teachers={data.teachers} locations={data.locations} currentUserId={currentUserId} initialState={initialState?.designation || null} /> : null}
       {data ? (
         <>
           <SummaryTiles items={[
@@ -30518,6 +30512,84 @@ function FcDesignationEditor({ organization, month, teachers, locations, current
         {message ? <span style={{ fontSize: TYPE.caption, color: message.startsWith("저장했어요") ? GOOD : WARN }}>{message}</span> : null}
       </div>
     </div>
+  );
+}
+
+/* ── FC 복지 수업 화면 (2026-12-05 대표: "FC 수업 복지 다른 분류로 빼 줘, 매출 인센 볼 때 애매함") ──
+   전에는 매출 인센 화면 아래(강사) · 매출 인센 강사 상세 안(FC · 대표)에 있었다. 계산 · 확정 · 규칙은 그대로, 자리만 따로. */
+function FcMonthNav({ month, setMonth }) {
+  const thisMonth = currentRatingMonth();
+  const navButton = { height: 36, minWidth: 36, borderRadius: 8, backgroundColor: CANVAS, color: INK2 };
+  return (
+    <div className="flex items-center gap-2">
+      <button type="button" aria-label="이전 달" onClick={() => setMonth((value) => shiftRatingMonth(value, -1))} className="flex items-center justify-center" style={navButton}><ChevronLeft size={16} /></button>
+      <span className="min-w-0 flex-1 text-center font-extrabold tabular-nums" style={{ fontSize: TYPE.body, color: INK }}>{ratingMonthLabel(month)}</span>
+      <button type="button" aria-label="다음 달" disabled={month >= thisMonth} onClick={() => setMonth((value) => shiftRatingMonth(value, 1))} className="flex items-center justify-center disabled:opacity-30" style={navButton}><ChevronRight size={16} /></button>
+    </div>
+  );
+}
+
+/** 강사: 내 FC 복지 수업 횟수 넣기 (그 달 지정된 사람만 넣을 수 있다). */
+function MyFcLessonScreen({ organization, currentUserId, initialState = null }) {
+  const [month, setMonth] = useState(initialState?.month || currentRatingMonth());
+  return (
+    <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }} data-fc-mine-screen>
+      <FcMonthNav month={month} setMonth={setMonth} />
+      <FcLessonSection key={month} organization={organization} currentUserId={currentUserId} month={month} initialState={initialState?.fc || null} />
+    </section>
+  );
+}
+
+/** FC · 대표 · 총괄: 지점마다 담당 지정(대표 · 총괄) · 담당 강사 횟수 확인 · 확정 · 되돌림. FC 는 맡은 지점 강사만. */
+function FcLessonBoardScreen({ organization, currentUserId, instructorStore, initialState = null }) {
+  const organizationId = organization?.organizationId || "";
+  const ownerView = isOwnerLevelRole(organization?.role);
+  const [month, setMonth] = useState(initialState?.month || currentRatingMonth());
+  const [data, setData] = useState(initialState?.data || null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (initialState?.data || !organizationId) return undefined;
+    let alive = true;
+    setData(null); setError("");
+    Promise.all([
+      listMemberships(organizationId, { store: instructorStore }),
+      toleratingReadFailure(listLocations(organizationId)),
+      toleratingReadFailure(readFcDesignation(organizationId, month)),
+      toleratingReadFailure(listFcLessonMonths(organizationId, month)),
+    ]).then(([members, locations, designation, months]) => {
+      if (!alive) return;
+      const mine = scopedLocationIds(organization);
+      const teachers = members.filter((member) => String(member.status || "active") === "active" && ["instructor", "manager", "owner", "area_manager"].includes(String(member.role || "")))
+        .filter((member) => ownerView || !mine.length || !scopedLocationIds(member).length || scopedLocationIds(member).some((id) => mine.includes(id)));
+      /* 이 달 담당이거나 횟수를 넣은 강사만 줄을 세운다 -- 나머지는 볼 것이 없다. */
+      const ids = new Set([...(designation.items?.instructorIds || []), ...(months.items || []).map((item) => String(item.instructorId))].map(String));
+      setData({ teachers, locations: locations.items || [], rows: teachers.filter((member) => ids.has(String(member.userId))) });
+      if (designation.errorCode || months.errorCode) setError(`일부를 읽지 못했어요 (코드 ${designation.errorCode || months.errorCode})`);
+    }).catch((thrown) => { if (alive) setError(`FC 복지 수업을 읽지 못했어요 (코드 ${String(thrown?.code || "unknown")})`); });
+    return () => { alive = false; };
+  }, [organizationId, month, instructorStore, ownerView, initialState?.data]);
+  return (
+    <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }} data-fc-board-screen>
+      <FcMonthNav month={month} setMonth={setMonth} />
+      <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
+        지점마다 담당 강사 한 명이 진행 · 캔슬 횟수를 넣고, 여기서 확정하면 급여의 "FC 복지 수업료" 로 들어가요.
+      </p>
+      {error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{error}</p> : null}
+      {!data && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {data && ownerView ? <FcDesignationEditor key={month} organization={organization} month={month} teachers={data.teachers} locations={data.locations} currentUserId={currentUserId} initialState={initialState?.designation || null} /> : null}
+      {data ? (
+        <div className="mt-3 space-y-2">
+          {data.rows.map((member) => (
+            <div key={member.userId} className="p-3" style={{ borderRadius: 10, border: `1px solid ${LINE}` }} data-fc-board-row={member.userId}>
+              <p className="font-bold" style={{ fontSize: TYPE.caption, color: INK }}>{member.displayName || member.userId}</p>
+              <FcLessonBoardSection key={`${member.userId}-${month}`} organization={organization} instructorId={member.userId} month={month} currentUserId={currentUserId}
+                initialState={initialState?.fcByInstructor?.[member.userId] || null} />
+            </div>
+          ))}
+          {!data.rows.length ? <p style={{ fontSize: TYPE.caption, color: SUB }}>이 달 FC 복지 수업 담당 · 넣은 횟수가 없어요.</p> : null}
+        </div>
+      ) : null}
+    </section>
   );
 }
 
@@ -32181,6 +32253,8 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
     "lesson-ratings": "수업 별점",
     "phone-check": "번호 점검",
     "sales-mine": "이번 달 매출 인센",
+    "fc-mine": "FC 복지 수업",
+    "fc-board": "FC 복지 수업",
     "sales-board": "매출 인센",
   };
   /* 센터를 운영하는 일과 이 기기를 쓰는 일은 다른 묶음이다. 한 그룹에 섞여
@@ -32224,6 +32298,8 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
     { label: "돈", items: [
       /* 강사 개인매출 · 그룹 인센 (2026-11-21). 두 장부 대조 · 확정은 FC(맡은 지점) · 대표 · 총괄 -- FC 가 확정하면 대표에게 알림. */
       ...(showSalesBoard ? [{ key: "sales-board", title: "매출 인센", description: "강사 · 사무실 두 장부 대조 · 확정", Icon: Ticket }] : []),
+      /* FC 복지 수업 (2026-12-05 대표 "매출 인센 볼 때 애매함" → 따로). 지점 담당 지정 · 횟수 확정. */
+      ...(showSalesBoard ? [{ key: "fc-board", title: "FC 복지 수업", description: "지점 담당 지정 · 진행 · 캔슬 횟수 확정", Icon: ClipboardList }] : []),
       ...(showPayroll ? [{ key: "payroll", title: "급여 집계", description: "강사별 수업료 · 그룹 급여 포함", Icon: ArrowUpRight }] : []),
       /* 간부 인센 (2026-12-04): 지점마다 실매출 · 목표 · 그룹재등록 · 내부 PT 와 그 지점 간부. 급여와 같은 사람(대표 · 총괄). */
       ...(showPayroll ? [{ key: "executive-pay", title: "간부 인센", description: "지점별 점장 · 부원장 · 팀장 · 메인 보너스", Icon: ClipboardList }] : []),
@@ -32295,7 +32371,9 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
      넘긴 공지를 다시 볼 길이 없다 -- 한 번 뜨고 끝나는 창이기 때문이다. */
   const noticeItems = inOrganization ? [{ key: "notices", title: "공지사항", description: "센터에서 알리는 글 · 다시 보기", Icon: Bell }] : [];
   /* 내가 낸 매출 · 다음 구간까지 · 제출 (2026-11-21). 소속 강사 누구나 -- 자기 장부만. */
-  const salesMineItems = inOrganization && organization.ready && !organization.isLegacy ? [{ key: "sales-mine", title: "이번 달 매출 인센", description: "내가 낸 매출 · 다음 구간까지 · 제출", Icon: ArrowUpRight }] : [];
+  const salesMineItems = inOrganization && organization.ready && !organization.isLegacy ? [{ key: "sales-mine", title: "이번 달 매출 인센", description: "내가 낸 매출 · 다음 구간까지 · 제출", Icon: ArrowUpRight },
+    /* FC 복지 수업은 매출 인센과 따로 (2026-12-05 대표). 그 달 지점 담당으로 정해진 강사만 횟수를 넣는다. */
+    { key: "fc-mine", title: "FC 복지 수업", description: "지점 담당이면 진행 · 캔슬 횟수 넣기", Icon: ClipboardList }] : [];
   const assessmentItem = { key: "assessment", title: "비포애프터 설정", description: "기본 방식 · AI 분석 · 직접 포인트/그리기", Icon: Activity };
   /* 이름은 "센터"지만 센터의 설정이 아니다. 이 세 값은 기기에 저장되고 이
      기기의 일정과 레거시 급여 추정에만 쓰인다 -- 소속 센터의 이름도 단가도
@@ -32916,6 +32994,12 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
         )}
         {view === "sales-mine" && salesMineItems.length > 0 && (
           <MySalesScreen organization={organization} currentUserId={account?.id || ""} passStore={passStore} clientStore={clientStore} />
+        )}
+        {view === "fc-mine" && salesMineItems.length > 0 && (
+          <MyFcLessonScreen organization={organization} currentUserId={account?.id || ""} />
+        )}
+        {view === "fc-board" && showSalesBoard && (
+          <FcLessonBoardScreen organization={organization} currentUserId={account?.id || ""} instructorStore={instructorStore} />
         )}
         {view === "sales-board" && showSalesBoard && (
           <SalesBoardScreen organization={organization} currentUserId={account?.id || ""} instructorStore={instructorStore} passStore={passStore} clientStore={clientStore} />
@@ -35237,6 +35321,14 @@ export function createAppScreenSmokeCases() {
           <MySalesScreen organization={readyOrganizationContext(smokeInstructorOrg)} currentUserId="u1"
             initialState={{ month, fc, draft: { ...entries[0], ot: false },
               data: { entries: entries.filter((item) => item.side === "instructor"), prior: [], monthDoc, records, clients, warning: "" } }} />
+        )) },
+        /* FC 복지 수업은 매출 인센과 따로 (2026-12-05 대표). */
+        { name: "FC 복지 수업 · 강사", element: providerWith(smokeInstructorOrg, (
+          <MyFcLessonScreen organization={readyOrganizationContext(smokeInstructorOrg)} currentUserId="u1" initialState={{ month, fc }} />
+        )) },
+        { name: "FC 복지 수업 · FC", element: providerWith(smokeManagerOrg, (
+          <FcLessonBoardScreen organization={readyOrganizationContext(smokeManagerOrg)} currentUserId="smoke-fc"
+            initialState={{ month, fcByInstructor: { u1: fc }, designation, data: { teachers: smokeInstructors, locations: [{ id: "bansong", name: "반송" }], rows: smokeInstructors.filter((member) => member.userId === "u1") } }} />
         )) },
         { name: "매출 인센 · FC · PC", element: providerWith(smokeManagerOrg, (
           <SalesBoardScreen organization={readyOrganizationContext(smokeManagerOrg)} currentUserId="smoke-fc" onConfirm={asyncNoop}

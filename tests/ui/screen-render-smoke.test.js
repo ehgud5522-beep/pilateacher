@@ -486,6 +486,8 @@ test("all primary tabs and detail surfaces render without a ReferenceError", asy
     "매출 인센 · 강사",
     "매출 인센 · 강사 · 그룹 입력",
     "매출 인센 · 강사 · 예전 메모 고치기",
+    "FC 복지 수업 · 강사",
+    "FC 복지 수업 · FC",
     "매출 인센 · FC · PC",
     "담당 강사",
     "담당 강사 · 빠진 회원",
@@ -3443,14 +3445,19 @@ test("매출 인센: 강사는 응원 · 후보 · 어긋난 줄, FC 는 두 장
   assert.match(mine, /data-sales-section="personal"/);
   assert.match(mine, /data-sales-section="group"/);
   assert.match(mine, /data-summary-tile="sales_group"/);
-  assert.match(mine, /data-fc-lessons/);
+  /* 2026-12-05 대표: FC 복지 수업은 매출 인센과 따로 -- 매출 인센 화면에는 없다. */
+  assert.doesNotMatch(mine, /data-fc-lessons/);
+  assert.doesNotMatch(board, /data-fc-board="u1"/);
+  const fcMine = markupOf("FC 복지 수업 · 강사");
+  const fcBoard = markupOf("FC 복지 수업 · FC");
+  assert.match(fcMine, /data-fc-lessons/);
   /* 2026-11-21 대표: FC 는 모두 앱에 있지 않다 -- 지점마다 강사 한 명, 횟수만 */
-  assert.match(mine, /진행 3회 · 캔슬 1회 · 90,000원/);
-  assert.match(mine, /남은 4회/);
-  assert.match(mine, /data-fc-stepper="진행"/);
-  assert.doesNotMatch(mine, /수업을 받은 FC/, "누구에게 했는지는 받지 않는다");
+  assert.match(fcMine, /진행 3회 · 캔슬 1회 · 90,000원/);
+  assert.match(fcMine, /남은 4회/);
+  assert.match(fcMine, /data-fc-stepper="진행"/);
+  assert.doesNotMatch(fcMine, /수업을 받은 FC/, "누구에게 했는지는 받지 않는다");
   assert.match(board, /data-sales-section="group"/);
-  assert.match(board, /data-fc-board="u1"/);
+  assert.match(fcBoard, /data-fc-board="u1"/);
   /* 2026-11-21 대표: 제출 뒤에도 고치고, 무엇을 제출했는지 보인다 */
   /* 2026-11-21 대표: 개인 · 그룹 반반 두 칸, OT 10% 받는지 안 받는지 줄마다 글로 */
   assert.match(mine, /data-sales-columns/);
@@ -3463,8 +3470,8 @@ test("매출 인센: 강사는 응원 · 후보 · 어긋난 줄, FC 는 두 장
   assert.match(mine, /고친 줄 1개/);
   assert.match(board, /data-sales-board-submitted="changed"/);
   assert.match(board, /강사 제출 11월 10일 09:30/);
-  assert.match(board, /FC 수업료 확정 · 90,000원/);
-  assert.doesNotMatch(board, /data-fc-designation/, "지정 강사 편집은 대표 · 총괄만 -- 이 견본은 FC");
+  assert.match(fcBoard, /FC 수업료 확정 · 90,000원/);
+  assert.doesNotMatch(fcBoard, /data-fc-designation/, "지정 강사 편집은 대표 · 총괄만 -- 이 견본은 FC");
 });
 
 test("the member tab separates ongoing from expired, and says why it ended", async (t) => {

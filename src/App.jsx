@@ -8043,7 +8043,10 @@ const MEMBER_DETAIL_BODY_CARD = false;
    들어왔다 -- 따로 두면 같은 동의를 두 번 말한다. 동의가 없으면 그 자리에 동의 받기가 선다.
    문장마다 근거 날짜, 누르면 그날 기록이 그 자리에 열린다. 화면 이름에 "AI" 를 쓰는 것은 여기뿐이다 (대표 결정) --
    수업 관리 브리핑은 그대로 "AI" 를 쓰지 않는다. */
-function MemberAiSummaryCard({ member, sessions, onConsult = null }) {
+/* 동의가 없을 때 (2026-12-06 대표 "회원 탭 직관성"): 큰 보라 카드가 회원권 위를 차지했다 -- 회원을 열면 회원 정보보다
+   "동의 없음" 이 먼저 보였다. 이제 동의 전에는 slot="bottom" 자리(다음 수업 준비 아래)에 한 줄만 서고, 맨 위(slot="top")에는
+   아무것도 없다. 동의하면 요약 카드가 원래 자리(top)로 간다. 독려 알림창이 이미 동의를 말한다. */
+function MemberAiSummaryCard({ member, sessions, onConsult = null, slot = "top" }) {
   const context = useContext(ServerNotesContext);
   const [open, setOpen] = useState("");
   const clientId = String(member?.orgClientId || "");
@@ -8051,6 +8054,8 @@ function MemberAiSummaryCard({ member, sessions, onConsult = null }) {
   useEffect(() => { if (context.consentOn && clientId && granted) context.requestSummary(clientId); }, [context, clientId, granted]);
   useEffect(() => { setOpen(""); }, [clientId]);
   if (!context.consentOn || !clientId) return null;
+  if (!granted) return slot === "bottom" ? <MemberDataConsentCard member={member} compact /> : null;
+  if (slot !== "top") return null;
   const status = context.summaryState(clientId);
   const view = memberAiSummaryView({ row: context.summaryFor(clientId), loaded: status.loaded, readError: status.error, focus: member?.focus });
   const toggle = (id) => setOpen((current) => (current === id ? "" : id));
@@ -8100,7 +8105,7 @@ function MemberAiSummaryCard({ member, sessions, onConsult = null }) {
   );
 }
 
-function MemberDataConsentCard({ member, sectionStyle, embedded = false }) {
+function MemberDataConsentCard({ member, sectionStyle, embedded = false, compact = false }) {
   const context = useContext(ServerNotesContext);
   const [open, setOpen] = useState(false);
   const [checked, setChecked] = useState(false);
@@ -8133,8 +8138,23 @@ function MemberDataConsentCard({ member, sectionStyle, embedded = false }) {
       setBusy(false);
     }
   };
+  /* 한 줄 (동의 전, 다음 수업 준비 아래). [동의 받기] 를 누르면 아래 원래 문구 · 확인란이 그대로 펼쳐진다. */
+  if (compact && !open) {
+    return (
+      <section data-member-section="data-consent" data-consent-state={state.key} data-consent-compact
+        className="flex min-w-0 items-center gap-2" style={{ borderRadius: 14, padding: "10px 12px", backgroundColor: CARD, border: `1px solid ${LINE}` }}>
+        <span className="min-w-0 flex-1 truncate" style={{ fontSize: TYPE.caption, color: SUB }}>
+          서버 보관 · AI 요약 <b style={{ color: state.key === "granted" ? GOOD : WARN }}>{state.label}</b>
+        </span>
+        {message ? <span className="shrink-0" style={{ fontSize: TYPE.caption, color: SUB }} data-consent-message>{message}</span> : null}
+        {state.key !== "granted" ? (
+          <button type="button" onClick={() => setOpen(true)} className="shrink-0 px-3 py-1.5 font-bold" style={{ borderRadius: 8, fontSize: TYPE.caption, color: PRIMARY, border: `1px solid ${LINE}` }}>동의 받기</button>
+        ) : null}
+      </section>
+    );
+  }
   return (
-    <section data-member-section="data-consent" data-consent-state={state.key} style={embedded ? { marginTop: 12, paddingTop: 12, borderTop: `1px solid ${AI_LINE}` } : sectionStyle}>
+    <section data-member-section="data-consent" data-consent-state={state.key} style={embedded ? { marginTop: 12, paddingTop: 12, borderTop: `1px solid ${AI_LINE}` } : compact ? { borderRadius: 14, padding: 12, backgroundColor: CARD, border: `1px solid ${LINE}` } : sectionStyle}>
       <div className="flex items-center gap-2">
         <h2 className="min-w-0 flex-1" style={{ fontSize: embedded ? TYPE.caption : TYPE.body, fontWeight: 600, color: embedded ? SUB : INK }}>{MEMBER_DATA_CONSENT_TITLE}</h2>
         <span className="font-bold" style={{ fontSize: TYPE.caption, color: state.key === "granted" ? GOOD : WARN }}>{state.label}</span>
@@ -8210,7 +8230,18 @@ function MemberNudgeDialog({ name, lines, onClose, onConsent }) {
   );
 }
 
-function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultIntent, member: deviceMember, schedule, photos, settings, canViewSettlement = true, organizationMode = false, journey = null, passCards = null, centrePasses = null, centreLessons = null, loadDeductions = null, viewerId = "", viewerRole = "", onHandoverPass, onBack, onPatch, onSaveNote, onSchedule, onOpenLesson, onAssess, onToast, onDelete, onDeactivate, onReactivate, onHide, cancelGrant = null }) {
+/* 머리줄 이름 아래 한 줄 (2026-12-06 대표 "회원 탭 직관성"). 전에는 센터 회원이 "활성" 한 단어뿐이었다 --
+   센터 회원은 강사 명단(settings.staffMembers)이 비어 담당도 빠졌다. 이제 상태 · 지점 · 담당. 상태는 활성이면 뺀다(대부분이 활성). */
+export function memberDetailSubline({ member, organizationMode = false, singleInstructorMode = true, locations = [] }) {
+  const status = isHold(member) ? "홀딩" : isEnded(member) ? "종료" : "";
+  const locationId = String(member?.orgLocationId || "");
+  const branch = organizationMode && locationId ? ((locations || []).find((item) => String(item?.id || "") === locationId)?.name || "") : "";
+  /* 센터 회원은 담당 이름이 기기 회원에서만 온다 -- 없으면 "미지정" 이라 쓰지 않는다(실제로는 담당이 있다). */
+  const name = String(member?.instructor || "").trim();
+  const instructor = name && (organizationMode || !singleInstructorMode) ? `담당 ${name}` : !organizationMode && !singleInstructorMode ? "담당 미지정" : "";
+  return [status, branch, instructor].filter(Boolean).join(" · ") || "활성";
+}
+function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultIntent, member: deviceMember, schedule, photos, settings, canViewSettlement = true, organizationMode = false, journey = null, passCards = null, centrePasses = null, centreLessons = null, loadDeductions = null, viewerId = "", viewerRole = "", locations = [], onHandoverPass, onBack, onPatch, onSaveNote, onSchedule, onOpenLesson, onAssess, onToast, onDelete, onDeactivate, onReactivate, onHide, cancelGrant = null }) {
   /* 1단계-5: 서버 기록을 화면에만 더한 회원 (스위치 꺼짐이면 그대로). */
   const member = useServerMergedMember(deviceMember);
   /* 세션업 기간은 **회원권 문서에서** 센다. 카드(passCards)는 회원 앱과 함께
@@ -8488,7 +8519,7 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
       ) : null}
       <header className="flex shrink-0 items-center" style={{ height: 52, padding: "0 8px", backgroundColor: CARD, borderBottom: `1px solid ${LINE}` }}>
         <button type="button" onClick={onBack} aria-label="회원 목록" className="pt-member-back flex h-11 w-11 items-center justify-center" style={{ color: SUB }}><ChevronLeft size={19} /></button>
-        <div className="min-w-0 flex-1"><div className="flex min-w-0 items-center gap-2"><h1 className="truncate" style={{ fontSize: TYPE.title, fontWeight: 600, color: INK }}>{member.name || "이름 미입력"}</h1>{member.isSample === true && <span className="shrink-0 rounded-full px-2 py-0.5 text-body font-bold" style={{ backgroundColor: TINT, color: BRAND_D, border: `1px solid ${RING}` }}>예시</span>}</div><p style={{ fontSize: TYPE.body, color: SUB }}>{isHold(member) ? "홀딩" : isEnded(member) ? "종료" : "활성"}{singleInstructorMode ? "" : ` · 담당 ${member.instructor || "미지정"}`}</p></div>
+        <div className="min-w-0 flex-1"><div className="flex min-w-0 items-center gap-2"><h1 className="truncate" style={{ fontSize: TYPE.title, fontWeight: 600, color: INK }}>{member.name || "이름 미입력"}</h1>{member.isSample === true && <span className="shrink-0 rounded-full px-2 py-0.5 text-body font-bold" style={{ backgroundColor: TINT, color: BRAND_D, border: `1px solid ${RING}` }}>예시</span>}</div><p className="truncate" data-member-detail-sub style={{ fontSize: TYPE.body, color: SUB }}>{memberDetailSubline({ member, organizationMode, singleInstructorMode, locations })}</p></div>
       </header>
       <main ref={scrollContainerRef} data-member-detail-scroll className="pt-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden" style={{ padding: "8px 12px calc(18px + max(env(safe-area-inset-bottom, 0px), 12px))" }}>
         <div data-member-detail-content className="min-w-0 max-w-full space-y-2">
@@ -8612,6 +8643,7 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
             <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] gap-x-2 gap-y-2"><span className="pt-1 text-body font-bold" style={{ color: SUB }}>지난 수업</span>{/* 날짜를 빼고 단어 칩으로 크게 (2026-12-05 대표 "앞에 날짜 빼고 단어에 집중, 색깔로 강조"). */}<span className="min-w-0" data-member-prep-last>{latestLessonSession ? <WordChips text={latestLessonRepresentative.display} size={TYPE.body} /> : <span className="text-sm font-bold" style={{ color: SUB }}>기록 없음</span>}</span><span className="pt-1 text-body font-bold" style={{ color: BRAND_D }}>다음 확인</span><span className="min-w-0" data-member-prep-next><WordChips text={preparation.next} tone="next" size={TYPE.title} /></span></div>
             {hasMemoryOverview && <details className="mt-2 min-w-0 border-t pt-2" style={{ borderColor: LINE }}><summary className="cursor-pointer list-none text-body font-bold" style={{ color: SUB }}>변화·회원 반응 자세히 보기</summary><div className="mt-2 grid min-w-0 grid-cols-[72px_minmax(0,1fr)] gap-2"><span className="text-body font-bold" style={{ color: SUB }}>변화</span><span className="break-words text-sm" style={{ color: INK2 }}>{preparation.change}</span><span className="text-body font-bold" style={{ color: SUB }}>회원 반응</span><span className="break-words text-sm" style={{ color: INK2 }}>{preparation.reaction}</span></div></details>}
           </section>
+          <MemberAiSummaryCard member={member} sessions={lessonSessions} slot="bottom" />
           {/* 차감 달력 (2026-11-30): 아래 "수업 기록" 은 이 기기에서 쓴 기록이라 기기마다 다르다 -- 달력은 센터 원장이라 어디서나 같다. */}
           {loadDeductions ? <DeductionCalendar load={() => loadDeductions(member)} loadKey={String(member?.orgClientId || member?.id || "")} viewerId={viewerId} recordedDates={historyRecordedDates} /> : null}
           <section data-member-section="lesson-history" style={sectionStyle}>
@@ -29833,10 +29865,10 @@ function RenewalRadarScreen({ organization, instructorStore, clientStore, passSt
   ].filter(Boolean);
   const candidatesEmpty = !staffMode && Array.isArray(data.candidates?.rows) && !data.candidates.rows.length;
   /* 점장 · 부원장 화면에는 강사 기록률이 없다 -- 그 줄을 그리지 않는다. */
-  const recordText = (row) => (staffMode ? "" : row.record.label);
-  const recordCode = (row) => (staffMode ? "" : `코드 ${row.record.code}`);
-  const joinLine = (...parts) => parts.filter(Boolean).join(" · ");
   const monthLabel = data.core?.activityMonth ? `${Number(data.core.activityMonth.slice(5, 7))}월` : "";
+  /* 어느 달 기록률인지 붙인다 (2026-12-06) -- 10일까지는 지난달이라, 날짜 없이 "출석 처리한 수업 없음" 이 이번 달 얘기로 읽혔다. */
+  const recordText = (row) => (staffMode ? "" : `${monthLabel ? `${monthLabel} ` : ""}${row.record.label}`);
+  const joinLine = (...parts) => parts.filter(Boolean).join(" · ");
   /* 회원 목록 -- 폰은 강사 카드 펼침, PC 는 오른쪽 칸에서 같은 것을 그린다. */
   const radarMemberList = (row) => (
     <div className="space-y-1" data-radar-members>
@@ -29866,8 +29898,7 @@ function RenewalRadarScreen({ organization, instructorStore, clientStore, passSt
     return (
       <div data-radar-detail={row.instructorId || "none"}>
         <p className="font-bold" style={{ fontSize: TYPE.body, color: INK }}>{row.name || row.instructorId || "담당 강사 없음"}{row.active ? "" : " · 소속 아님"}</p>
-        <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>{joinLine(recordText(row), renewal?.label)}</p>
-        <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: FAINT }}>{joinLine(recordCode(row), renewal ? `코드 ${renewal.code}` : "")}</p>
+        <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }} data-radar-record-code={staffMode ? undefined : row.record.code} data-radar-renewal-code={renewal?.code}>{joinLine(recordText(row), renewal?.label)}</p>
         <button type="button" onClick={() => setInterview(row)} className="mt-2 h-10 w-full font-bold" style={{ borderRadius: 10, backgroundColor: BRAND, color: "#fff", fontSize: TYPE.caption }} data-radar-interview-open>면담 화면 띄우기</button>
         <div className="mt-2">{radarMemberList(row)}</div>
       </div>
@@ -29943,10 +29974,11 @@ function RenewalRadarScreen({ organization, instructorStore, clientStore, passSt
                   {chip(row.atRisk ? "risk" : "calm", `곧 끝나는 회원 ${row.members.length}명`)}
                   <ChevronDown size={16} style={{ color: SUB, transform: expanded ? "rotate(180deg)" : "none" }} />
                 </button>
-                <div className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}>
+                {/* 상태 코드(no_attended_lessons · renewal_rate …)는 화면에서 뺐다 (2026-12-06 대표: 영어 코드가 그대로 보임).
+                    오류가 아니라 상태라 글자로 말하면 된다 -- 코드는 data 속성에 남긴다. */}
+                <div className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }} data-radar-record-code={staffMode ? undefined : row.record.code} data-radar-renewal-code={renewal?.code}>
                   {joinLine(recordText(row), renewal?.label)}
                 </div>
-                <div className="mt-0.5" style={{ fontSize: TYPE.caption, color: FAINT }}>{joinLine(recordCode(row), renewal ? `코드 ${renewal.code}` : "")}</div>
                 {expanded ? (
                   <div className="mt-2">
                     <button type="button" onClick={() => setInterview(row)} className="mb-2 h-10 w-full font-bold" style={{ borderRadius: 10, backgroundColor: BRAND, color: "#fff", fontSize: TYPE.caption }} data-radar-interview-open>면담 화면 띄우기</button>
@@ -41365,7 +41397,7 @@ export default function App() {
             {tab === "members" && <div className={`h-full min-h-0 ${mobileView === "detail" && member ? "pt-member-detail-active" : ""}`}>
               <div className="pt-member-list-pane h-full min-h-0"><ReferenceMemberList passSummaryOf={passSummaryFor} locations={rosterLocations} members={rosterMembers} schedule={db.schedule} settings={db.settings} organizationMode={organizationRoster} rosterError={rosterError} onRetryRoster={() => setRosterRevision((value) => value + 1)} currentUserId={account?.id || ""} myMembersDefault={organizationRoster} canBrowseAll={!organizationRoster || canBrowseAllClients(organizationContext.role)} viewerRole={organizationContext.role} viewerLocationId={organizationContext.locationId || ""} viewerLocationIds={organizationContext.locationIds || []} registerRequest={memberRegistrationRequest} onConsumeRegisterRequest={() => setMemberRegistrationRequest(0)} onDeleteSamples={deleteSampleMembers} onAdd={addMember} canRegister={canRegisterInMemberTab} centreAccount={centreAccount} onOpenCentreRegistration={canOpenCentreRegistration ? openCentreRegistration : undefined} unlinkedLocal={centreAccount && roster ? roster.unlinkedLocal || [] : []} onUploadUnlinked={canOpenCentreRegistration ? uploadUnlinkedMember : undefined} onLinkUnlinked={linkUnlinkedMember} hiddenCount={roster?.hiddenCount || 0} onShowHidden={showAllRosterMembers} journeyOf={organizationRoster ? journeyFor : undefined} onSelect={(id) => { setSelectedId(id); setMobileView("detail"); }} /></div>
               {mobileView === "detail" && member && <div key={member.id} className="pt-member-detail-pane pt-detail-in h-full min-h-0">
-                <ReferenceMemberDetail key={member.id} openConsultOnMount={consultIntentId === member.id} onConsumeConsultIntent={() => setConsultIntentId(null)} member={member} schedule={db.schedule} photos={allowedPhotoMembers.has(member.id) ? photos[member.id] : {}} settings={db.settings} viewerRole={organizationRoster ? organizationContext.role : ""}
+                <ReferenceMemberDetail key={member.id} openConsultOnMount={consultIntentId === member.id} onConsumeConsultIntent={() => setConsultIntentId(null)} member={member} schedule={db.schedule} photos={allowedPhotoMembers.has(member.id) ? photos[member.id] : {}} settings={db.settings} viewerRole={organizationRoster ? organizationContext.role : ""} locations={rosterLocations}
                   canViewSettlement={!account?.role || ["owner", "manager", "admin", "director"].includes(String(account.role).toLowerCase())} onBack={() => setMobileView("list")}
                   onPatch={(change) => patch(member.id, change)} onSaveNote={(type, body, voiceMeta, noteOptions) => saveScheduleComment(member.id, type, noteOptions?.lessonId || null, body, voiceMeta, noteOptions)}
                   onSchedule={() => { setScheduleMemberId(member.id); setTab("schedule"); }} onOpenLesson={(lessonId) => { setScheduleOpenLessonId(lessonId); setTab("schedule"); }} onAssess={(entry = {}) => { setAnalysisRecordId(entry.poseId || null); setAnalysisAssessmentId(entry.assessmentId || null); setAnalysisEntryMode(entry.mode || "home"); setAnalysisComparisonEntry(entry.beforeAssessmentId && entry.afterAssessmentId ? { beforeAssessmentId: entry.beforeAssessmentId, afterAssessmentId: entry.afterAssessmentId, compareView: entry.compareView || "front" } : null); setAnalysisMemberId(member.id); setTab("analysis"); }} onToast={setToast} onDelete={removeMember} onDeactivate={deactivateMember} onReactivate={reactivateMember}

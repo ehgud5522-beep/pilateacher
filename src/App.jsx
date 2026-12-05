@@ -32442,9 +32442,11 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
      대표 · 총괄만. 화면을 골라도 왼쪽 메뉴가 그대로 남아, 다른 현황판으로 옮길 때 뒤로 나오지 않는다.
      폰 · 좁은 창 · 강사 · FC 는 지금처럼 한 칸 (메뉴를 누르면 화면이 바뀜). */
   const wideHub = wideScreen && ownerLayout;
+  /* PC 왼쪽 메뉴도 맨 위가 역할 전용 묶음 (2026-12-05 대표 "PC 버전으로는 역할별로 안 나눠져 있음"). 폰과 같은 순서 · 같은 이름. */
+  const navGroups = roleHomeItems.length ? [{ label: roleHomeSpec.label, items: roleHomeItems }, ...hubGroups] : menuGroups;
   const menuNav = (
     <nav aria-label="더보기 메뉴" className="space-y-3" data-wide-nav>
-      {menuGroups.map((group) => (
+      {navGroups.map((group) => (
         <section key={group.label}>
           {group.collapsible ? (
             <button type="button" onClick={() => toggleMenuGroup(group.label)} aria-expanded={openMenuGroups[group.label] === true}
@@ -32487,6 +32489,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
   );
   if (view === "hub" && wideHub) {
     const boardItems = menuGroups.find((group) => group.label === "현황판")?.items || [];
+    const restBoardItems = boardItems.filter((item) => !roleHomeKeys.has(item.key));
     return wideShell(
       <main className="pt-scroll min-h-0 flex-1 overflow-y-auto" style={{ padding: "20px 24px" }} data-wide-hub>
         {organizationUnknown ? (
@@ -32496,25 +32499,30 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
               style={{ borderRadius: 10, backgroundColor: CARD, color: INK, fontSize: TYPE.caption, border: `1px solid ${LINE}` }}>다시 시도</button>
           </section>
         ) : null}
-        <h1 style={{ fontSize: TYPE.title, fontWeight: 600, color: INK }}>센터 운영</h1>
-        <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}>왼쪽 메뉴에서 볼 화면을 고르세요. 화면을 열어도 메뉴는 그대로 남아요.</p>
-        {boardItems.length ? (
-          <div className="mt-4 grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))" }}>
-            {boardItems.map((item) => {
-              const Icon = item.Icon;
-              return (
-                <button key={item.key} type="button" onClick={() => openMenu(item)} className="flex items-start gap-3 text-left" data-wide-hub-card={item.key}
-                  style={{ padding: 14, borderRadius: 12, border: `1px solid ${LINE}`, backgroundColor: CARD }}>
-                  <span className="flex h-9 w-9 shrink-0 items-center justify-center" style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND }}><Icon size={17} strokeWidth={1.8} /></span>
-                  <span className="min-w-0">
-                    <span className="block" style={{ fontSize: TYPE.body, fontWeight: 650, color: INK }}>{item.title}</span>
-                    <span className="mt-0.5 block" style={{ fontSize: TYPE.caption, lineHeight: 1.35, color: SUB }}>{item.description}</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        ) : null}
+        {[
+          { key: "role", label: roleHomeSpec?.label || "센터 운영", items: roleHomeItems.length ? roleHomeItems : boardItems, big: true },
+          ...(roleHomeItems.length ? [{ key: "board", label: "현황판", items: restBoardItems, big: false }] : []),
+        ].filter((section) => section.items.length).map((section, index) => (
+          <section key={section.key} className={index ? "mt-6" : ""} data-wide-hub-section={section.label}>
+            <h1 style={{ fontSize: section.big ? TYPE.heading : TYPE.title, fontWeight: 700, color: INK }}>{section.label}</h1>
+            {index === 0 ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}>자주 여는 화면이에요 · 나머지는 왼쪽 메뉴에</p> : null}
+            <div className="mt-3 grid gap-2" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${section.big ? 220 : 200}px, 1fr))` }}>
+              {section.items.map((item) => {
+                const Icon = item.Icon;
+                return (
+                  <button key={item.key} type="button" onClick={() => openMenu(item)} className="flex items-start gap-3 text-left" data-wide-hub-card={item.key}
+                    style={{ padding: section.big ? 16 : 12, borderRadius: 12, border: `1px solid ${LINE}`, backgroundColor: CARD }}>
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center" style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND }}><Icon size={17} strokeWidth={1.8} /></span>
+                    <span className="min-w-0">
+                      <span className="block" style={{ fontSize: section.big ? TYPE.title : TYPE.body, fontWeight: 700, color: INK }}>{item.title}</span>
+                      <span className="mt-0.5 block truncate" style={{ fontSize: TYPE.caption, color: SUB }}>{item.description}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        ))}
       </main>,
     );
   }

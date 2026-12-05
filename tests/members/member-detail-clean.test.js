@@ -23,7 +23,9 @@ test("체형 변화 카드는 플래그 하나로 꺼져 있다 -- 코드는 남
 });
 
 test("상태는 세 칸 · 이용권 카드는 상자 하나 · 센터 회원권에는 회당 금액 설명이 없다", () => {
-  assert.match(detail, /\["잔여", `\$\{detailStatus\.remaining\}회`, true\]/);
+  assert.match(detail, /\["잔여", `\$\{detailStatus\.remaining\}회`, statusInk, ""\]/);
+  /* 만료일 강조 (2026-12-05): 잔여와 같은 크기, D-day. */
+  assert.match(detail, /expiryTag\(daysUntilExpiry\(detailStatus\.expiry\)\)\]/);
   assert.match(detail, /\["다음 예약",/);
   assert.match(detail, /\["만료",/);
   assert.match(detail, /<section data-member-section="membership" style=\{\{ padding: "2px 2px 4px" \}\}>/);

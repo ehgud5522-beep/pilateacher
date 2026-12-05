@@ -1332,7 +1332,9 @@ test("the centre group stands only where there is something in it", async () => 
   assert.ok(manager.includes(">회원 · 발급<"), "FC매니저도 발급과 회원 관리를 한다");
   assert.equal(manager.includes(">관리<"), false, "강사 · 회원 앱 관리는 대표 · 총괄만");
   assert.match(manager, /회원권 상품/);
-  assert.match(manager, />돈</);
+  /* 2026-12-05: FC 의 돈 묶음(매출 인센 확정 · FC 복지 수업 확정 · 그룹 급여 정산)은 통째로 맨 위 "FC 전용" 칸에 선다. */
+  assert.match(manager, /data-role-home="FC 전용"/);
+  assert.match(manager, /data-role-home-item="sales-board"/);
   assert.equal(manager.includes(">현황판<"), false, "현황판은 대표 · 총괄만");
   assert.match(manager, /그룹 급여 정산/);
   assert.doesNotMatch(manager, /급여 집계/);
@@ -2886,11 +2888,17 @@ test("owner-level hub puts owner work first, then 점검, then the folded instru
     }
     // 로그아웃은 접힌 묶음 안에 묻히지 않는다.
     assert.match(hub, /프로필 사진 · 이메일 계정 · 로그아웃/, folded);
-    assertInOrder(hub, ["재등록 레이더", "만료 회원", "회원권 발급", "매출 인센", "간부 인센", "급여 집계", "공지사항", "화면 설정", "프로필 사진 · 이메일 계정 · 로그아웃", "앱 정보", ">점검<", "강사 메뉴 · 강사 화면에 보이는 항목"], folded);
+    const roleLabel = folded === "더보기 탭" ? "대표 전용" : "총괄매니저 전용";
+    /* 2026-12-05 대표 "각 역할 로그인하면 더보기에 바로 보이게": 맨 위 전용 칸 → 그 밖의 묶음. 전용 칸의 항목은 아래에 다시 서지 않는다. */
+    const top = [`data-role-home="${roleLabel}"`, "재등록 레이더", "강사 기록 현황", "회원권 발급", "회원 관리", "매출 인센 확정", "간부 인센", "급여 집계", "강사 관리"];
+    for (const once of ["곧 끝나는 회원 · 위험 신호 · 강사별 재등록률", "강사 · 사무실 두 장부 대조 · 확정", "강사별 수업료 · 위 인센 · 그룹 급여 다 모인 명세"]) {
+      assert.equal(hub.split(once).length - 1, 1, `${folded}: ${once} 은(는) 한 번만`);
+    }
+    assertInOrder(hub, [...top, ">현황판<", "만료 회원", ">회원 · 발급<", "PT 발급 대기", ">돈<", "FC 복지 수업 확정", "그룹 급여 정산", "공지사항", "화면 설정", "프로필 사진 · 이메일 계정 · 로그아웃", "앱 정보", ">점검<", "강사 메뉴 · 강사 화면에 보이는 항목"], folded);
 
     const expanded = markupOf(open);
     assertInOrder(expanded, [
-      "재등록 레이더", "만료 회원", "회원권 발급", "매출 인센", "간부 인센", "급여 집계", "대표 설정", "내 설정", "화면 설정", "데이터 이관 · 백업", "프로필 사진 · 이메일 계정 · 로그아웃",
+      ...top, ">현황판<", "만료 회원", "대표 설정", "내 설정", "화면 설정", "데이터 이관 · 백업", "프로필 사진 · 이메일 계정 · 로그아웃",
       "감사 로그", "강사 메뉴 · 강사 화면에 보이는 항목",
       "새 수업 · 상담 · 휴무 추가", "회원별 수업 · 비포애프터", "이번 달 내 수업 활동", "비포애프터 설정", "일정 색상", "사용법 다시 보기", "AI 수업기록 예시", "오늘의 지식",
     ], open);
@@ -2905,20 +2913,21 @@ test("instructor, FC manager and personal hubs put each role's daily work first"
   const shortcuts = ["새 수업 · 상담 · 휴무 추가", "회원별 수업 · 비포애프터"];
   const help = ["사용법 다시 보기", "AI 수업기록 예시", "접근권한 안내", "프로필 사진 · 이메일 계정 · 로그아웃", "앱 정보"];
   const instructor = markupOf("더보기 탭 · 강사");
-  assertInOrder(instructor, [">이번 달<", "이번 달 내 수업 활동", "이번 달 매출 인센", "만료 회원", "지점 담당이면 진행 · 캔슬 횟수 넣기",
+  assertInOrder(instructor, ['data-role-home="강사 전용"', "이번 달 내 수업 활동", "이번 달 매출 인센", "만료 회원", "지점 담당이면 진행 · 캔슬 횟수 넣기",
     ">바로가기<", "공지사항", ...shortcuts, "오늘의 지식",
     ">내 설정<", "알림 설정", "비포애프터 설정", "일정 색상", "화면 설정", "데이터 이관 · 백업", "데이터 상태", ">도움말 · 계정<", ...help], "강사");
   const manager = markupOf("더보기 탭 · 매니저");
-  assertInOrder(manager, [">회원 · 발급<", "PT 발급 대기", "회원권 발급", "회원 관리", "만료 회원", "지점 회원 현황", "회원권 상품",
-    ">돈<", "매출 인센 확정", "FC 복지 수업 확정", "그룹 급여 정산",
-    ">이번 달<", "내가 낸 매출 · 다음 구간까지 · 제출",
+  assertInOrder(manager, ['data-role-home="FC 전용"', "PT 발급 대기", "회원권 발급", "회원 관리", "만료 회원", "매출 인센 확정", "FC 복지 수업 확정", "그룹 급여 정산", "내가 낸 매출 · 다음 구간까지 · 제출",
+    ">회원 · 발급<", "지점 회원 현황", "회원권 상품",
     ">바로가기<", "공지사항", ...shortcuts, "이번 달 내 수업 활동", ">내 설정<", ">도움말 · 계정<", ...help], "FC매니저");
   /* FC 에게 "FC 복지 수업" 이 둘(내 것 · 확정) 서면 헷갈린다 -- 확정 쪽 하나만. */
   assert.equal(manager.includes("지점 담당이면 진행 · 캔슬 횟수 넣기"), false);
   assert.equal(markupOf("더보기 탭").includes("지점 담당이면 진행 · 캔슬 횟수 넣기"), false, "대표도 확정 쪽만");
   assert.equal(instructor.includes(">우리 지점<"), false, "점장 · 부원장이 아니면 우리 지점 묶음이 없다");
   const branchManager = markupOf("더보기 탭 · 점장");
-  assertInOrder(branchManager, [">이번 달<", ">우리 지점<", "재등록 레이더", "수업 별점", ">바로가기<", ">내 설정<"], "점장");
+  assertInOrder(branchManager, ['data-role-home="강사 전용"', "이번 달 내 수업 활동", "재등록 레이더", "수업 별점", ">바로가기<", ">내 설정<"], "점장");
+  assert.equal(branchManager.includes(">우리 지점<"), false, "점장 항목도 전용 칸에 들어가 빈 묶음은 사라진다");
+  assert.equal(markupOf("더보기 탭 · 개인 모드").includes("data-role-home"), false, "개인 모드에는 전용 칸이 없다");
   assertInOrder(markupOf("더보기 탭 · 개인 모드"), [">이번 달<", "월간 리포트", ">바로가기<", ...shortcuts, ">내 설정<", "비포애프터 설정", "센터명 · 담당자 · 그룹 단가", "일정 색상", ...help], "개인 모드");
   for (const name of ["더보기 탭 · 강사", "더보기 탭 · 매니저", "더보기 탭 · 개인 모드"]) {
     assert.equal(markupOf(name).includes("강사 메뉴"), false, `${name}: 강사 메뉴 묶음은 대표 배치에만`);

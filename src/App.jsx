@@ -32445,6 +32445,22 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
     { label: "내 설정", items: [...pushItems, assessmentItem, ...centerItems, scheduleColorsItem, themeItem, backupItem, dataItem] },
     { label: "도움말 · 계정", items: [onboardingItem, lessonExamplesItem, permissionsItem, accountItem, appItem] },
   ].filter((group) => group.items.length > 0);
+  /* ── 역할 전용 칸 (2026-12-05 대표 "각 역할 로그인하면 더보기에 바로 보이게 FC 전용 · 강사 전용 · 총괄매니저 전용, 큰 틀로") ──
+     더보기를 열면 맨 위에 **내 역할이 매일 · 매달 여는 것만** 큰 칸으로 선다. 아래 목록에서는 같은 항목을 빼서 두 번 보이지 않게 한다.
+     항목은 위 묶음에서 key 로 가져온다 -- 권한(보일지 말지)은 묶음이 이미 정했으므로 여기서 다시 정하지 않는다.
+     PC 왼쪽 메뉴는 전체 목록 그대로 (화면을 옮겨 다니는 자리라 빠지면 길을 잃는다). 개인 모드에는 없다. */
+  const roleHomeSpec = !inOrganization || !organization.ready ? null
+    : organization.role === ROLES.OWNER ? { label: "대표 전용", keys: ["renewal-radar", "record-board", "pass-issue", "clients", "sales-board", "executive-pay", "payroll", "instructor-admin"] }
+    : organization.role === ROLES.AREA_MANAGER ? { label: "총괄매니저 전용", keys: ["renewal-radar", "record-board", "pass-issue", "clients", "sales-board", "executive-pay", "payroll", "instructor-admin"] }
+    : organization.role === ROLES.MANAGER ? { label: "FC 전용", keys: ["flow-pt", "pass-issue", "clients", "expiry", "sales-board", "fc-board", "group-payroll", "sales-mine", "renewal-radar"] }
+    : organization.role === ROLES.INSTRUCTOR ? { label: "강사 전용", keys: ["report", "sales-mine", "expiry", "fc-mine", "renewal-radar", "lesson-ratings"] }
+    : null;
+  const openMenuItems = menuGroups.filter((group) => !group.collapsible).flatMap((group) => group.items);
+  const roleHomeItems = roleHomeSpec ? roleHomeSpec.keys.map((key) => openMenuItems.find((item) => item.key === key)).filter(Boolean) : [];
+  const roleHomeKeys = new Set(roleHomeItems.map((item) => item.key));
+  const hubGroups = roleHomeItems.length
+    ? menuGroups.map((group) => (group.collapsible ? group : { ...group, items: group.items.filter((item) => !roleHomeKeys.has(item.key)) })).filter((group) => group.items.length > 0)
+    : menuGroups;
   const sectionStyle = { backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: "14px" };
   const openMenu = (item) => {
     if (item.action) item.action();
@@ -32574,7 +32590,27 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
           </section>
         )}
         <div className="space-y-4">
-          {menuGroups.map((group) => (
+          {roleHomeItems.length ? (
+            <section data-role-home={roleHomeSpec.label}>
+              <h2 style={{ margin: "0 4px 7px", fontSize: TYPE.body, fontWeight: 700, color: INK }}>{roleHomeSpec.label}</h2>
+              <div className="grid grid-cols-2 gap-2">
+                {roleHomeItems.map((item) => {
+                  const Icon = item.Icon;
+                  return (
+                    <button key={item.key} type="button" onClick={() => openMenu(item)} className="flex flex-col items-start gap-2 text-left" data-role-home-item={item.key}
+                      style={{ minHeight: 96, padding: 12, borderRadius: 12, border: `1px solid ${LINE}`, backgroundColor: CARD }}>
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center" style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND }}><Icon size={17} strokeWidth={1.8} /></span>
+                      <span className="min-w-0">
+                        <span className="block" style={{ fontSize: TYPE.body, fontWeight: 700, lineHeight: 1.3, color: INK }}>{item.title}</span>
+                        <span className="mt-0.5 block" style={{ fontSize: TYPE.caption, lineHeight: 1.35, color: SUB }}>{item.description}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+          {hubGroups.map((group) => (
             <section key={group.label}>
               {/* 접는 묶음은 머리글이 버튼이다. 접힌 채로 두면 몇 개가 숨어
                   있는지 모르므로 개수를 함께 적는다 -- 빈 줄과 접힌 줄이

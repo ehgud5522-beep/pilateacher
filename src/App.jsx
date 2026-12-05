@@ -436,7 +436,7 @@ import {
   recordActivityDocument, recordActivitySignature, recordBoardSummary, recordRowView,
 } from "./features/records/record-activity.js";
 import { beforeAfterBoard, shareInstructorView, shareMemberLabel } from "./features/records/before-after-board.js";
-import { beforeAfterNudge, lastSentAtOf, recordNudge } from "./features/records/record-nudges.js";
+import { beforeAfterNudge, lastSentAtOf, markMemberNudgeSeen, memberNudgeSeenToday, memberOpenNudges, MEMBER_NUDGE_CODE, recordNudge } from "./features/records/record-nudges.js";
 import {
   ABSENT_DAYS, MEMBER_NOTE_DAYS, RADAR_URGENT_DAYS, RADAR_URGENT_REMAINING, RATE_MIN_SAMPLE,
   RADAR_EXPIRY_DAYS, RADAR_REMAINING_MAX, RATE_WINDOW_DAYS, interviewSections, isAttendanceSignal, radarPassLabel, radarSignalLabel, radarSummary, renewalRadar, renewalRateLabel,
@@ -8074,6 +8074,39 @@ function MemberDataConsentCard({ member, sectionStyle, embedded = false }) {
   );
 }
 
+/* 회원을 열 때 독려 알림창 (2026-12-05). 할 일만 짧게, [확인] 하나 -- 동의가 빠졌으면 [동의 받으러 가기]. */
+function MemberNudgeDialog({ name, lines, onClose, onConsent }) {
+  useBackClose(true, onClose);
+  const hasConsent = lines.some((line) => line.code === MEMBER_NUDGE_CODE.CONSENT);
+  return createPortal(
+    <div className="fixed inset-0 flex items-center justify-center p-5" style={{ zIndex: 80, backgroundColor: "rgba(15, 23, 42, 0.45)" }}
+      role="dialog" aria-modal="true" aria-label="회원 독려 알림" onClick={onClose} data-member-nudge-dialog>
+      <div className="pt-detail-in w-full max-w-sm rounded-2xl p-5" style={{ backgroundColor: CARD, boxShadow: "0 18px 50px rgba(0,0,0,0.25)" }} onClick={(event) => event.stopPropagation()}>
+        <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: BRAND_D }}>{name} 회원</p>
+        <p className="mt-1" style={{ fontSize: TYPE.title, fontWeight: 800, color: INK }}>잠깐, 챙겨 주세요</p>
+        <div className="mt-3 space-y-2">
+          {lines.map((line) => (
+            <div key={line.code} className="rounded-xl p-3" style={{ backgroundColor: line.code === MEMBER_NUDGE_CODE.CONSENT ? WARN_S : TINT }} data-member-nudge={line.code}>
+              <p style={{ fontSize: TYPE.body, fontWeight: 800, color: line.code === MEMBER_NUDGE_CODE.CONSENT ? WARN : INK }}>{line.title}</p>
+              <p className="mt-0.5" style={{ fontSize: TYPE.caption, lineHeight: 1.55, color: INK2 }}>{line.text}</p>
+            </div>
+          ))}
+        </div>
+        <div className={`mt-4 grid gap-2 ${hasConsent ? "grid-cols-2" : "grid-cols-1"}`}>
+          <button type="button" onClick={onClose} className="h-12 font-extrabold" data-member-nudge-ok
+            style={{ borderRadius: 12, backgroundColor: hasConsent ? CANVAS : BRAND, color: hasConsent ? INK : "#fff", fontSize: TYPE.body }}>확인</button>
+          {hasConsent ? (
+            <button type="button" onClick={onConsent} className="h-12 font-extrabold" data-member-nudge-consent
+              style={{ borderRadius: 12, backgroundColor: BRAND, color: "#fff", fontSize: TYPE.body }}>동의 받으러 가기</button>
+          ) : null}
+        </div>
+        <p className="mt-2 text-center" style={{ fontSize: TYPE.caption, color: SUB }}>이 회원은 오늘 다시 뜨지 않아요</p>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultIntent, member: deviceMember, schedule, photos, settings, canViewSettlement = true, organizationMode = false, journey = null, passCards = null, centrePasses = null, centreLessons = null, loadDeductions = null, viewerId = "", viewerRole = "", onHandoverPass, onBack, onPatch, onSaveNote, onSchedule, onOpenLesson, onAssess, onToast, onDelete, onDeactivate, onReactivate, onHide, cancelGrant = null }) {
   /* 1단계-5: 서버 기록을 화면에만 더한 회원 (스위치 꺼짐이면 그대로). */
   const member = useServerMergedMember(deviceMember);
@@ -8224,6 +8257,21 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
   /* 5단계: 재등록 상담 소재 초안. 누를 때만 서버(AI)를 부르고, 결과는 초안 -- 강사가 고쳐 상담 메모로 저장한다. */
   const consultContext = useContext(ServerNotesContext);
   const consultClientId = consultContext.consultOn ? String(member?.orgClientId || "") : "";
+  /* 독려 알림창 (2026-12-05 대표: "회원 동의 안 누른 · 수업기록 안 하는 · 비포애프터 안 보내는 강사들한테 그 회원 누를 때 독려 알림창").
+     판정은 record-nudges.js (3번에 1번 · 한 달에 한 장, 동의는 서버 동의 카드와 같은 판정). 같은 회원은 하루 한 번. 막지 않는다. */
+  const nudgeClientId = consultContext.organizationId ? String(member?.orgClientId || "") : "";
+  useEffect(() => { if (nudgeClientId) consultContext.requestBeforeAfter?.(nudgeClientId); }, [nudgeClientId, consultContext]);
+  const nudgeShare = nudgeClientId ? consultContext.beforeAfterFor?.(nudgeClientId) || null : null;
+  const openNudges = useMemo(() => (nudgeClientId ? memberOpenNudges({
+    member, schedule, consentOn: Boolean(consultContext.consentOn), consentGranted: memberDataConsentGranted(member), share: nudgeShare,
+  }) : []), [nudgeClientId, member, schedule, consultContext.consentOn, nudgeShare]);
+  const [nudgeOpen, setNudgeOpen] = useState(false);
+  useEffect(() => {
+    if (!nudgeClientId || nudgeOpen || !openNudges.length || memberNudgeSeenToday(member?.id)) return;
+    setNudgeOpen(true);
+    markMemberNudgeSeen(member?.id);
+  }, [nudgeClientId, openNudges.length, member?.id, nudgeOpen]);
+  useEffect(() => { setNudgeOpen(false); }, [member?.id]);
   const [consult, setConsult] = useState({ busy: false, points: null, message: "" });
   const runConsultPoints = async () => {
     setSheet("consult-points");
@@ -8328,6 +8376,13 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
   const Section = ({ title, action, children }) => <section style={sectionStyle}><div className="mb-2 flex items-center gap-2"><h2 className="min-w-0 flex-1" style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>{title}</h2>{action}</div>{children}</section>;
   return (
     <div ref={layoutRootRef} className="relative flex h-full min-h-0 flex-col" style={{ backgroundColor: PAGE }}>
+      {nudgeOpen && openNudges.length ? (
+        <MemberNudgeDialog name={member.name || "이 회원"} lines={openNudges} onClose={() => setNudgeOpen(false)}
+          onConsent={() => {
+            setNudgeOpen(false);
+            setTimeout(() => document.querySelector('[data-member-section="data-consent"]')?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
+          }} />
+      ) : null}
       <header className="flex shrink-0 items-center" style={{ height: 52, padding: "0 8px", backgroundColor: CARD, borderBottom: `1px solid ${LINE}` }}>
         <button type="button" onClick={onBack} aria-label="회원 목록" className="pt-member-back flex h-11 w-11 items-center justify-center" style={{ color: SUB }}><ChevronLeft size={19} /></button>
         <div className="min-w-0 flex-1"><div className="flex min-w-0 items-center gap-2"><h1 className="truncate" style={{ fontSize: TYPE.title, fontWeight: 600, color: INK }}>{member.name || "이름 미입력"}</h1>{member.isSample === true && <span className="shrink-0 rounded-full px-2 py-0.5 text-body font-bold" style={{ backgroundColor: TINT, color: BRAND_D, border: `1px solid ${RING}` }}>예시</span>}</div><p style={{ fontSize: TYPE.body, color: SUB }}>{isHold(member) ? "홀딩" : isEnded(member) ? "종료" : "활성"}{singleInstructorMode ? "" : ` · 담당 ${member.instructor || "미지정"}`}</p></div>

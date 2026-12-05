@@ -111,3 +111,56 @@ export function lastSentAtOf(shares) {
   }
   return last || null;
 }
+
+/* ── 회원을 열 때 독려 알림창 (2026-12-05 대표: "회원 동의 안 누른 강사 및 수업기록 안 하는 회원, 비포애프터 안 보내는 강사들한테
+   그 회원 누를 때 독려하는 알림창 뜨게") ── 위 기준을 그대로 쓴다 (3번에 1번 · 한 달에 한 장). 같은 회원은 하루 한 번만 뜬다. */
+export const MEMBER_NUDGE_CODE = Object.freeze({ CONSENT: "consent_missing", RECORD: "record_gap", ...NUDGE_CODE });
+
+/** 가장 최근 출석부터 기록 없이 이어진 수업 수 (처음 기록이 나오면 멈춘다). */
+export function recentRecordGap({ member, schedule, now = Date.now() }) {
+  if (!member || member.isSample === true) return 0;
+  let gap = 0;
+  for (const lesson of attendedLessons(member, schedule, now)) {
+    if (lessonHasRecord(member, lesson.id)) break;
+    gap += 1;
+  }
+  return gap;
+}
+
+/**
+ * @param {{ member: any, schedule: any[], consentOn?: boolean, consentGranted?: boolean, share?: any, now?: number }} input
+ * @returns {Array<{ code: string, title: string, text: string }>}
+ */
+export function memberOpenNudges({ member, schedule, consentOn = false, consentGranted = true, share = null, now = Date.now() }) {
+  if (!member || member.isSample === true) return [];
+  const lines = [];
+  if (consentOn && !consentGranted) {
+    lines.push({ code: MEMBER_NUDGE_CODE.CONSENT, title: "회원 동의를 아직 안 받았어요", text: "수업기록 서버 보관 · AI 처리 동의를 받아야 기록이 안전하게 남아요. 오늘 수업 때 회원님께 안내하고 [동의]를 눌러 주세요." });
+  }
+  const gap = recentRecordGap({ member, schedule, now });
+  if (gap >= RECORD_EVERY_LESSONS - 1) {
+    lines.push({ code: MEMBER_NUDGE_CODE.RECORD, title: `최근 ${gap}번 수업에 일지가 없어요`, text: `${RECORD_EVERY_LESSONS}번에 한 번은 수업기록을 남겨 주세요. 회원님 변화가 기록으로 남아야 재등록 상담이 쉬워요.` });
+  }
+  const beforeAfter = beforeAfterNudge({ member, schedule, share, now });
+  if (beforeAfter) {
+    lines.push({ code: beforeAfter.code, title: beforeAfter.code === NUDGE_CODE.BEFORE_AFTER_NEVER ? "비포애프터를 아직 안 보냈어요" : `비포애프터 보낸 지 ${beforeAfter.days}일`, text: "한 달에 한 장은 회원님께 비포애프터를 보내 주세요. 변화를 눈으로 보면 회원님이 계속 와요." });
+  }
+  return lines;
+}
+
+const SEEN_KEY = "pilateacher.memberNudgeSeen";
+const dayOf = (now) => { const at = new Date(now); return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, "0")}-${String(at.getDate()).padStart(2, "0")}`; };
+const readSeen = (store) => { try { const parsed = JSON.parse(store?.getItem(SEEN_KEY) || "{}"); return parsed && typeof parsed === "object" ? parsed : {}; } catch { return {}; } };
+
+/** 오늘 이 회원 알림창을 이미 봤나. */
+export function memberNudgeSeenToday(memberId, { now = Date.now(), store = globalThis.localStorage } = {}) {
+  return readSeen(store)[text(memberId)] === dayOf(now);
+}
+
+/** 봤다고 적는다 (오늘 것만 남긴다 -- 쌓이지 않게). */
+export function markMemberNudgeSeen(memberId, { now = Date.now(), store = globalThis.localStorage } = {}) {
+  const today = dayOf(now);
+  const kept = Object.fromEntries(Object.entries(readSeen(store)).filter(([, day]) => day === today));
+  kept[text(memberId)] = today;
+  try { store?.setItem(SEEN_KEY, JSON.stringify(kept)); } catch { /* 저장 못 해도 알림창은 닫힌다 -- 다음에 한 번 더 뜰 뿐 */ }
+}

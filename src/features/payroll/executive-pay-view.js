@@ -13,6 +13,20 @@ export function executiveCandidates(members = []) {
     .sort((left, right) => String(left.displayName || left.userId).localeCompare(String(right.displayName || right.userId), "ko"));
 }
 
+/* 지점의 사람 (2026-12-05 대표: "강사 고를 때 자기 지점 강사만 나오게, 부원장은 전 지점에 다 나오게").
+   점장 · 팀장 · 메인 보너스 = 그 지점 소속(강사 관리의 지점)만. 지점이 비어 있는 사람(전 지점 총괄 등)은 어느 지점에나.
+   부원장 = 전 지점 사람 -- 주은처럼 수업은 토월, 관리는 대방인 경우. */
+const homeIdsOf = (person) => {
+  const many = Array.isArray(person?.locationIds) ? person.locationIds.map(text).filter(Boolean) : [];
+  if (many.length) return many;
+  const one = text(person?.locationId);
+  return one ? [one] : [];
+};
+export function branchCandidates(people = [], locationId) {
+  const key = text(locationId);
+  return (people || []).filter((person) => { const ids = homeIdsOf(person); return !ids.length || ids.includes(key); });
+}
+
 /** 입력칸 문자열 → 원 (쉼표 · 공백 · "원" 무시). 숫자가 없으면 0. */
 export const amountOfInput = (value) => {
   const digits = String(value ?? "").replace(/[^\d]/g, "");

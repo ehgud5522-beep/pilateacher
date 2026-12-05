@@ -1,3 +1,10 @@
+## 2026-12-05 — 간부 인센: 사람 고르기는 그 지점 소속만, 부원장은 전 지점 (PR #355)
+
+대표(화면 캡처, 대방점 메인 보너스에 다른 지점 강사까지 다 뜸): "강사 고를 때 자기 지점 강사만 나오게 해 주고 부원장은 전 지점에 다 나오게 해 줘".
+- `executive-pay-view.js` `branchCandidates`: 점장 · 팀장 · 메인 보너스 = 그 지점 소속(강사 관리 locationIds, 없으면 locationId)만. 지점이 빈 사람(전 지점 총괄)은 어디에나.
+- 부원장 칸 = 전 지점 사람 ("실매출×1% · 전 지점"). 이미 고른 사람이 목록에 없으면 이름 + "(다른 지점)" 으로 남김.
+- 웹만. 확인: `tests/payroll/executive-pay.test.js` 1건 추가, build(test:node 4183) 통과.
+
 ## 2026-12-04 — 간부 인센: 지점마다 점장 · 부원장 · 팀장 · 메인 보너스, 대표가 지점별로 간부를 고름 (PR #353, 병합 · 규칙 · Functions · 웹 배포 완료)
 
 - 배포(대표 "병합배포해", 12-05): #353 병합 main `e214114` → deploy-main 앞으로만 → 규칙(foundation) → Functions `closePayMonth` · `runPayCheck` · `payCheckNightly`

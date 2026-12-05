@@ -14,13 +14,14 @@ const requiredIndex = (needle) => {
   return index;
 };
 
-test("member detail follows state, preparation, history, then three management cards", () => {
+/* 2026-12-05 대표 "이용권 결제 칸 잔여 바로 아래에": 상태 → 이용권·결제 → 준비 → 기록 → 체형 → 기본정보. */
+test("member detail follows state, membership, preparation, history, then the other management cards", () => {
   const orderedAnchors = [
     'data-member-section="status"',
+    'data-member-management-card="membership"',
     'data-member-section="next-preparation"',
     'data-member-section="lesson-history"',
     'data-member-management-card="posture"',
-    'data-member-management-card="membership"',
     'data-member-management-card="basic-and-memos"',
   ];
   const positions = orderedAnchors.map(requiredIndex);
@@ -33,7 +34,7 @@ test("member detail keeps compact empty history and render-only provenance dates
   assert.match(detail, /아직 작성된 수업 기록이 없습니다/);
   assert.match(lessonRowSource, /session\.sourceDateHint/);
   assert.match(lessonRowSource, /원문 날짜/);
-  assert.ok(requiredIndex('data-member-section="lesson-history"') < requiredIndex('data-member-management-card="membership"'));
+  assert.ok(requiredIndex('data-member-management-card="membership"') < requiredIndex('data-member-section="lesson-history"'));
 });
 
 test("lesson records render response and change as separate labelled fields", () => {
@@ -45,8 +46,8 @@ test("membership data and body-photo surfacing live inside their management card
   const postureStart = requiredIndex('data-member-management-card="posture"');
   const membershipStart = requiredIndex('data-member-management-card="membership"');
   const basicStart = requiredIndex('data-member-management-card="basic-and-memos"');
-  const postureCard = detail.slice(postureStart, membershipStart);
-  const membershipCard = detail.slice(membershipStart, basicStart);
+  const postureCard = detail.slice(postureStart, basicStart);
+  const membershipCard = detail.slice(membershipStart, requiredIndex('data-member-section="next-preparation"'));
   ["체형 변화", "첫 사진 촬영", "비교 카드 만들어 보내기", "전체 보기"].forEach((label) => assert.match(postureCard, new RegExp(label)));
   ["누적 등록 횟수", "이용권 만료일", "회원 회당 금액", "최근 수업일", "정규", "서비스"].forEach((label) => assert.match(membershipCard, new RegExp(label)));
   assert.doesNotMatch(detail.slice(0, membershipStart), /data-member-section="membership"/);

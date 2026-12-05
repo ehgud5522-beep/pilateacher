@@ -81,7 +81,7 @@ test("member registration uses one safe-area header and a separate safe footer",
 test("posture details surface body-photo states without repeating their outer title", async () => {
   const app = await readSource("src/App.jsx");
   const start = app.indexOf('data-member-management-card="posture"');
-  const end = app.indexOf('data-member-management-card="membership"', start);
+  const end = app.indexOf('data-member-management-card="basic-and-memos"', start);
   const posture = app.slice(start, end);
   assert.equal((posture.match(/체형 변화/g) || []).length, 1);
   assert.match(posture, /bodyPhotoSurface\.state === "empty"/);

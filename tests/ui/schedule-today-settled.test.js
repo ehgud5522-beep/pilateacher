@@ -23,7 +23,7 @@ test("지난 · 숨긴 항목만 있으면 얇은 한 줄, 그것도 없으면 �
   assert.match(strip, /\) : \(organizedQueue\.total \|\| organizedQueue\.dismissedCount\) \? \(\s*<button data-queue-summary data-queue-summary-compact/);
   assert.match(strip, /className="flex h-9 w-full/);
   assert.match(strip, /\) : null\}/);
-  assert.match(strip, /\(organizedQueue\.todayCount > 0 \|\| organizedQueue\.total > 0 \|\| organizedQueue\.dismissedCount > 0 \|\| \(memberCancelOn && memberCancelCount > 0\) \|\| \(inbox && \(inboxLabel \|\| inbox\.error\)\)\) && <div className="shrink-0"/, "띠 전체도 보여 줄 것이 있을 때만");
+  assert.match(strip, /\(organizedQueue\.todayCount > 0 \|\| organizedQueue\.total > 0 \|\| organizedQueue\.dismissedCount > 0 \|\| \(memberCancelOn && memberCancelCount > 0\)\) && <div className="shrink-0"/, "띠 전체도 보여 줄 것이 있을 때만");
 });
 
 test("확정된 수업은 시간표에서 회색 카드 · 초록 체크 · 읽어 주는 이름에 '확정됨'", () => {

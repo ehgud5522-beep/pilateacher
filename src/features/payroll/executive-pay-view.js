@@ -27,6 +27,12 @@ export function branchCandidates(people = [], locationId) {
   return (people || []).filter((person) => { const ids = homeIdsOf(person); return !ids.length || ids.includes(key); });
 }
 
+/* 부원장 칸 = 강사 관리에서 부원장 표시(isDeputyDirector)가 붙은 사람만, 지점 상관없이
+   (2026-12-05 대표 "간부 인센 부원장에 부원장 리스트만 나오게, 왜 모든 강사가 다 나오는 거야"). */
+export function deputyCandidates(people = []) {
+  return (people || []).filter((person) => person?.isDeputyDirector === true);
+}
+
 /** 입력칸 문자열 → 원 (쉼표 · 공백 · "원" 무시). 숫자가 없으면 0. */
 export const amountOfInput = (value) => {
   const digits = String(value ?? "").replace(/[^\d]/g, "");

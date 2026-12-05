@@ -86,6 +86,22 @@ body,
   .pt-sentence-in, .pt-sentence-glow, .pt-sentence-spark { animation: none; }
 }
 
+/* 맨 위 알림 띠 (2026-12-05 대표 "실시간 알람 느낌으로"). 줄이 아래에서 올라오고, 종이 살짝 흔들린다. */
+@keyframes pt-ticker-in {
+  from { opacity: 0; transform: translateY(100%); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes pt-bell-ring {
+  0%, 60%, 100% { transform: rotate(0); }
+  10%, 30% { transform: rotate(14deg); }
+  20%, 40% { transform: rotate(-12deg); }
+}
+.pt-ticker-in { animation: pt-ticker-in .45s cubic-bezier(.2, .7, .2, 1) both; }
+.pt-bell-ring { animation: pt-bell-ring 2.4s ease-in-out infinite; transform-origin: 50% 10%; }
+@media (prefers-reduced-motion: reduce) {
+  .pt-ticker-in, .pt-bell-ring { animation: none; }
+}
+
 /* 누름 반응 (2026-11-21 대표: "눌렀을 때 뭔가 반응이 0.5초 느림").
    1. 두 번 누르기 확대를 끈다 -- 폰 웹뷰가 "두 번째 누름이 오나" 를 기다리느라 첫 누름을 늦게 넘기는 일이 없게.
       두 손가락 확대는 그대로 된다.

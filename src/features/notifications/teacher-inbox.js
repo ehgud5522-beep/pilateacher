@@ -46,6 +46,22 @@ export function inboxStripLabel(items) {
   return count > 0 ? `새 알림 ${count}건` : "";
 }
 
+/**
+ * 맨 위 알림 띠에서 돌아가며 보여 줄 줄 (2026-12-05 대표 "알림 표시 맨 위에 스크롤처럼, 밑에 있으니까 잘 안 누르게 됨,
+ * 실시간 알람 느낌으로"). 안 읽은 것만, 최근 것부터, 최대 max 줄. "제목 · 회원 · 내용" 한 줄.
+ */
+export function inboxTickerLines(items, members = [], max = 5) {
+  return (Array.isArray(items) ? items : [])
+    .filter((item) => !item?.readAt)
+    .map((item) => ({ item, at: toMillis(item?.createdAt) }))
+    .sort((left, right) => (Number.isFinite(right.at) ? right.at : 0) - (Number.isFinite(left.at) ? left.at : 0))
+    .slice(0, max)
+    .map(({ item }) => {
+      const row = inboxRow(item, members);
+      return { id: row.id, text: [row.title, row.who, row.body].filter(Boolean).join(" · "), received: row.received };
+    });
+}
+
 /** "방금" · "12분 전" · "3시간 전" · "11/6". */
 export function receivedLabel(value, now = Date.now()) {
   const at = toMillis(value);

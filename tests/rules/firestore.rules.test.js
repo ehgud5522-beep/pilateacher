@@ -57,8 +57,9 @@ import {
   listBackups, preservePreviousBackup, pushBackup, uploadMigrationSnapshot,
 } from "../../src/data/repositories/backup-repository.js";
 import { buildMigrationSnapshot, describeBackups } from "../../src/features/backup/backup-safety.js";
+import { deleteHandoff, getHandoff, handoffPath, putHandoff } from "../../src/data/repositories/handoff-repository.js";
 import { restorePreview } from "../../src/features/backup/restore-offer.js";
-import { deleteObject, getBytes, getMetadata, ref, uploadBytes } from "firebase/storage";
+import { deleteObject, getBytes, getMetadata, listAll, ref, uploadBytes } from "firebase/storage";
 import { createRequire } from "node:module";
 import { listNotices, visibleNotices } from "../../src/data/repositories/notice-repository.js";
 import { listTeacherInbox, markTeacherInboxRead } from "../../src/data/repositories/teacher-inbox-repository.js";
@@ -5376,6 +5377,37 @@ describe("cloud backup safety net — the app code through the rules", () => {
     await assertFails(uploadBytes(at("name_1/photo.jpg"), new Uint8Array([123, 125]), { contentType: "application/json" }));
     await assertFails(uploadBytes(at("bad.id/db.json"), new Uint8Array([123, 125]), { contentType: "application/json" }));
     await assertSucceeds(uploadBytes(at("ok_1/db.json"), new Uint8Array([123, 125]), { contentType: "application/json" }));
+  });
+});
+
+/* ── 회원 인계 번호 (2026-12-05 대표 "내 자료 넘기기 해 봤는데 안 됐음") ──
+   전에는 번호가 보낸 폰 안에만 있어 다른 폰에서 늘 "찾지 못했습니다" 였다. 이제 Storage 에 올리고 번호로 받는다. */
+describe("회원 인계 번호 -- 다른 폰이 번호로 받는다", () => {
+  const ME = users.instructor;
+  const pack = (n) => JSON.stringify({ app: "pilateacher", kind: "handoff", ver: 2, from: "보내는 강사", members: Array.from({ length: n }, (_, i) => ({ id: `m${i}`, name: `회원${i}` })), schedule: [] });
+
+  test("H1 보낸 계정과 다른 계정(다른 폰)이 번호로 받고, 적용한 뒤 지운다", async () => {
+    await assertSucceeds(putHandoff(storageFor(ME), ME, "ABCD2345", pack(3)));
+    const text = await assertSucceeds(getHandoff(storageFor(users.outsider), "ABCD2345"));
+    assert.equal(JSON.parse(text).members.length, 3, "다른 계정이 회원 3명을 받는다");
+    await assertSucceeds(deleteHandoff(storageFor(users.outsider), "ABCD2345"));
+    assert.equal(await getHandoff(storageFor(ME), "ABCD2345"), null, "지운 뒤에는 없다");
+  });
+
+  test("H2 비로그인은 받지도 올리지도 못하고, 목록은 아무도 못 본다", async () => {
+    await putHandoff(storageFor(ME), ME, "WXYZ6789", pack(1));
+    await assertFails(getBytes(ref(storageFor(null), handoffPath("WXYZ6789"))));
+    await assertFails(putHandoff(storageFor(null), "anon", "QRST2345", pack(1)));
+    await assertFails(listAll(ref(storageFor(ME), "handoffs")));
+    await assertFails(listAll(ref(storageFor(ME), "handoffs/WXYZ6789")));
+  });
+
+  test("H3 같은 번호는 덮지 못하고, 남의 이름 · 이상한 번호 · JSON 아닌 것은 거절", async () => {
+    await putHandoff(storageFor(ME), ME, "HJKL2345", pack(1));
+    await assertFails(putHandoff(storageFor(users.outsider), users.outsider, "HJKL2345", pack(9)));
+    await assertFails(putHandoff(storageFor(users.outsider), ME, "MNPQ2345", pack(1)), "올린 사람 칸을 남으로 못 적는다");
+    await assertFails(uploadBytes(ref(storageFor(ME), "handoffs/abcd0001/pack.json"), new TextEncoder().encode("{}"), { contentType: "application/json", customMetadata: { from: ME } }));
+    await assertFails(uploadBytes(ref(storageFor(ME), "handoffs/RSTU2345/pack.json"), new Uint8Array([1]), { contentType: "image/jpeg", customMetadata: { from: ME } }));
   });
 });
 

@@ -554,6 +554,7 @@ import {
 } from "./features/account/account-deletion.js";
 import { Users, Settings as SettingsIcon, Search, ChevronRight, ChevronLeft, Plus, Camera, MessageSquare, Check, X, Trash2, ArrowLeft, Target, ClipboardList, RotateCcw, Redo2, Palette, Sparkles, Copy, ArrowUpRight, ArrowDownRight, Loader as Loader2, Pencil, UserPlus, Activity, Ticket, Calendar, Clock, Bell, Download, Share2, TriangleAlert as AlertTriangle, CircleAlert as AlertCircle, LogOut, Mail, Star, Sun, Moon, Smartphone, Move, Crosshair, ChevronDown, ImagePlus, SlidersHorizontal, CalendarDays, ArrowUpDown, Minus, Upload, Link2, Users as Users2, Play, RefreshCw, Megaphone } from "lucide-react";
 import { TYPE } from "./features/ui/type-scale.js";
+import { TEXT_SCALES, TEXT_SCALE_KEY, applyTextScale, normalizeTextScale } from "./features/ui/text-scale.js";
 import { overlayZ } from "./features/ui/overlay-stack.js";
 
 const IOS_NATIVE_CAPTURE_ENABLED = String(import.meta.env.VITE_IOS_NATIVE_CAPTURE_ENABLED || "true").trim().toLowerCase() !== "false";
@@ -30168,7 +30169,7 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
                   <div className="pb-1.5">
                     {pair.instructor ? <p className="tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>강사: {branchTag(pair.instructor, row)}{pair.instructor.paidOn} · {entryLine(pair.instructor, SALES_KIND_LABELS)}</p> : null}
                     {pair.office ? <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>사무실: {branchTag(pair.office, row)}{pair.office.paidOn} · {entryLine(pair.office, SALES_KIND_LABELS)}</p> : null}
-                    {sides ? <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>강사가 다른 지점 회원을 친 줄이면 강사가 [다른 지점 · 명부에 없는 다른 회원] 으로 고쳐 다시 제출하면 같음이 돼요</p> : null}
+                    {sides ? <MoreInfo label="어떻게 맞추나요?">강사가 다른 지점 회원을 친 줄이면 강사가 [다른 지점 · 명부에 없는 다른 회원] 으로 고쳐 다시 제출하면 같음이 돼요</MoreInfo> : null}
                     {evidence ? <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: FAINT }}>앱 기록: {evidence.label}</p> : null}
                     {pair.office && !row.confirmed ? (
                       <div className="mt-1 flex gap-3">
@@ -30364,7 +30365,8 @@ function FcLessonSection({ organization, currentUserId, month, initialState = nu
   return (
     <div className="mt-4 pt-3" style={{ borderTop: `1px solid ${LINE}` }} data-fc-lessons>
       <p className="font-bold" style={{ fontSize: TYPE.body, color: INK }}>FC 복지 수업</p>
-      <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>이번 달 FC 수업 담당이에요 · 한 달 진행 + 캔슬 {FC_LESSON_MONTHLY_CAP}회까지 · 매출 인센과 따로 정산</p>
+      <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>이번 달 FC 수업 담당이에요</p>
+      <MoreInfo>한 달 진행 + 캔슬 {FC_LESSON_MONTHLY_CAP}회까지 넣을 수 있어요. 매출 인센과 따로 정산돼요.</MoreInfo>
       {error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{error}</p> : null}
       {!state && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
       {view ? (
@@ -30517,6 +30519,21 @@ function FcDesignationEditor({ organization, month, teachers, locations, current
 
 /* ── FC 복지 수업 화면 (2026-12-05 대표: "FC 수업 복지 다른 분류로 빼 줘, 매출 인센 볼 때 애매함") ──
    전에는 매출 인센 화면 아래(강사) · 매출 인센 강사 상세 안(FC · 대표)에 있었다. 계산 · 확정 · 규칙은 그대로, 자리만 따로. */
+/* ── 자세히 (2026-12-05 대표 "글자 수 많은 건 아무도 안 읽음 · 자세한 내용을 알고 싶으면 눌러서 확인") ──
+   화면에는 한 줄만 두고, 설명 · 규칙 · 고치는 법은 [자세히 ▾] 안에 접어 둔다. 처음엔 접혀 있다. */
+function MoreInfo({ children, label = "자세히" }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div data-more-info={open ? "open" : "closed"}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)} className="inline-flex items-center gap-0.5"
+        style={{ minHeight: 32, fontSize: TYPE.caption, fontWeight: 600, color: BRAND_D }}>
+        {label}<ChevronDown size={13} style={{ transform: open ? "rotate(180deg)" : "none" }} />
+      </button>
+      {open ? <div className="pb-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>{children}</div> : null}
+    </div>
+  );
+}
+
 function FcMonthNav({ month, setMonth }) {
   const thisMonth = currentRatingMonth();
   const navButton = { height: 36, minWidth: 36, borderRadius: 8, backgroundColor: CANVAS, color: INK2 };
@@ -30571,9 +30588,7 @@ function FcLessonBoardScreen({ organization, currentUserId, instructorStore, ini
   return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }} data-fc-board-screen>
       <FcMonthNav month={month} setMonth={setMonth} />
-      <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        지점마다 담당 강사 한 명이 진행 · 캔슬 횟수를 넣고, 여기서 확정하면 급여의 "FC 복지 수업료" 로 들어가요.
-      </p>
+      <MoreInfo>지점마다 담당 강사 한 명이 진행 · 캔슬 횟수를 넣고, 여기서 확정하면 급여의 "FC 복지 수업료" 로 들어가요.</MoreInfo>
       {error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{error}</p> : null}
       {!data && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
       {data && ownerView ? <FcDesignationEditor key={month} organization={organization} month={month} teachers={data.teachers} locations={data.locations} currentUserId={currentUserId} initialState={initialState?.designation || null} /> : null}
@@ -31850,7 +31865,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
      보게 되고, 그 차이는 아무 데도 적히지 않는다. 지난달 원장만 이 화면을
      열었을 때 따로 읽는다. */
   currentUserId = "", rosterClients = [], rosterPasses = [], monthReportState = null, onOpenPay,
-  onChangeSettings, onChangePhoto, onLogout, onDeleteAccount, onToast, themePref, onChangeTheme, onImport, onOpenSchedule, onOpenRecords, onOpenOnboarding, onOpenLessonExamples, backupStatus, onEnablePhotoBackup, onRetryBackup, onRestorePrevious, onSnapshotBackup, snapshotBusy = false, onRosterChanged, productStore, clientStore, locationStore, instructorStore, instructorRateStore, passStore, migrationStore, payrollStore, issueStore, auditStore, ledgerStore, onRetryOrganization, onOpenClient, onClearMigratedSettlements, onLoadRuntimeConfig, onSaveRuntimeConfig, onSwapInstructorAccount, onPreviewInstructorNames, onConfirmInstructorNames, noticeStore, onManageNotice, noticeWho = null, onOwnerMessageSaved, ownerMessageState = null, initialView = "hub", initialOpenGroups = null, nameConfirmState = null, noticeState = null, prefetchRadar = false, wideLayout = undefined }) {
+  onChangeSettings, onChangePhoto, onLogout, onDeleteAccount, onToast, themePref, onChangeTheme, textScale = "normal", onChangeTextScale, onImport, onOpenSchedule, onOpenRecords, onOpenOnboarding, onOpenLessonExamples, backupStatus, onEnablePhotoBackup, onRetryBackup, onRestorePrevious, onSnapshotBackup, snapshotBusy = false, onRosterChanged, productStore, clientStore, locationStore, instructorStore, instructorRateStore, passStore, migrationStore, payrollStore, issueStore, auditStore, ledgerStore, onRetryOrganization, onOpenClient, onClearMigratedSettlements, onLoadRuntimeConfig, onSaveRuntimeConfig, onSwapInstructorAccount, onPreviewInstructorNames, onConfirmInstructorNames, noticeStore, onManageNotice, noticeWho = null, onOwnerMessageSaved, ownerMessageState = null, initialView = "hub", initialOpenGroups = null, nameConfirmState = null, noticeState = null, prefetchRadar = false, wideLayout = undefined }) {
   const aiRecording = useContext(AIRecordingStatusContext);
   const organization = useContext(OrganizationContext);
   /* PC(1024px 이상)에서는 메뉴 | 화면 두 칸 (2026-11-21 대표 승인 "현황판 웹 배치안" 1단계). 견본 화면은 wideLayout 으로 못 박는다. */
@@ -31984,8 +31999,8 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
   const showRadarStaff = organization.ready && !organization.isLegacy && !isOwnerLevelRole(organization.role)
     && ((organization.role === ROLES.INSTRUCTOR && organization.title === "branch_manager")
       || ([ROLES.INSTRUCTOR, ROLES.MANAGER].includes(organization.role) && organization.isDeputyDirector === true));
-  const radarStaffItem = { key: "renewal-radar", title: "재등록 레이더", description: organization.isDeputyDirector === true ? "곧 끝나는 회원 · 강사 면담용 · 모든 지점" : "곧 끝나는 회원 · 강사 면담용 · 우리 지점", Icon: Activity };
-  const ratingsItem = { key: "lesson-ratings", title: "수업 별점", description: isOwnerLevelRole(organization.role) ? "강사별 회원 별점 · 월별 · 누적" : "우리 지점 강사 별점 · 월별 · 누적", Icon: Star };
+  const radarStaffItem = { key: "renewal-radar", title: "재등록 레이더", description: organization.isDeputyDirector === true ? "면담할 회원 · 모든 지점" : "면담할 회원 · 우리 지점", Icon: Activity };
+  const ratingsItem = { key: "lesson-ratings", title: "수업 별점", description: isOwnerLevelRole(organization.role) ? "강사별 별점" : "우리 지점 별점", Icon: Star };
   /* ── 앱 업데이트 안내는 대표만 ──────────────────────────────────────────
      총괄매니저는 다른 자리에서 전부 대표와 같지만 여기만은 아니다
      (2026-10-10 결정). settlement 최소 빌드를 올리면 **센터 전체의 수업
@@ -32277,7 +32292,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
      **역할로 빈 묶음은 통째로 사라진다.** 머리글만 남기면 "여기 뭔가 있어야
      하는데 안 보인다" 가 되고, 그것은 권한이 없다는 말보다 나쁘다. */
   /* 대표 · 총괄의 더보기는 만료 회원을 현황판에 둔다 (강사 · FC 는 업무 그대로). centreGroups 가 쓰므로 그 앞에서 정한다. */
-  const expiryItems = inOrganization ? [{ key: "expiry", title: "만료 회원", description: "이번 달 · 지난달 · 재등록률", Icon: Users }] : [];
+  const expiryItems = inOrganization ? [{ key: "expiry", title: "만료 회원", description: "끝난 회원 · 재등록률", Icon: Users }] : [];
   const ownerLevelHub = inOrganization && isOwnerLevelRole(organization.role);
   /* 매출 인센 확정 화면: 대표 · 총괄 · FC매니저 (규칙 · 서버와 같은 선). */
   const showSalesBoard = organization.ready && !organization.isLegacy && (isOwnerLevelRole(organization.role) || organization.role === ROLES.MANAGER);
@@ -32285,99 +32300,99 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
     /* 매일 보는 숫자 (2026-11-21 대표 승인 "현황판 웹 배치안" 1단계). 맨 위에 둔다. */
     { label: "현황판", items: [
       /* 곧 끝나는 회원 · 위험 신호 · 강사별 기록률과 재등록률 (2026-11-21). 강사가 할 일은 없다 -- 대표 · 총괄만. */
-      ...(showAudit ? [{ key: "renewal-radar", title: "재등록 레이더", description: "곧 끝나는 회원 · 위험 신호 · 강사별 재등록률", Icon: Activity }] : []),
-      ...(showAudit ? [{ key: "record-board", title: "강사 기록 현황", description: "수업기록 · 회원에게 보낸 말 · 지점별", Icon: ClipboardList }] : []),
+      ...(showAudit ? [{ key: "renewal-radar", title: "재등록 레이더", description: "곧 끝나는 회원", Icon: Activity }] : []),
+      ...(showAudit ? [{ key: "record-board", title: "강사 기록 현황", description: "강사별 기록률", Icon: ClipboardList }] : []),
       /* 기록 현황과 같은 화면에 붙어 있었다 -- 달이 따로 움직여 헷갈렸다. 메뉴를 나눈다 (대표 결정 2). */
-      ...(showAudit ? [{ key: "before-after-board", title: "비포애프터 공유 현황", description: "강사별 · 회원별 마지막으로 보낸 날", Icon: Camera }] : []),
+      ...(showAudit ? [{ key: "before-after-board", title: "비포애프터 공유 현황", description: "마지막 보낸 날", Icon: Camera }] : []),
       ...(showRatings && isOwnerLevelRole(organization.role) ? [ratingsItem] : []),
       ...(ownerLevelHub ? expiryItems : []),
       /* 누가 보니따 앱을 깔았는지 · 아직인지 (2026-11-15 대표). 회원 앱 연결과 같은 사람(대표 · 총괄)만 본다. */
-      ...(showMemberApp ? [{ key: "member-app-status", title: "보니따 앱 설치 현황", description: "누가 깔았는지 · 아직 안 깔았는지", Icon: Smartphone }] : []),
+      ...(showMemberApp ? [{ key: "member-app-status", title: "보니따 앱 설치 현황", description: "설치한 회원", Icon: Smartphone }] : []),
     ] },
     /* 매일 하는 일 (2026-12-05 대표 "직원들이 순서 헷갈림" → FC · 총괄이 매일 여는 것을 위로).
        FC 는 이 묶음이 맨 위다. 만료 회원은 대표 · 총괄은 현황판, FC 는 여기. */
     { label: "회원 · 발급", items: [
       /* 플로우 업무보드에서 완료된 PT 등록 -- FC 가 원문을 확인하고 발급 (2026-11-24 대표). 매출 인센과 같은 사람. */
-      ...(showSalesBoard ? [{ key: "flow-pt", title: "PT 발급 대기", description: "플로우에서 완료된 PT 등록 · 확인 후 발급", Icon: Ticket }] : []),
-      ...(showClients ? [{ key: "pass-issue", title: "회원권 발급", description: "회원에게 회원권 발급", Icon: Ticket }] : []),
-      ...(showClients ? [{ key: "clients", title: "회원 관리", description: "회원 등록 · 검색", Icon: UserPlus }] : []),
+      ...(showSalesBoard ? [{ key: "flow-pt", title: "PT 발급 대기", description: "플로우 PT 확인", Icon: Ticket }] : []),
+      ...(showClients ? [{ key: "pass-issue", title: "회원권 발급", description: "새 회원권", Icon: Ticket }] : []),
+      ...(showClients ? [{ key: "clients", title: "회원 관리", description: "등록 · 검색", Icon: UserPlus }] : []),
       ...(showClients && !ownerLevelHub ? expiryItems : []),
-      ...(showClients ? [{ key: "branch-overview", title: "지점 회원 현황", description: "강사별 이름 · 연락처 · 잔여 한눈에", Icon: Users }] : []),
-      ...(showProducts ? [{ key: "products", title: "회원권 상품", description: "이벤트 상품 추가 · 종료", Icon: Ticket }] : []),
+      ...(showClients ? [{ key: "branch-overview", title: "지점 회원 현황", description: "강사별 잔여", Icon: Users }] : []),
+      ...(showProducts ? [{ key: "products", title: "회원권 상품", description: "상품 추가 · 종료", Icon: Ticket }] : []),
     ] },
     /* 월말에 보는 돈. **넣는 것 → 확정 → 급여 집계** 순서 (2026-12-05). 위 넷이 모두 급여 집계 명세로 들어간다. */
     { label: "돈", items: [
       /* 강사 개인매출 · 그룹 인센 (2026-11-21). 두 장부 대조 · 확정은 FC(맡은 지점) · 대표 · 총괄 -- FC 가 확정하면 대표에게 알림. */
-      ...(showSalesBoard ? [{ key: "sales-board", title: "매출 인센 확정", description: "강사 · 사무실 두 장부 대조 · 확정", Icon: Ticket }] : []),
+      ...(showSalesBoard ? [{ key: "sales-board", title: "매출 인센 확정", description: "장부 대조 · 확정", Icon: Ticket }] : []),
       /* FC 복지 수업 (2026-12-05 대표 "매출 인센 볼 때 애매함" → 따로). 지점 담당 지정 · 횟수 확정. */
-      ...(showSalesBoard ? [{ key: "fc-board", title: "FC 복지 수업 확정", description: "지점 담당 지정 · 진행 · 캔슬 횟수 확정", Icon: ClipboardList }] : []),
-      ...(showClients ? [{ key: "group-payroll", title: "그룹 급여 정산", description: "지점별 강사 풀방 · 빈방 횟수 입력", Icon: ClipboardList }] : []),
+      ...(showSalesBoard ? [{ key: "fc-board", title: "FC 복지 수업 확정", description: "담당 지정 · 횟수 확정", Icon: ClipboardList }] : []),
+      ...(showClients ? [{ key: "group-payroll", title: "그룹 급여 정산", description: "풀방 · 빈방 입력", Icon: ClipboardList }] : []),
       /* 간부 인센 (2026-12-04): 지점마다 실매출 · 목표 · 그룹재등록 · 내부 PT 와 그 지점 간부. 급여와 같은 사람(대표 · 총괄). */
-      ...(showPayroll ? [{ key: "executive-pay", title: "간부 인센", description: "지점별 점장 · 부원장 · 팀장 · 메인 보너스", Icon: ClipboardList }] : []),
-      ...(showPayroll ? [{ key: "payroll", title: "급여 집계", description: "강사별 수업료 · 위 인센 · 그룹 급여 다 모인 명세", Icon: ArrowUpRight }] : []),
+      ...(showPayroll ? [{ key: "executive-pay", title: "간부 인센", description: "점장 · 부원장 · 팀장", Icon: ClipboardList }] : []),
+      ...(showPayroll ? [{ key: "payroll", title: "급여 집계", description: "지점별 최종 명세", Icon: ArrowUpRight }] : []),
       /* 발급 내역도 대표만 본다 -- 센터 전체의 매출은 한 사람의 것이 아니다. */
-      ...(showIssues ? [{ key: "issues", title: "발급 내역", description: "이달 판매 · 지점별 · 발급자별", Icon: Ticket }] : []),
+      ...(showIssues ? [{ key: "issues", title: "발급 내역", description: "이달 판매", Icon: Ticket }] : []),
     ] },
     /* 강사 · 회원 앱을 다루는 일 (대표 · 총괄). */
     { label: "관리", items: [
-      ...(showInstructorAdmin ? [{ key: "instructor-admin", title: "강사 관리", description: "강사 추가 · 지점 · 직함 · 풀방금액", Icon: Users }] : []),
+      ...(showInstructorAdmin ? [{ key: "instructor-admin", title: "강사 관리", description: "추가 · 지점 · 직함", Icon: Users }] : []),
       /* 강사 관리와 따로 둔다. 한 강사의 회원권을 **전부** 옮기는 일이라
          직함을 고치는 일과 무게가 다르고, 되돌리려면 한 장씩 되돌려야 한다. */
-      ...(showInstructorAdmin ? [{ key: "handover", title: "퇴사 인계", description: "그만두는 강사의 회원권을 한 번에 넘긴다", Icon: UserPlus }] : []),
+      ...(showInstructorAdmin ? [{ key: "handover", title: "퇴사 인계", description: "회원권 한 번에 넘기기", Icon: UserPlus }] : []),
       /* 담당 강사. 강사가 보는 회원의 범위가 여기서 정해진다 -- 점검이 아니라
          강사를 다루는 일이라 이 묶음이다. */
-      ...(showAudit ? [{ key: "instructor-scope", title: "담당 강사", description: "강사별 담당 회원 · 재계산", Icon: Users }] : []),
+      ...(showAudit ? [{ key: "instructor-scope", title: "담당 강사", description: "담당 회원 재계산", Icon: Users }] : []),
       /* 회원이 자기 잔여를 보는 앱. 여기서는 연결만 다룬다 -- 자동으로 잇지
          못한 것과, 잘못 이은 것과, 화면의 숫자가 맞는지. */
-      ...(showMemberApp ? [{ key: "member-app", title: "회원 앱", description: "연결 대기 · 끊기 · 점검", Icon: Users }] : []),
+      ...(showMemberApp ? [{ key: "member-app", title: "회원 앱", description: "연결 · 끊기", Icon: Users }] : []),
       /* 보니따 공지 팝업 (2026-11-28 대표). 회원 앱 연결과 같은 사람(대표 · 총괄). */
-      ...(showMemberApp ? [{ key: "member-notice", title: "보니따 공지 팝업", description: "회원 앱을 열면 뜨는 공지 · 이미지", Icon: Megaphone }] : []),
+      ...(showMemberApp ? [{ key: "member-notice", title: "보니따 공지 팝업", description: "보니따 앱 공지", Icon: Megaphone }] : []),
     ] },
     /* 평소에 볼 것이 아니다. 셋 다 "무엇이 어긋나 있는지" 를 찾는 화면이고,
        찾을 일이 생겼을 때만 연다. */
     { label: "점검", collapsible: true, items: [
-      ...(showAudit ? [{ key: "expiry-order", title: "만료일 순서 확인", description: "뒤 차수가 먼저 만료되는 회원", Icon: AlertTriangle }] : []),
+      ...(showAudit ? [{ key: "expiry-order", title: "만료일 순서 확인", description: "차수 순서 이상", Icon: AlertTriangle }] : []),
       /* 확정된 듀엣인데 한 사람이 "예약" 으로 남은 수업. 고치지 않고 모아만 둔다. */
-      ...(showAudit ? [{ key: "duet-unmarked", title: "듀엣 출석 확인", description: "확정됐는데 한 명이 미표시인 듀엣", Icon: Users }] : []),
-      ...(showAudit ? [{ key: "phone-check", title: "번호 점검", description: "010 열한 자리가 아닌 회원 찾기", Icon: AlertCircle }] : []),
-      ...(showAudit ? [{ key: "audit", title: "감사 로그", description: "이상한 건만 모아 보기 · 전체 이력", Icon: AlertCircle }] : []),
+      ...(showAudit ? [{ key: "duet-unmarked", title: "듀엣 출석 확인", description: "미표시 듀엣", Icon: Users }] : []),
+      ...(showAudit ? [{ key: "phone-check", title: "번호 점검", description: "잘못된 번호", Icon: AlertCircle }] : []),
+      ...(showAudit ? [{ key: "audit", title: "감사 로그", description: "이상한 기록 · 이력", Icon: AlertCircle }] : []),
     ] },
     /* 되돌릴 수 없거나 센터 전체를 세우는 것들. 접어 두는 이유가 "자주 안 써서"
        가 아니라 **지나다 누를 자리에 두지 않으려고** 다. */
     { label: "대표 설정", collapsible: true, items: [
       /* 대표만 -- 이름이 "대표님" 전달사항이다. 서버도 같은 선을 긋는다 (notice-admin.js). */
-      ...(showAppUpdate ? [{ key: "owner-message", title: "이사님 전달사항", description: "강사 일정 탭 맨 위에 보일 한 줄", Icon: Megaphone }] : []),
-      ...(showAppUpdate ? [{ key: "app-update", title: "앱 업데이트 · 운영 스위치", description: "새 버전 알림 · 일정 동기화 · 회원 앱 수업 취소 · 알림", Icon: Smartphone }] : []),
+      ...(showAppUpdate ? [{ key: "owner-message", title: "이사님 전달사항", description: "일정 탭 한 줄", Icon: Megaphone }] : []),
+      ...(showAppUpdate ? [{ key: "app-update", title: "앱 업데이트 · 운영 스위치", description: "새 버전 · 운영 스위치", Icon: Smartphone }] : []),
       /* 한 번 누르는 버튼이다. 고친 뒤에 붙은 소속에는 표시가 저절로 들어가므로
          이 화면은 **이미 있던 강사들**만을 위한 것이다. */
-      ...(showAppUpdate ? [{ key: "name-confirm", title: "강사 이름 확정", description: "로그인 때마다 되돌아가던 이름 고정", Icon: Users }] : []),
-      ...(showMigration ? [{ key: "migration", title: "이관 데이터", description: "쓰던 엑셀의 회원 · 회원권 올리기", Icon: Upload }] : []),
+      ...(showAppUpdate ? [{ key: "name-confirm", title: "강사 이름 확정", description: "이름 고정", Icon: Users }] : []),
+      ...(showMigration ? [{ key: "migration", title: "이관 데이터", description: "엑셀 올리기", Icon: Upload }] : []),
     ] },
   ].filter((group) => group.items.length > 0);
 
   /* ── 항목은 한 번만 적는다 ─────────────────────────────────────────────
      같은 항목이 두 배치(강사 · 대표)에 다른 문구로 서면, 한쪽만 고쳐지는 날이
      온다. 배치는 아래에서 고르고, 항목의 얼굴은 여기 하나다. */
-  const scheduleItem = { key: "schedule", title: "일정 등록", description: "새 수업 · 상담 · 휴무 추가", Icon: Plus, action: onOpenSchedule };
-  const recordsItem = { key: "records", title: "기록", description: "회원별 수업 · 비포애프터", Icon: ClipboardList, action: onOpenRecords };
+  const scheduleItem = { key: "schedule", title: "일정 등록", description: "수업 · 상담 · 휴무", Icon: Plus, action: onOpenSchedule };
+  const recordsItem = { key: "records", title: "기록", description: "회원별 수업", Icon: ClipboardList, action: onOpenRecords };
   /* 소속 센터에서는 이 화면과 급여 집계가 서로 다른 것을 센다. 이름이 비슷해
      헷갈리므로 무엇을 세는지로 가른다 -- 화면 안에도 같은 설명이 있다. */
   /* 소속 강사에게는 더 이상 금액 화면이 아니다. 금액은 일정 탭의 급여
      카드 하나로 모았고, 여기는 "이번 달 나는 무엇을 했나" 를 답한다. */
-  const reportItem = { key: "report", title: inOrganization ? "이번 달 내 수업 활동" : "월간 리포트", description: inOrganization ? "수업 수 · 출석 · 챙길 회원" : "이달 수업 · 성과 · 예상 급여", Icon: ArrowUpRight };
+  const reportItem = { key: "report", title: inOrganization ? "이번 달 내 수업 활동" : "월간 리포트", description: inOrganization ? "수업 수 · 챙길 회원" : "이달 수업 · 예상 급여", Icon: ArrowUpRight };
   /* 만료는 조용히 일어난다. 회원권이 끝나도 알림이 없고, 강사는 그 회원이
      안 온다는 것을 몇 주 뒤에 안다 -- 그때는 늦다. 개인 모드에는 회원권이
      없어 셀 것이 없다. */
   /* 공지는 **모두가 본다.** 쓰는 사람에게만 보이는 자리에 두면 강사는
      넘긴 공지를 다시 볼 길이 없다 -- 한 번 뜨고 끝나는 창이기 때문이다. */
-  const noticeItems = inOrganization ? [{ key: "notices", title: "공지사항", description: "센터에서 알리는 글 · 다시 보기", Icon: Bell }] : [];
-  /* 내가 낸 매출 · 다음 구간까지 · 제출 (2026-11-21). 소속 강사 누구나 -- 자기 장부만. */
-  const salesMineItems = inOrganization && organization.ready && !organization.isLegacy ? [{ key: "sales-mine", title: "이번 달 매출 인센", description: "내가 낸 매출 · 다음 구간까지 · 제출", Icon: ArrowUpRight }] : [];
+  const noticeItems = inOrganization ? [{ key: "notices", title: "공지사항", description: "센터 공지", Icon: Bell }] : [];
+  /* 내 매출 · 제출 (2026-11-21). 소속 강사 누구나 -- 자기 장부만. */
+  const salesMineItems = inOrganization && organization.ready && !organization.isLegacy ? [{ key: "sales-mine", title: "이번 달 매출 인센", description: "내 매출 · 제출", Icon: ArrowUpRight }] : [];
   /* FC 복지 수업은 매출 인센과 따로 (2026-12-05 대표). 그 달 지점 담당으로 정해진 강사만 횟수를 넣는다 --
      FC · 대표 · 총괄은 돈 › FC 복지 수업에서 확정하므로 같은 이름 메뉴를 둘 보이지 않는다. */
   const fcMineItems = salesMineItems.length && organization.role === ROLES.INSTRUCTOR
-    ? [{ key: "fc-mine", title: "FC 복지 수업", description: "지점 담당이면 진행 · 캔슬 횟수 넣기", Icon: ClipboardList }] : [];
-  const assessmentItem = { key: "assessment", title: "비포애프터 설정", description: "기본 방식 · AI 분석 · 직접 포인트/그리기", Icon: Activity };
+    ? [{ key: "fc-mine", title: "FC 복지 수업", description: "담당이면 횟수 넣기", Icon: ClipboardList }] : [];
+  const assessmentItem = { key: "assessment", title: "비포애프터 설정", description: "분석 방식", Icon: Activity };
   /* 이름은 "센터"지만 센터의 설정이 아니다. 이 세 값은 기기에 저장되고 이
      기기의 일정과 레거시 급여 추정에만 쓰인다 -- 소속 센터의 이름도 단가도
      여기서 오지 않는다.
@@ -32391,20 +32406,20 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
      미소속 개인 강사에게는 그대로 보인다. 그 사람에게는 이 세 값이
      유일한 설정이고, 월간 리포트가 실제로 그것으로 계산한다. */
   const centerItems = !inOrganization || isOwnerLevelRole(organization.role)
-    ? [{ key: "center", title: "센터 정보", description: inOrganization ? "이 기기의 센터명 · 담당자 · 그룹 단가" : "센터명 · 담당자 · 그룹 단가", Icon: SettingsIcon }]
+    ? [{ key: "center", title: "센터 정보", description: inOrganization ? "이 기기 센터명 · 단가" : "센터명 · 단가", Icon: SettingsIcon }]
     : [];
-  const scheduleColorsItem = { key: "schedule-colors", title: "일정 색상", description: "개인 · 듀엣 · 그룹 · 상담 · 휴무 카드 색", Icon: Palette };
-  const themeItem = { key: "theme", title: "화면 설정", description: "폰 설정 · 라이트 · 다크", Icon: Smartphone };
+  const scheduleColorsItem = { key: "schedule-colors", title: "일정 색상", description: "수업 카드 색", Icon: Palette };
+  const themeItem = { key: "theme", title: "화면 설정", description: "테마 · 글자 크기", Icon: Smartphone };
   /* 알림 설정 (2026-11-28). 센터 소속이면 누구나 -- 회원 알림이 오는 사람. */
-  const pushItems = inOrganization ? [{ key: "push", title: "알림 설정", description: "회원 요청 · 몸 상태 · 취소 알림 켜기 · 끄기", Icon: Bell }] : [];
-  const dataItem = { key: "data", title: "데이터 상태", description: "기기 저장 · 로그인 상태", Icon: Check };
-  const backupItem = { key: "backup", title: "데이터 이관 · 백업", description: "자동 클라우드 백업 · 회원 인계 · 백업 파일", Icon: Download };
-  const onboardingItem = { key: "onboarding", title: "사용법 다시 보기", description: "기록 → 기억 → 다음 수업 흐름 다시 보기", Icon: Play, action: onOpenOnboarding };
-  const permissionsItem = { key: "permissions", title: "접근권한 안내", description: "기능별 선택 권한과 현재 상태", Icon: Check };
-  const lessonExamplesItem = { key: "lesson-examples", title: "AI 수업기록 예시", description: "10~20초 말하기 예시 다시 보기", Icon: MessageSquare, action: onOpenLessonExamples };
-  const knowledgeItem = { key: "knowledge", title: "오늘의 지식", description: "해부학 · 영양학 모아보기", Icon: Star };
-  const accountItem = { key: "account", title: "계정", description: "프로필 사진 · 이메일 계정 · 로그아웃", Icon: Users };
-  const appItem = { key: "app", title: "앱 정보", description: "앱 버전 확인", Icon: AlertCircle };
+  const pushItems = inOrganization ? [{ key: "push", title: "알림 설정", description: "알림 켜기 · 끄기", Icon: Bell }] : [];
+  const dataItem = { key: "data", title: "데이터 상태", description: "저장 · 로그인", Icon: Check };
+  const backupItem = { key: "backup", title: "데이터 이관 · 백업", description: "백업 · 불러오기", Icon: Download };
+  const onboardingItem = { key: "onboarding", title: "사용법 다시 보기", description: "처음 안내", Icon: Play, action: onOpenOnboarding };
+  const permissionsItem = { key: "permissions", title: "접근권한 안내", description: "권한 상태", Icon: Check };
+  const lessonExamplesItem = { key: "lesson-examples", title: "AI 수업기록 예시", description: "말하기 예시", Icon: MessageSquare, action: onOpenLessonExamples };
+  const knowledgeItem = { key: "knowledge", title: "오늘의 지식", description: "해부학 · 영양학", Icon: Star };
+  const accountItem = { key: "account", title: "계정", description: "사진 · 로그아웃", Icon: Users };
+  const appItem = { key: "app", title: "앱 정보", description: "버전", Icon: AlertCircle };
 
   /* ── 대표 · 총괄매니저의 더보기는 대표 일이 위다 (2026-11-16 대표) ─────
      강사 배치 그대로 두면 맨 위가 일정 등록 · 기록 · 이번 달 내 수업 활동이고,
@@ -32589,20 +32604,23 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
               style={{ borderRadius: 10, backgroundColor: CARD, color: INK, fontSize: TYPE.caption, border: `1px solid ${LINE}` }}>다시 시도</button>
           </section>
         )}
-        <div className="space-y-4">
+        {/* 폴드폰 펼친 화면 · 태블릿(600~1023px): 목록이 끝까지 늘어나면 눈이 좌우로 멀리 간다 -- 가운데 760px 로 모은다.
+            접은 화면(≈280~360px)은 전용 칸이 한 줄 · 두 줄로 알아서 접힌다 (minmax). */}
+        <div className="mx-auto w-full space-y-4" style={{ maxWidth: 760 }}>
           {roleHomeItems.length ? (
             <section data-role-home={roleHomeSpec.label}>
               <h2 style={{ margin: "0 4px 7px", fontSize: TYPE.body, fontWeight: 700, color: INK }}>{roleHomeSpec.label}</h2>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(136px, 100%), 1fr))" }}>
                 {roleHomeItems.map((item) => {
                   const Icon = item.Icon;
                   return (
                     <button key={item.key} type="button" onClick={() => openMenu(item)} className="flex flex-col items-start gap-2 text-left" data-role-home-item={item.key}
-                      style={{ minHeight: 96, padding: 12, borderRadius: 12, border: `1px solid ${LINE}`, backgroundColor: CARD }}>
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center" style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND }}><Icon size={17} strokeWidth={1.8} /></span>
-                      <span className="min-w-0">
-                        <span className="block" style={{ fontSize: TYPE.body, fontWeight: 700, lineHeight: 1.3, color: INK }}>{item.title}</span>
-                        <span className="mt-0.5 block" style={{ fontSize: TYPE.caption, lineHeight: 1.35, color: SUB }}>{item.description}</span>
+                      style={{ minHeight: 92, padding: 12, borderRadius: 12, border: `1px solid ${LINE}`, backgroundColor: CARD }}>
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center" style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND }}><Icon size={18} strokeWidth={1.9} /></span>
+                      {/* 강조할 것(이름)은 크고 굵게, 설명은 작고 흐리게 한 줄 -- 넘치면 자른다 (2026-12-05 대표 "글자 수 많은 건 아무도 안 읽음"). */}
+                      <span className="w-full min-w-0">
+                        <span className="block" style={{ fontSize: TYPE.title, fontWeight: 700, lineHeight: 1.25, color: INK }}>{item.title}</span>
+                        <span className="mt-0.5 block truncate" style={{ fontSize: TYPE.caption, color: SUB }}>{item.description}</span>
                       </span>
                     </button>
                   );
@@ -32921,6 +32939,19 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
           <section style={sectionStyle}>
             <div className="mb-3"><h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>화면 테마</h2><p style={{ marginTop: 3, fontSize: TYPE.caption, color: SUB }}>기기 설정을 따르거나 원하는 화면을 고릅니다.</p></div>
             <div className="grid grid-cols-3 gap-1" style={{ padding: 3, borderRadius: 10, backgroundColor: CANVAS }}>{[{ k: "system", l: "폰 설정", I: Smartphone }, { k: "light", l: "라이트", I: Sun }, { k: "dark", l: "다크", I: Moon }].map(({ k, l, I }) => <button type="button" key={k} onClick={() => onChangeTheme(k)} className="flex items-center justify-center gap-1" style={{ height: 40, borderRadius: 8, backgroundColor: themePref === k ? CARD : "transparent", boxShadow: themePref === k ? "0 1px 3px rgba(28,36,51,.08)" : "none", color: themePref === k ? BRAND : SUB, fontSize: TYPE.caption, fontWeight: themePref === k ? 700 : 500 }}><I size={13} />{l}</button>)}</div>
+            {onChangeTextScale ? (
+              <div className="mt-4" data-text-scale={textScale}>
+                <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>글자 크기</h2>
+                <p style={{ marginTop: 3, fontSize: TYPE.caption, color: SUB }}>이 기기에만 적용돼요</p>
+                <div className="mt-2 grid grid-cols-3 gap-1" style={{ padding: 3, borderRadius: 10, backgroundColor: CANVAS }}>
+                  {TEXT_SCALES.map((item) => (
+                    <button type="button" key={item.key} onClick={() => onChangeTextScale(item.key)} aria-pressed={textScale === item.key}
+                      style={{ minHeight: 44, borderRadius: 8, backgroundColor: textScale === item.key ? CARD : "transparent", boxShadow: textScale === item.key ? "0 1px 3px rgba(28,36,51,.08)" : "none",
+                        color: textScale === item.key ? BRAND : SUB, fontSize: item.key === "normal" ? 14 : item.key === "large" ? 16 : 18, fontWeight: textScale === item.key ? 700 : 500, whiteSpace: "nowrap" }}>{item.label}</button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </section>
         )}
         {view === "data" && (
@@ -34204,6 +34235,7 @@ export function createAppScreenSmokeCases() {
        차감이 차수 순이라 뒤 차수가 먼저 만료되면 그 회차를 잃는다. */
     { name: "더보기 탭 · 만료일 순서 확인", element: settingsTab(smokeOwner, { initialView: "expiry-order" }) },
     { name: "더보기 탭 · 일정 색상", element: settingsTab(smokeOwner, { initialView: "schedule-colors" }) },
+    { name: "더보기 탭 · 화면 설정 · 글자 크기", element: settingsTab(smokeOwner, { initialView: "theme", textScale: "large", onChangeTextScale: noop }) },
     { name: "더보기 탭 · 알림 설정 · 켜짐", element: provider(<TeacherPushSettingsView organizationId="smoke-center" native initialState={{ loading: false, enabled: true, devices: 1, error: "" }} />) },
     { name: "더보기 탭 · 알림 설정 · 꺼짐", element: provider(<TeacherPushSettingsView organizationId="smoke-center" native initialState={{ loading: false, enabled: false, devices: 1, error: "" }} />) },
     { name: "더보기 탭 · 알림 설정 · 폰 미등록", element: provider(<TeacherPushSettingsView organizationId="smoke-center" native initialState={{ loading: false, enabled: true, devices: 0, error: "" }} />) },
@@ -36368,6 +36400,14 @@ export default function App() {
   const [brief, setBrief] = useState(null);
   const [favOpen, setFavOpen] = useState(false);
   const [themePref, setThemePref] = useState("system");
+  /* 글자 크기 (2026-12-05): 이 기기에만. 더보기 › 화면 설정. */
+  const [textScale, setTextScale] = useState("normal");
+  useEffect(() => { applyTextScale(textScale); }, [textScale]);
+  const changeTextScale = (value) => {
+    const key = normalizeTextScale(value);
+    setTextScale(key);
+    try { const p = window.storage.set(TEXT_SCALE_KEY, key); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  };
   const [sysDark, setSysDark] = useState(sysDarkNow());
   /* 공지를 읽어 큐를 채운다. 앱이 서면 한 번, 그리고 앞으로 돌아올 때마다 --
      대표가 방금 올린 공지를 다음 날까지 기다려 보게 할 이유가 없다. */
@@ -36689,6 +36729,7 @@ export default function App() {
       try { const r = await window.storage.get(SES_KEY); if (r?.value) ses = JSON.parse(r.value); } catch (e) {}
       startupStage = "storage_theme";
       try { const r = await window.storage.get(THEME_KEY); if (r?.value && alive) setThemePref(r.value); } catch (e) {}
+      try { const r = await window.storage.get(TEXT_SCALE_KEY); if (r?.value && alive) setTextScale(normalizeTextScale(r.value)); } catch (e) {}
       if (!alive) return;
       setAccounts(accs);
       if (fbReady) {
@@ -40811,7 +40852,7 @@ export default function App() {
             {tab === "settings" && <ReferenceSettingsTab syncStatus={syncStatus} prefetchRadar key={`settings-${settingsEntry.key}`} initialView={settingsEntry.view} onRosterChanged={() => setRosterRevision((value) => value + 1)} dataRevision={rosterRevision} db={db} photos={Object.fromEntries(Object.entries(photos).filter(([id]) => allowedPhotoMembers.has(id)))} account={account} savedAt={savedAt} demoMode={demoMode}
               instructorPay={instructorPay} payMonth={payMonth} payLoading={payLoading} payError={payError}
               currentUserId={account?.id || ""} rosterClients={rosterClients} rosterPasses={rosterPasses}
-              onOpenPay={canSeeOwnPay ? () => setPayOpen(true) : undefined} onChangeSettings={(s) => saveDb({ ...db, settings: s })} onChangePhoto={changePhoto} onToast={setToast} themePref={themePref} onChangeTheme={changeTheme} onLogout={handleLogout} onDeleteAccount={handleDeleteAccount} onImport={importHandoff}
+              onOpenPay={canSeeOwnPay ? () => setPayOpen(true) : undefined} onChangeSettings={(s) => saveDb({ ...db, settings: s })} onChangePhoto={changePhoto} onToast={setToast} themePref={themePref} onChangeTheme={changeTheme} textScale={textScale} onChangeTextScale={changeTextScale} onLogout={handleLogout} onDeleteAccount={handleDeleteAccount} onImport={importHandoff}
               onOpenSchedule={() => { setScheduleQuickAddRequest((request) => request + 1); setTab("schedule"); }} onOpenRecords={() => { setMobileView("list"); setTab("members"); }} onOpenOnboarding={openOnboardingReplay} onOpenLessonExamples={() => setLessonExamplesOpen(true)} backupStatus={cloudBackupStatus} onEnablePhotoBackup={enablePhotoBackup} onRetryBackup={retryCloudBackup} onRestorePrevious={() => openPreviousPhoneRestore()} onSnapshotBackup={takeMigrationSnapshot} snapshotBusy={snapshotBusy} onRetryOrganization={retryOrganizationContext} onLoadRuntimeConfig={loadRuntimeConfig} onSaveRuntimeConfig={saveRuntimeConfig} onSwapInstructorAccount={swapInstructorAccount} onPreviewInstructorNames={previewInstructorNames} onConfirmInstructorNames={confirmInstructorNames} noticeStore={noticeStore} onManageNotice={fbManageNotice} noticeWho={noticeWho} onOwnerMessageSaved={setOwnerMessage} onOpenClient={(picked) => setDetailClient(picked)} onClearMigratedSettlements={clearMigratedSettlements} />}
           </Guard></ServerNotesContext.Provider>
         </div>

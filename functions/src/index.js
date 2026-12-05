@@ -2065,6 +2065,29 @@ exports.payCheckNightly = onSchedule({
     }
   }
 });
+/* ── 금요일 "이번 주 확정 안 된 수업" 알림 (2026-12-05 대표) ── 강사에게 자기 것, 대표 · 총괄에게 강사별 요약. 근거는 weekly-unsettled.js. */
+const { runWeeklyUnsettled } = require("./weekly-unsettled");
+exports.weeklyUnsettledReminder = onSchedule({
+  region: process.env.FUNCTIONS_REGION || "asia-northeast3",
+  schedule: "every friday 18:00",
+  timeZone: "Asia/Seoul",
+  timeoutSeconds: 540,
+}, async () => {
+  const organizations = await firestore.collection("organizations").select().get();
+  const now = new Date();
+  for (const snapshot of organizations.docs) {
+    try {
+      const result = await runWeeklyUnsettled(firestore, {
+        organizationId: snapshot.id, now, stamp: () => FieldValue.serverTimestamp(),
+        push: (target) => pushToTeacher(firestore, teacherMessaging, target, { log: logger, stamp: () => FieldValue.serverTimestamp() }),
+      });
+      logger.info("weekly_unsettled_sent", { feature: "weekly_unsettled", stage: "send", organizationId: snapshot.id, instructors: result.instructors, owners: result.owners, duplicate: result.duplicate, push: result.pushed.join(",") });
+    } catch (error) {
+      /* 한 센터가 실패해도 나머지는 돈다. */
+      logger.error("weekly_unsettled_failed", { feature: "weekly_unsettled", stage: "send", organizationId: snapshot.id, errorDomain: "firestore", errorCode: String(error?.code || "unknown"), message: String(error?.message || "").slice(0, 200) });
+    }
+  }
+});
 exports.runPayCheck = onCall(CLIENT_PHONE_OPTIONS, async (request) => {
   const organizationId = String(request?.data?.organizationId || "").trim();
   const month = String(request?.data?.month || "").trim();

@@ -1,4 +1,7 @@
-## 2026-12-04 — 간부 인센: 지점마다 점장 · 부원장 · 팀장 · 메인 보너스, 대표가 지점별로 간부를 고름 (PR #353)
+## 2026-12-04 — 간부 인센: 지점마다 점장 · 부원장 · 팀장 · 메인 보너스, 대표가 지점별로 간부를 고름 (PR #353, 병합 · 규칙 · Functions · 웹 배포 완료)
+
+- 배포(대표 "병합배포해", 12-05): #353 병합 main `e214114` → deploy-main 앞으로만 → 규칙(foundation) → Functions `closePayMonth` · `runPayCheck` · `payCheckNightly`
+  (--project pilateacher --config firebase.ai-gateway.json) → 웹. 운영 `mx9tgwto-e214114`, 운영 번들에 "지난달 간부(점장 · 부원장 · 팀장) 불러오기" 확인.
 
 대표: "다음 인센 작업 진행해 줘" → 결정:
 - 지점마다 한 달 한 장, **대표 · 총괄만** 입력: 실매출 · 지점 목표 · 그룹재등록 · 내부 PT.

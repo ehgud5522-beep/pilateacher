@@ -3011,13 +3011,16 @@ function Tabs({ tab, setTab }) {
   return (
     <nav className="safe-tab z-40 flex shrink-0" aria-label="주요 메뉴"
       style={{ height: "var(--pt-tabbar-height)", boxSizing: "content-box", borderTop: `1px solid ${LINE}`, backgroundColor: CARD }}>
-      <div className="flex w-full items-center" style={{ height: "var(--pt-tabbar-height)" }}>
+      <div className="relative flex w-full items-center" style={{ height: "var(--pt-tabbar-height)" }}>
+        {/* 고른 탭 뒤의 옅은 알약이 탭을 따라 미끄러진다 (2026-12-05 대표 "고급진 앱 느낌"). */}
+        <span aria-hidden="true" className="pt-tab-glider" data-tab-glider
+          style={{ width: `${100 / items.length}%`, transform: `translateX(${Math.max(0, items.findIndex((it) => it.key === tab)) * 100}%)` }} />
         {items.map((it) => {
           const on = tab === it.key, Icon = it.icon;
           return (
             <button key={it.key} type="button" aria-current={on ? "page" : undefined} onClick={() => setTab(it.key)} className="app-motion-tab relative flex flex-1 flex-col items-center justify-center gap-0.5 text-caption font-medium"
               style={{ height: "var(--pt-tabbar-height)", color: on ? BRAND : SUB }}>
-              <span className="relative flex items-center justify-center">
+              <span key={on ? "on" : "off"} className={`relative flex items-center justify-center ${on ? "pt-tab-icon-pop" : ""}`}>
                 <Icon size={20} strokeWidth={on ? 2.2 : 1.7} />
                 <span aria-hidden="true" className="app-motion-tab-mark absolute" style={{ bottom: -3, width: 18, height: 2, borderRadius: 1, backgroundColor: BRAND }} />
               </span>
@@ -3838,7 +3841,9 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
     if (count) trackMemberMemoryUsage("briefing_rendered", { count });
   }, [briefingRenderKey, briefingOf]);
   const liveEditing = editing?.id ? (db.schedule.find((s) => s.id === editing.id) || editing) : editing;
-  const step = (dir) => setCursor(shift(cursor, 7 * dir));
+  /* 주 넘김 방향 -- 시간표가 그쪽에서 미끄러져 들어온다 (2026-12-05 대표 "일정 탭 모든 동작 부드럽게"). */
+  const weekDirRef = useRef("none");
+  const step = (dir) => { weekDirRef.current = dir > 0 ? "right" : "left"; setCursor(shift(cursor, 7 * dir)); };
 
   const T0 = todayISO();
   const [parked, setParked] = useState({});
@@ -4131,9 +4136,9 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
             <button type="button" onClick={() => setFocusedMemberId(null)} className="flex h-7 shrink-0 items-center gap-1 px-2 text-xs font-semibold" style={{ borderRadius: 7, backgroundColor: CARD, color: SUB, border: `1px solid ${LINE}` }}><X size={12} />필터 해제</button>
           </div>
         )}
-        {db.members.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center"><Users size={28} style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>먼저 회원을 등록해 주세요</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>회원이 있어야 수업을 등록하고<br />수업 후 기록을 이어갈 수 있습니다</p><button type="button" onClick={onAddMember} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>회원 등록</button></div> : db.schedule.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center"><Calendar size={28} style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>등록된 수업이 없습니다</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>시간표 빈 칸을 눌러 수업을 넣어보세요<br />수업이 끝나면 여기서 출석과 기록을 처리합니다</p>{syncStatus ? <p role="status" data-sync-status={syncStatus.tone} className="mt-3 max-w-sm text-xs leading-relaxed" style={{ color: syncStatus.tone === SYNC_STATUS_TONE.BAD ? BAD : syncStatus.tone === SYNC_STATUS_TONE.WARN ? WARN : SUB }}>일정 동기화 · {syncStatus.label} — {syncStatus.detail}</p> : null}<button type="button" onClick={() => setEditing({ id: null, memberIds: [], date: todayISO(), start: "10:00", dur: DEFAULT_CLASS_DURATION, type: "개인레슨", instructor: db.settings.staff, room: "", memo: "" })} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>수업 등록</button></div> : <WeekGrid days={visibleDays} byDate={byDate} nameOf={nameOf} memberOf={(id) => db.members.find((m) => m.id === id)} briefingOf={briefingOf} cursor={cursor} foldEmpty={foldEmpty} focusedMemberId={focusedMemberId} scheduleColors={scheduleColors} confirmMarks={organizationMode}
+        {db.members.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center"><Users size={28} style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>먼저 회원을 등록해 주세요</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>회원이 있어야 수업을 등록하고<br />수업 후 기록을 이어갈 수 있습니다</p><button type="button" onClick={onAddMember} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>회원 등록</button></div> : db.schedule.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center"><Calendar size={28} style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>등록된 수업이 없습니다</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>시간표 빈 칸을 눌러 수업을 넣어보세요<br />수업이 끝나면 여기서 출석과 기록을 처리합니다</p>{syncStatus ? <p role="status" data-sync-status={syncStatus.tone} className="mt-3 max-w-sm text-xs leading-relaxed" style={{ color: syncStatus.tone === SYNC_STATUS_TONE.BAD ? BAD : syncStatus.tone === SYNC_STATUS_TONE.WARN ? WARN : SUB }}>일정 동기화 · {syncStatus.label} — {syncStatus.detail}</p> : null}<button type="button" onClick={() => setEditing({ id: null, memberIds: [], date: todayISO(), start: "10:00", dur: DEFAULT_CLASS_DURATION, type: "개인레슨", instructor: db.settings.staff, room: "", memo: "" })} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>수업 등록</button></div> : <div key={visibleDays[0] || "week"} data-week-dir={weekDirRef.current} className="pt-week-in h-full min-h-0"><WeekGrid days={visibleDays} byDate={byDate} nameOf={nameOf} memberOf={(id) => db.members.find((m) => m.id === id)} briefingOf={briefingOf} cursor={cursor} foldEmpty={foldEmpty} focusedMemberId={focusedMemberId} scheduleColors={scheduleColors} confirmMarks={organizationMode}
           onOpen={(s, trigger) => { scheduleTriggerRef.current = trigger; setEditing(s); }}
-          onNew={(date, start, dur, trigger) => { scheduleTriggerRef.current = trigger; setEditing({ id: null, memberIds: [], date, start, dur: dur || DEFAULT_CLASS_DURATION, type: "개인레슨", instructor: db.settings.staff, room: "", memo: "" }); }} />}
+          onNew={(date, start, dur, trigger) => { scheduleTriggerRef.current = trigger; setEditing({ id: null, memberIds: [], date, start, dur: dur || DEFAULT_CLASS_DURATION, type: "개인레슨", instructor: db.settings.staff, room: "", memo: "" }); }} /></div>}
       </div>
 
       {/* ─── 하단 고정 업무 요약 ─── */}
@@ -7498,7 +7503,7 @@ function ReferenceMemberList({
         {sampleMembers.length > 0 && actualMembers.length > 0 && <div className="mb-2 flex min-w-0 items-center gap-2 rounded-xl px-3 py-2" style={{ backgroundColor: TINT, border: `1px solid ${RING}` }}><span className="min-w-0 flex-1 text-xs font-bold" style={{ color: INK2 }}>예시 회원을 지울까요?</span><button type="button" onClick={onDeleteSamples} className="h-8 shrink-0 px-2 text-xs font-extrabold" style={{ color: BRAND_D }}>지우기</button></div>}
         {!realMembers.length && <div className="px-4 py-12 text-center"><Users size={26} className="mx-auto" style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>아직 등록한 회원이 없습니다</p>{canRegister ? <><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>회원을 등록하면 수업 기록 · 체형 변화 · 재등록 시점을<br />한 사람씩 모아서 볼 수 있습니다</p><button type="button" onClick={() => setRegisterOpen(true)} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>회원 등록</button></> : <p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>{centreAccount && onOpenCentreRegistration ? "회원 등록은 더보기 → 센터 회원 관리에서 해요." : "회원 등록은 센터에서 합니다."}<br />등록된 회원이 여기에 나타납니다</p>}</div>}
         {realMembers.length > 0 && !list.length && <div className="py-12 text-center"><Users size={22} className="mx-auto" style={{ color: FAINT }} /><p className="mt-2 text-sm font-semibold" style={{ color: INK }}>{q ? "검색 결과가 없습니다" : "조건에 맞는 회원이 없습니다"}</p></div>}
-        <div className="pt-member-card-grid">{list.map((m) => {
+        <div className="pt-member-card-grid pt-stagger">{list.map((m) => {
           const remaining = left(m), expiry = ddaySafe(m.contractEnd), next = nextOf(m.id);
           const passSummary = passSummaryOf ? passSummaryOf(m.id) : null;
           /* 센터에 없는 회원은 잔여를 말할 수 없다. 재등록 임박으로도 세지
@@ -36319,6 +36324,13 @@ export default function App() {
   const [photos, setPhotos] = useState({});
   const photosRef = useRef({});
   const [tab, setTab] = useState("schedule");
+  /* 탭을 옮긴 방향 (2026-12-05 대표 "탭 옮길 때 부드럽고 고급진 앱 느낌"): 오른쪽 탭으로 가면 오른쪽에서, 왼쪽이면 왼쪽에서 들어온다. */
+  const tabDirRef = useRef({ tab: "schedule", dir: "none" });
+  if (tabDirRef.current.tab !== tab) {
+    const order = ["schedule", "members", "analysis", "settings"];
+    const from = order.indexOf(tabDirRef.current.tab), to = order.indexOf(tab);
+    tabDirRef.current = { tab, dir: from < 0 || to < 0 || from === to ? "none" : to > from ? "right" : "left" };
+  }
   const [section, setSection] = useState("inbody");
   const [selectedId, setSelectedId] = useState(null);
   const [analysisMemberId, setAnalysisMemberId] = useState(null);
@@ -40818,12 +40830,12 @@ export default function App() {
             ) : null}
           </div>
         ) : null}
-        <div key={tab} className="app-motion-content relative min-h-0 flex-1 overflow-hidden">
+        <div key={tab} data-tab-dir={tabDirRef.current.dir} className="app-motion-content relative min-h-0 flex-1 overflow-hidden">
           <ServerNotesContext.Provider value={serverNotesValue}><Guard>
             {tab === "schedule" && <ScheduleManager db={rosterDb} draftAccountId={account?.id} photos={photos} readQueueLessonStates={organizationRoster && organizationContext.organizationId ? queueLessonStatesReader : null} onToast={setToast} onSettings={(next) => saveDb({ ...db, settings: next })} onSave={saveSchedule} onDelete={deleteSchedule} onStatus={setStatus} onStatusAll={setStatusAll} onCareGrade={setCareGrade} onNoshowFee={setNoshowFee} onGroupDone={setGroupDone} onNoComment={noComment} onSaveNote={saveScheduleComment} memberPresetId={scheduleMemberId} onConsumeMemberPreset={() => setScheduleMemberId(null)} quickAddRequest={scheduleQuickAddRequest} onConsumeQuickAdd={() => setScheduleQuickAddRequest(0)} openLessonId={scheduleOpenLessonId} onConsumeOpenLesson={() => setScheduleOpenLessonId(null)} onAddMember={canRegisterInMemberTab || canOpenCentreRegistration ? requestMemberRegistration : undefined} organizationMode={organizationRoster} rateOf={previewRatesFor} careOptionsOf={careOptionsFor} onSettleLesson={settleLesson} onUnsettleLesson={unsettleLesson} onReadMemberNote={readMemberNoteFor} onSaveMemberNote={saveMemberNoteFor} canUnsettle={organizationRoster && isOwnerLevelRole(organizationContext.role)} memberCancelOn={organizationRoster && memberCancelEnabledFor(scheduleSyncConfig, account?.id)} inbox={inboxProps} onOpenAttendance={canCheckAttendance ? () => setAttendanceOpen(true) : undefined} ownerMessage={organizationRoster ? ownerMessage : ""} syncStatus={syncStatus} payCard={canSeeOwnPay ? <InstructorPayCard pay={instructorPay} loading={payLoading} error={payError} upcoming={upcomingPay} extras={payMonth === monthKey(todayISO()) ? payExtras : null} statement={payMonth === monthKey(todayISO()) ? myStatement : null} statementNote={payMonth === monthKey(todayISO()) ? myStatementNote : ""} month={payMonth} onOpen={() => setPayOpen(true)} /> : null} onOpenMember={(id, options) => { if (options?.consult) setConsultIntentId(id); setSelectedId(id); setDetailTab("summary"); setMobileView("detail"); setTab("members"); }} />}
             {tab === "members" && <div className={`h-full min-h-0 ${mobileView === "detail" && member ? "pt-member-detail-active" : ""}`}>
               <div className="pt-member-list-pane h-full min-h-0"><ReferenceMemberList passSummaryOf={passSummaryFor} locations={rosterLocations} members={rosterMembers} schedule={db.schedule} settings={db.settings} organizationMode={organizationRoster} rosterError={rosterError} onRetryRoster={() => setRosterRevision((value) => value + 1)} currentUserId={account?.id || ""} myMembersDefault={organizationRoster} canBrowseAll={!organizationRoster || canBrowseAllClients(organizationContext.role)} viewerRole={organizationContext.role} viewerLocationId={organizationContext.locationId || ""} viewerLocationIds={organizationContext.locationIds || []} registerRequest={memberRegistrationRequest} onConsumeRegisterRequest={() => setMemberRegistrationRequest(0)} onDeleteSamples={deleteSampleMembers} onAdd={addMember} canRegister={canRegisterInMemberTab} centreAccount={centreAccount} onOpenCentreRegistration={canOpenCentreRegistration ? openCentreRegistration : undefined} unlinkedLocal={centreAccount && roster ? roster.unlinkedLocal || [] : []} onUploadUnlinked={canOpenCentreRegistration ? uploadUnlinkedMember : undefined} onLinkUnlinked={linkUnlinkedMember} hiddenCount={roster?.hiddenCount || 0} onShowHidden={showAllRosterMembers} journeyOf={organizationRoster ? journeyFor : undefined} onSelect={(id) => { setSelectedId(id); setMobileView("detail"); }} /></div>
-              {mobileView === "detail" && member && <div className="pt-member-detail-pane h-full min-h-0">
+              {mobileView === "detail" && member && <div key={member.id} className="pt-member-detail-pane pt-detail-in h-full min-h-0">
                 <ReferenceMemberDetail key={member.id} openConsultOnMount={consultIntentId === member.id} onConsumeConsultIntent={() => setConsultIntentId(null)} member={member} schedule={db.schedule} photos={allowedPhotoMembers.has(member.id) ? photos[member.id] : {}} settings={db.settings} viewerRole={organizationRoster ? organizationContext.role : ""}
                   canViewSettlement={!account?.role || ["owner", "manager", "admin", "director"].includes(String(account.role).toLowerCase())} onBack={() => setMobileView("list")}
                   onPatch={(change) => patch(member.id, change)} onSaveNote={(type, body, voiceMeta, noteOptions) => saveScheduleComment(member.id, type, noteOptions?.lessonId || null, body, voiceMeta, noteOptions)}

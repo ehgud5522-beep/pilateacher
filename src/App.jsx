@@ -81,6 +81,8 @@ import {
   careChoices, careMinutesOfGrade, careOnlyClient, settlementSkipMessage,
 } from "./features/schedule/care-options.js";
 import GroupPayrollAdmin from "./features/schedule/GroupPayrollAdmin.jsx";
+import ExecutivePayAdmin from "./features/payroll/ExecutivePayAdmin.jsx";
+import { readExecutiveMonth } from "./data/repositories/executive-pay-repository.js";
 import { useNarrowViewport, useWideViewport } from "./features/ui/viewport.js";
 import { installTapLatencyProbe } from "./features/ui/tap-latency.js";
 import { upcomingPayPreview, upcomingPayRows } from "./features/schedule/upcoming-pay.js";
@@ -17768,7 +17770,7 @@ const commaDigits = (value) => {
   return digits ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, ",") : "";
 };
 
-const PAY_SCOPE_NOTICE = "수업료만 계산합니다. 매출 인센 · FC 복지 수업료는 확정된 것만 아래 수업료 외 칸에 따로 더해요. 간부 인센 · 노쇼 · 보너스 · 세금은 따로 정산되고, 확정 대기는 바뀔 수 있어요.";
+const PAY_SCOPE_NOTICE = "수업료만 계산합니다. 매출 인센 · FC 복지 수업료는 확정된 것만 아래 수업료 외 칸에 따로 더해요. 간부 인센은 급여 확정 뒤 명세에 들어가요. 노쇼 · 그 밖의 보너스 · 세금은 따로 정산되고, 확정 대기는 바뀔 수 있어요.";
 
 /* ── 수업료 외 (2026-11-21 대표: "급여 집계에 잘 포함돼서 나오는지, 강사가 이해하기 쉬워야 하고 한눈에") ──
    매출 인센 · 그룹 인센 · 환수 · FC 복지 수업료를 수업료 아래 한 장에. 확정된 것만 금액, 확정 전은 "확정 전" 표시만
@@ -18126,7 +18128,7 @@ function PayStatementSection({
         if (!shown) return (
           <div className="mt-1">
             {row("수업료", `₩${won(statement.lessons)}`, { code: "lessons", note: "확정된 수업만" })}
-            {row("수업료 외", signed(statement.extras), { code: "extras", note: "확정된 매출 인센 · 그룹 인센 · FC 수업료" })}
+            {row("수업료 외", signed(statement.extras), { code: "extras", note: "확정된 매출 인센 · 그룹 인센 · FC 수업료 · 간부 인센" })}
             {/* 조정은 지우지 않고 취소 기록 (2026-11-22 외부 검토 2차) -- 취소한 줄은 줄을 그어 남기고 계산에서만 뺀다. */}
             {adjustLines(statement.adjustments)}
             {tail(statement)}
@@ -18147,6 +18149,7 @@ function PayStatementSection({
                 {branch.parts.salesPersonal ? row("매출 인센", signed(branch.parts.salesPersonal), { code: "sales", note: "확정된 개인 매출 인센 (OT · 환수 포함)" }) : null}
                 {branch.parts.salesGroup ? row("그룹 매출 인센", signed(branch.parts.salesGroup), { code: "sales-group" }) : null}
                 {branch.parts.fc ? row("FC 복지 수업료", signed(branch.parts.fc), { code: "fc" }) : null}
+                {branch.parts.executive ? row("간부 인센", signed(branch.parts.executive), { code: "executive" }) : null}
                 {adjustLines(branch.adjustments || [])}
                 {tail(branch)}
               </div>
@@ -24683,8 +24686,9 @@ function CenterMigration({
    그룹 횟수를 입력하고, 센터 전체 집계는 대표 권한에서 조회한다. */
 
 /* 2026-11-21: 매출 인센(개인 · OT · 그룹) · FC 복지 수업료는 확정된 것만 "수업료 외" 로 합산한다 -- 여기서 빠졌다. */
+/* 2026-12-04: 간부 인센도 "수업료 외" 로 들어온다 (간부 인센 화면에서 저장한 것) -- 여기서 빠졌다. */
 const PAYROLL_EXCLUDED = [
-  "간부 인센", "바우처 조정", "노쇼",
+  "바우처 조정", "노쇼",
 ];
 
 /** 한 달 앞뒤로 움직인다. 문자열로 더하면 12월에서 13월이 나온다. */
@@ -25791,7 +25795,7 @@ function PayrollSummary({
       /* 심사용 회원을 빼려면 명부가 필요하다 -- 원장 항목에는 그 표시가
          없다. 이 화면이 예전에는 명부를 읽지 않았고, 읽기 한 번이 느는 대신
          가짜 회차가 강사 급여에 섞이지 않는다. */
-      const [payrollClients, instructorResult, locationResult, passResult, groupPayroll, salesMonthResult, fcMonthResult, adjustmentResult, payMonthResult, statementResult, taxResult, runResult, checkResult, ackResult, reviewResult, accountResult] = await Promise.all([
+      const [payrollClients, instructorResult, locationResult, passResult, groupPayroll, salesMonthResult, fcMonthResult, executiveResult, adjustmentResult, payMonthResult, statementResult, taxResult, runResult, checkResult, ackResult, reviewResult, accountResult] = await Promise.all([
         toleratingReadFailure(listClients(organizationId, { store: clientStore })),
         toleratingReadFailure(listMemberships(organizationId, { store: instructorStore })),
         toleratingReadFailure(listLocations(organizationId, { store: locationStore })),
@@ -25802,6 +25806,8 @@ function PayrollSummary({
         fbManageGroupPayroll({ organizationId, month, action: "list" }),
         toleratingReadFailure(listSalesMonths(organizationId, month)),
         toleratingReadFailure(listFcLessonMonths(organizationId, month)),
+        /* 간부 인센 (2026-12-04) -- 대표 · 총괄이 지점마다 넣은 그 달 한 장. 못 읽어도 수업료 집계는 선다. */
+        toleratingReadFailure(readExecutiveMonth(organizationId, month)),
         toleratingReadFailure(listPayAdjustments(organizationId, month)),
         toleratingReadFailure(readPayMonth(organizationId, month)),
         toleratingReadFailure(listPayStatements(organizationId, month)),
@@ -25837,7 +25843,7 @@ function PayrollSummary({
       setLocations(locationResult.items);
       setClients(payrollClients.items);
       setPasses(passResult.items);
-      setExtraDocs({ salesMonths: salesMonthResult.items, fcMonths: fcMonthResult.items, errorCode: salesMonthResult.errorCode || fcMonthResult.errorCode || "" });
+      setExtraDocs({ salesMonths: salesMonthResult.items, fcMonths: fcMonthResult.items, executiveMonth: executiveResult.failed ? null : executiveResult.items || null, errorCode: salesMonthResult.errorCode || fcMonthResult.errorCode || executiveResult.errorCode || "" });
       setPayDocs({
         adjustments: adjustmentResult.items || [], payMonth: payMonthResult.items || null, statements: statementResult.items || [], tax: taxResult.items || null, runs: runResult.items || [],
         check: checkResult.items || null, acks: ackResult.items || [], checkErrorCode: checkResult.errorCode || ackResult.errorCode || "",
@@ -26311,7 +26317,7 @@ function PayrollSummary({
       {/* 합계보다 먼저 둔다. 숫자를 본 뒤에 읽는 단서는 이미 늦다. */}
       <section style={{ ...sectionStyle, backgroundColor: WARN_S, borderColor: WARN }}>
         <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: WARN }}>
-          회원권 수업료 · 저장한 그룹 수업료 · 확정된 매출 인센과 FC 복지 수업료(수업료 외)를 합산합니다. 아래 항목은 별도 정산입니다.
+          회원권 수업료 · 저장한 그룹 수업료 · 확정된 매출 인센과 FC 복지 수업료 · 간부 인센(수업료 외)을 합산합니다. 아래 항목은 별도 정산입니다.
         </p>
         <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.6, color: INK2 }}>
           {PAYROLL_EXCLUDED.join(" · ")}
@@ -32162,6 +32168,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
     migration: "엑셀 이관",
     payroll: "급여 집계",
     "group-payroll": "그룹 급여 정산",
+    "executive-pay": "간부 인센",
     issues: "발급 내역",
     "member-app": "회원 앱",
     "member-app-status": "보니따 앱 설치 현황",
@@ -32218,6 +32225,8 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
       /* 강사 개인매출 · 그룹 인센 (2026-11-21). 두 장부 대조 · 확정은 FC(맡은 지점) · 대표 · 총괄 -- FC 가 확정하면 대표에게 알림. */
       ...(showSalesBoard ? [{ key: "sales-board", title: "매출 인센", description: "강사 · 사무실 두 장부 대조 · 확정", Icon: Ticket }] : []),
       ...(showPayroll ? [{ key: "payroll", title: "급여 집계", description: "강사별 수업료 · 그룹 급여 포함", Icon: ArrowUpRight }] : []),
+      /* 간부 인센 (2026-12-04): 지점마다 실매출 · 목표 · 그룹재등록 · 내부 PT 와 그 지점 간부. 급여와 같은 사람(대표 · 총괄). */
+      ...(showPayroll ? [{ key: "executive-pay", title: "간부 인센", description: "지점별 점장 · 부원장 · 팀장 · 메인 보너스", Icon: ClipboardList }] : []),
       /* 발급 내역도 대표만 본다. 급여와 같은 조건이다 -- 센터 전체의 매출은
          한 사람의 것이 아니고, FC매니저에게는 자기 실적만 보이는 화면이 따로
          필요하다 (아직 없다). */
@@ -32859,6 +32868,10 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
         )}
         {view === "group-payroll" && showClients && (
           <GroupPayrollAdmin key={organization.organizationId} organization={organization}
+            locationStore={locationStore} instructorStore={instructorStore} />
+        )}
+        {view === "executive-pay" && showPayroll && (
+          <ExecutivePayAdmin key={organization.organizationId} organization={organization} currentUserId={account?.id || ""}
             locationStore={locationStore} instructorStore={instructorStore} />
         )}
         {view === "payroll" && showPayroll && (

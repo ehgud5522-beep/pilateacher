@@ -2294,6 +2294,22 @@ service cloud.firestore {
           && !payMonthClosed(organizationId, resource.data.month);
         allow delete: if false;
       }
+      /* ── 간부 인센 (2026-12-04 대표 결정, functions/shared/executive-pay.mjs) ──────────────────────
+           executivePay/{YYYY-MM}  지점마다 실매출 · 목표 · 그룹재등록 · 내부 PT · 점장 · 부원장 · 팀장 · 메인 보너스.
+         대표 · 총괄만 읽고 쓴다 (강사는 급여 확정 뒤 자기 명세로 본다). 확정된 달은 못 바꾼다. 지우지 않는다. */
+      match /executivePay/{month} {
+        allow get, list: if hasRole(organizationId, ownerLevel());
+        allow create, update: if hasRole(organizationId, ownerLevel())
+          && request.resource.data.keys().hasOnly(["organizationId", "month", "branches", "updatedBy", "updatedAt"])
+          && request.resource.data.keys().hasAll(["organizationId", "month", "branches", "updatedBy", "updatedAt"])
+          && request.resource.data.organizationId == organizationId
+          && request.resource.data.month == month && salesMonthString(month)
+          && request.resource.data.branches is map && request.resource.data.branches.size() <= 50
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time
+          && !payMonthClosed(organizationId, month);
+        allow delete: if false;
+      }
       match /payMonths/{payMonthId} {
         allow get: if isCentreStaff(organizationId);
         allow create: if false;

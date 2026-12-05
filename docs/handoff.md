@@ -7,7 +7,8 @@
      오늘(12-04~05) 웹 배포한 화면 변경 전부(#348 · #353 · #355~#361)가 폰 앱에는 **다음 빌드(1.1.68)부터**. 서버(Functions · 규칙)는 바로 적용.
 - **고침(1)**: 칸에 서는 판정 = 활성 + (강사 · 총괄매니저 **또는 부원장 표시**, 대표 제외). 화면 `teachesGroup`(group-payroll-people.js) · 서버 `teaches`(group-payroll.js) 같은 판정.
 - 확인: pay-account-month 테스트 1건 · Functions group-payroll 테스트 1건 추가, test:node 4202 · Functions 505 · build 통과.
-- 배포: Functions `manageGroupPayroll` → 웹. **폰 앱은 1.1.68 빌드가 필요**(대표 Codemagic).
+- 배포 완료(12-05): Functions `manageGroupPayroll` → 웹 운영 `mxa22g17-b21af85`. **폰 앱은 1.1.68 빌드가 필요**(대표 Codemagic).
+- 대표 확인(지은 매니저): 부원장은 앱에 등록돼 있고 지점 지정도 돼 있었다 → 지점 문제가 아니라 권한 판정(위 1) · 폰 앱 구버전(위 2) 쪽. **운영 데이터로 직접 확인은 못 함** -- 웹에서 칸이 뜨는지 대표 확인 필요.
 
 ## 2026-12-05 — #360 · #361 병합 · 배포 완료
 

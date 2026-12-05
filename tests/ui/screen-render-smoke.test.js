@@ -281,6 +281,7 @@ test("all primary tabs and detail surfaces render without a ReferenceError", asy
     "더보기 탭 · 앱 업데이트 안내",
     "더보기 탭 · 만료일 순서 확인",
     "더보기 탭 · 일정 색상",
+    "더보기 탭 · 화면 설정 · 글자 크기",
     "더보기 탭 · 알림 설정 · 켜짐",
     "더보기 탭 · 알림 설정 · 꺼짐",
     "더보기 탭 · 알림 설정 · 폰 미등록",
@@ -486,6 +487,8 @@ test("all primary tabs and detail surfaces render without a ReferenceError", asy
     "매출 인센 · 강사",
     "매출 인센 · 강사 · 그룹 입력",
     "매출 인센 · 강사 · 예전 메모 고치기",
+    "FC 복지 수업 · 강사",
+    "FC 복지 수업 · FC",
     "매출 인센 · FC · PC",
     "담당 강사",
     "담당 강사 · 빠진 회원",
@@ -1327,15 +1330,19 @@ test("the centre group stands only where there is something in it", async () => 
      "여기 뭔가 있어야 하는데 안 보인다"가 된다. */
   // FC매니저에게는 회원·회원권과 상품이 선다 -- 발급 · 회원 관리 · 상품 (2026-09-23).
   const manager = markupOf("더보기 탭 · 매니저");
-  assert.ok(manager.includes(">관리<"), "FC매니저도 발급과 회원 관리를 한다");
+  assert.ok(manager.includes(">회원 · 발급<"), "FC매니저도 발급과 회원 관리를 한다");
+  assert.equal(manager.includes(">관리<"), false, "강사 · 회원 앱 관리는 대표 · 총괄만");
   assert.match(manager, /회원권 상품/);
-  assert.match(manager, />돈</);
+  /* 2026-12-05: FC 의 돈 묶음(매출 인센 확정 · FC 복지 수업 확정 · 그룹 급여 정산)은 통째로 맨 위 "FC 전용" 칸에 선다. */
+  assert.match(manager, /data-role-home="FC 전용"/);
+  assert.match(manager, /data-role-home-item="sales-board"/);
   assert.equal(manager.includes(">현황판<"), false, "현황판은 대표 · 총괄만");
   assert.match(manager, /그룹 급여 정산/);
   assert.doesNotMatch(manager, /급여 집계/);
   for (const name of ["더보기 탭 · 강사", "더보기 탭 · 개인 모드", "더보기 탭 · 소속 확인 실패"]) {
     const markup = markupOf(name);
     assert.equal(markup.includes(">관리<"), false, name);
+    assert.equal(markup.includes(">회원 · 발급<"), false, name);
     assert.doesNotMatch(markup, /그룹 급여 정산/, name);
     assert.match(markup, /내 설정/, `${name} — 내 설정은 모두에게`);
     assert.match(markup, /화면 설정/, name);
@@ -1350,9 +1357,9 @@ test("the centre group stands only where there is something in it", async () => 
      회원권 원장이 정한다. 바꿀 수 있는 것처럼 보이는 자리가 실은 아무것도
      아닌 것이 제일 나쁘다. */
   assert.doesNotMatch(markupOf("더보기 탭 · 강사"), /센터 정보/);
-  assert.match(owner, /이 기기의 센터명 · 담당자 · 그룹 단가/);
+  assert.match(owner, /이 기기 센터명 · 단가/);
   const legacyHub = markupOf("더보기 탭 · 개인 모드");
-  assert.match(legacyHub, /센터명 · 담당자 · 그룹 단가/);
+  assert.match(legacyHub, /센터명 · 단가/);
   // 미소속 강사에게는 다른 센터 설정이 없다. "이 기기의"는 그때만 붙는 구별이다.
   assert.doesNotMatch(legacyHub, /이 기기의 센터명/);
 
@@ -1378,14 +1385,14 @@ test("the monthly report and the payroll roll-up do not read alike", async () =>
   /* 대표에게 이 항목은 맨 아래 접힌 "강사 메뉴" 안에 있다 (2026-11-16). */
   const owner = markupOf("더보기 탭 · 묶음 펼침");
   assert.match(owner, /이번 달 내 수업 활동/);
-  assert.match(owner, /수업 수 · 출석 · 챙길 회원/);
-  assert.match(owner, /강사별 수업료 · 그룹 급여 포함/);
+  assert.match(owner, /수업 수 · 챙길 회원/);
+  assert.match(owner, /지점별 최종 명세/);
   assert.match(owner, /그룹 급여 정산/);
-  assert.doesNotMatch(owner, /이달 수업 · 성과 · 예상 급여/);
+  assert.doesNotMatch(owner, /이달 수업 · 예상 급여/);
 
   // 미소속 개인 강사에게는 급여 집계가 없다. 헷갈릴 짝이 없으니 문구도 그대로다.
   const personal = markupOf("더보기 탭 · 개인 모드");
-  assert.match(personal, /이달 수업 · 성과 · 예상 급여/);
+  assert.match(personal, /이달 수업 · 예상 급여/);
   assert.doesNotMatch(personal, /급여 집계|그룹 급여 정산/);
 });
 
@@ -2843,7 +2850,7 @@ test("the settings hub groups the centre work, and folds the dangerous half", as
   const markupOf = await issueScreens(t);
   const hub = markupOf("더보기 탭");
 
-  for (const label of [">현황판<", ">돈<", ">관리<", "점검", "대표 설정"]) {
+  for (const label of [">현황판<", ">회원 · 발급<", ">돈<", ">관리<", "점검", "대표 설정"]) {
     assert.ok(hub.includes(label), `${label} 묶음 머리글이 보여야 한다`);
   }
   // 펼쳐진 묶음의 항목은 보인다.
@@ -2877,29 +2884,52 @@ test("owner-level hub puts owner work first, then 점검, then the folded instru
     // 강사 메뉴는 접힌 채로 시작한다 -- 머리글과 설명만 보이고 항목은 그려지지 않는다.
     assert.match(hub, /강사 메뉴 · 강사 화면에 보이는 항목/, folded);
     assert.match(hub, /강사 계정에서 보이는 항목입니다/, folded);
-    for (const hidden of ["새 수업 · 상담 · 휴무 추가", "회원별 수업 · 비포애프터", "이번 달 내 수업 활동", "비포애프터 설정", "일정 색상", "사용법 다시 보기", "AI 수업기록 예시", "오늘의 지식"]) {
+    for (const hidden of ["수업 · 상담 · 휴무", "회원별 수업", "이번 달 내 수업 활동", "비포애프터 설정", "일정 색상", "사용법 다시 보기", "AI 수업기록 예시", "오늘의 지식"]) {
       assert.equal(hub.includes(hidden), false, `${folded}: ${hidden} 은(는) 접혀 있다`);
     }
     // 로그아웃은 접힌 묶음 안에 묻히지 않는다.
-    assert.match(hub, /프로필 사진 · 이메일 계정 · 로그아웃/, folded);
-    assertInOrder(hub, ["재등록 레이더", "만료 회원", "급여 집계", "회원권 발급", "공지사항", "화면 설정", "프로필 사진 · 이메일 계정 · 로그아웃", "앱 정보", ">점검<", "강사 메뉴 · 강사 화면에 보이는 항목"], folded);
+    assert.match(hub, /사진 · 로그아웃/, folded);
+    const roleLabel = folded === "더보기 탭" ? "대표 전용" : "총괄매니저 전용";
+    /* 2026-12-05 대표 "각 역할 로그인하면 더보기에 바로 보이게": 맨 위 전용 칸 → 그 밖의 묶음. 전용 칸의 항목은 아래에 다시 서지 않는다. */
+    const top = [`data-role-home="${roleLabel}"`, "재등록 레이더", "강사 기록 현황", "회원권 발급", "회원 관리", "매출 인센 확정", "간부 인센", "급여 집계", "강사 관리"];
+    for (const once of ["곧 끝나는 회원", "장부 대조 · 확정", "지점별 최종 명세"]) {
+      assert.equal(hub.split(once).length - 1, 1, `${folded}: ${once} 은(는) 한 번만`);
+    }
+    assertInOrder(hub, [...top, ">현황판<", "만료 회원", ">회원 · 발급<", "PT 발급 대기", ">돈<", "FC 복지 수업 확정", "그룹 급여 정산", "공지사항", "화면 설정", "사진 · 로그아웃", "앱 정보", ">점검<", "강사 메뉴 · 강사 화면에 보이는 항목"], folded);
 
     const expanded = markupOf(open);
     assertInOrder(expanded, [
-      "재등록 레이더", "만료 회원", "급여 집계", "회원권 발급", "대표 설정", "내 설정", "화면 설정", "데이터 이관 · 백업", "프로필 사진 · 이메일 계정 · 로그아웃",
+      ...top, ">현황판<", "만료 회원", "대표 설정", "내 설정", "화면 설정", "데이터 이관 · 백업", "사진 · 로그아웃",
       "감사 로그", "강사 메뉴 · 강사 화면에 보이는 항목",
-      "새 수업 · 상담 · 휴무 추가", "회원별 수업 · 비포애프터", "이번 달 내 수업 활동", "비포애프터 설정", "일정 색상", "사용법 다시 보기", "AI 수업기록 예시", "오늘의 지식",
+      "수업 · 상담 · 휴무", "회원별 수업", "이번 달 내 수업 활동", "비포애프터 설정", "일정 색상", "사용법 다시 보기", "AI 수업기록 예시", "오늘의 지식",
     ], open);
   }
 });
 
-test("instructor, FC manager and personal hubs keep today's order", async (t) => {
+/* 2026-12-05 대표 "직원들이 순서 헷갈림 -- FC · 총괄 화면 우선, 강사도 보기 편하게".
+   FC: 회원 · 발급 → 돈 → 내 수업 → 내 인센 · 복지.  강사: 내 수업 → 내 인센 · 복지. */
+test("instructor, FC manager and personal hubs put each role's daily work first", async (t) => {
+  /* 2026-12-05 대표 "강사 · FC · 총괄 입장에서 다시". 일정 등록 · 기록은 아래 탭과 같은 곳이라 바로가기로 내린다. */
   const markupOf = await issueScreens(t);
-  const head = ["새 수업 · 상담 · 휴무 추가", "회원별 수업 · 비포애프터"];
-  const tail = ["비포애프터 설정", "일정 색상", "화면 설정", "데이터 상태", "데이터 이관 · 백업", "사용법 다시 보기", "접근권한 안내", "AI 수업기록 예시", "오늘의 지식", "프로필 사진 · 이메일 계정 · 로그아웃", "앱 정보"];
-  assertInOrder(markupOf("더보기 탭 · 강사"), [...head, "이번 달 내 수업 활동", "만료 회원", "공지사항", ...tail], "강사");
-  assertInOrder(markupOf("더보기 탭 · 매니저"), [...head, "이번 달 내 수업 활동", "만료 회원", "공지사항", "그룹 급여 정산", "회원권 발급", ...tail], "FC매니저");
-  assertInOrder(markupOf("더보기 탭 · 개인 모드"), [...head, "월간 리포트", tail[0], "센터명 · 담당자 · 그룹 단가", ...tail.slice(1)], "개인 모드");
+  const shortcuts = ["수업 · 상담 · 휴무", "회원별 수업"];
+  const help = ["사용법 다시 보기", "AI 수업기록 예시", "접근권한 안내", "사진 · 로그아웃", "앱 정보"];
+  const instructor = markupOf("더보기 탭 · 강사");
+  assertInOrder(instructor, ['data-role-home="강사 전용"', "이번 달 내 수업 활동", "이번 달 매출 인센", "만료 회원", "담당이면 횟수 넣기",
+    ">바로가기<", "공지사항", ...shortcuts, "오늘의 지식",
+    ">내 설정<", "알림 설정", "비포애프터 설정", "일정 색상", "화면 설정", "데이터 이관 · 백업", "데이터 상태", ">도움말 · 계정<", ...help], "강사");
+  const manager = markupOf("더보기 탭 · 매니저");
+  assertInOrder(manager, ['data-role-home="FC 전용"', "PT 발급 대기", "회원권 발급", "회원 관리", "만료 회원", "매출 인센 확정", "FC 복지 수업 확정", "그룹 급여 정산", "내 매출 · 제출",
+    ">회원 · 발급<", "지점 회원 현황", "회원권 상품",
+    ">바로가기<", "공지사항", ...shortcuts, "이번 달 내 수업 활동", ">내 설정<", ">도움말 · 계정<", ...help], "FC매니저");
+  /* FC 에게 "FC 복지 수업" 이 둘(내 것 · 확정) 서면 헷갈린다 -- 확정 쪽 하나만. */
+  assert.equal(manager.includes("담당이면 횟수 넣기"), false);
+  assert.equal(markupOf("더보기 탭").includes("담당이면 횟수 넣기"), false, "대표도 확정 쪽만");
+  assert.equal(instructor.includes(">우리 지점<"), false, "점장 · 부원장이 아니면 우리 지점 묶음이 없다");
+  const branchManager = markupOf("더보기 탭 · 점장");
+  assertInOrder(branchManager, ['data-role-home="강사 전용"', "이번 달 내 수업 활동", "재등록 레이더", "수업 별점", ">바로가기<", ">내 설정<"], "점장");
+  assert.equal(branchManager.includes(">우리 지점<"), false, "점장 항목도 전용 칸에 들어가 빈 묶음은 사라진다");
+  assert.equal(markupOf("더보기 탭 · 개인 모드").includes("data-role-home"), false, "개인 모드에는 전용 칸이 없다");
+  assertInOrder(markupOf("더보기 탭 · 개인 모드"), [">이번 달<", "월간 리포트", ">바로가기<", ...shortcuts, ">내 설정<", "비포애프터 설정", "센터명 · 단가", "일정 색상", ...help], "개인 모드");
   for (const name of ["더보기 탭 · 강사", "더보기 탭 · 매니저", "더보기 탭 · 개인 모드"]) {
     assert.equal(markupOf(name).includes("강사 메뉴"), false, `${name}: 강사 메뉴 묶음은 대표 배치에만`);
   }
@@ -3443,14 +3473,19 @@ test("매출 인센: 강사는 응원 · 후보 · 어긋난 줄, FC 는 두 장
   assert.match(mine, /data-sales-section="personal"/);
   assert.match(mine, /data-sales-section="group"/);
   assert.match(mine, /data-summary-tile="sales_group"/);
-  assert.match(mine, /data-fc-lessons/);
+  /* 2026-12-05 대표: FC 복지 수업은 매출 인센과 따로 -- 매출 인센 화면에는 없다. */
+  assert.doesNotMatch(mine, /data-fc-lessons/);
+  assert.doesNotMatch(board, /data-fc-board="u1"/);
+  const fcMine = markupOf("FC 복지 수업 · 강사");
+  const fcBoard = markupOf("FC 복지 수업 · FC");
+  assert.match(fcMine, /data-fc-lessons/);
   /* 2026-11-21 대표: FC 는 모두 앱에 있지 않다 -- 지점마다 강사 한 명, 횟수만 */
-  assert.match(mine, /진행 3회 · 캔슬 1회 · 90,000원/);
-  assert.match(mine, /남은 4회/);
-  assert.match(mine, /data-fc-stepper="진행"/);
-  assert.doesNotMatch(mine, /수업을 받은 FC/, "누구에게 했는지는 받지 않는다");
+  assert.match(fcMine, /진행 3회 · 캔슬 1회 · 90,000원/);
+  assert.match(fcMine, /남은 4회/);
+  assert.match(fcMine, /data-fc-stepper="진행"/);
+  assert.doesNotMatch(fcMine, /수업을 받은 FC/, "누구에게 했는지는 받지 않는다");
   assert.match(board, /data-sales-section="group"/);
-  assert.match(board, /data-fc-board="u1"/);
+  assert.match(fcBoard, /data-fc-board="u1"/);
   /* 2026-11-21 대표: 제출 뒤에도 고치고, 무엇을 제출했는지 보인다 */
   /* 2026-11-21 대표: 개인 · 그룹 반반 두 칸, OT 10% 받는지 안 받는지 줄마다 글로 */
   assert.match(mine, /data-sales-columns/);
@@ -3463,8 +3498,8 @@ test("매출 인센: 강사는 응원 · 후보 · 어긋난 줄, FC 는 두 장
   assert.match(mine, /고친 줄 1개/);
   assert.match(board, /data-sales-board-submitted="changed"/);
   assert.match(board, /강사 제출 11월 10일 09:30/);
-  assert.match(board, /FC 수업료 확정 · 90,000원/);
-  assert.doesNotMatch(board, /data-fc-designation/, "지정 강사 편집은 대표 · 총괄만 -- 이 견본은 FC");
+  assert.match(fcBoard, /FC 수업료 확정 · 90,000원/);
+  assert.doesNotMatch(fcBoard, /data-fc-designation/, "지정 강사 편집은 대표 · 총괄만 -- 이 견본은 FC");
 });
 
 test("the member tab separates ongoing from expired, and says why it ended", async (t) => {
@@ -3886,7 +3921,7 @@ test("lesson ratings: its own menu, monthly, and the branch manager sees only th
   assert.match(manager, /본인 점수는 보이지 않습니다/);
   assert.match(markup("더보기 탭"), /수업 별점/, "대표 더보기에 따로 선다");
   assert.match(markup("더보기 탭 · 점장"), /수업 별점/, "점장 더보기에도");
-  assert.match(markup("더보기 탭 · 점장"), /우리 지점 강사 별점 · 월별 · 누적/);
+  assert.match(markup("더보기 탭 · 점장"), /우리 지점 별점/);
   assert.doesNotMatch(markup("더보기 탭 · 강사"), /수업 별점/, "일반 강사에게는 없다");
 });
 
@@ -4199,4 +4234,22 @@ test("급여 집계 정산 모드: 회원별 줄마다 체크 · 확인 수 (202
   assert.match(html, /role="checkbox"/);
   assert.match(html, /확인 0 \/ \d+/);
   assert.doesNotMatch(markupOf("급여 집계 · 회원별"), /data-settle-check/, "정산 모드를 켜기 전에는 체크칸이 없다");
+});
+
+test("화면 설정에서 글자 크기를 고른다 (보통 · 크게 · 아주 크게, 2026-12-05)", async (t) => {
+  const markupOf = await issueScreens(t);
+  const theme = markupOf("더보기 탭 · 화면 설정 · 글자 크기");
+  assert.match(theme, /data-text-scale="large"/);
+  for (const label of [">보통<", ">크게<", ">아주 크게<"]) assert.ok(theme.includes(label), label);
+  assert.match(theme, /aria-pressed="true"[^>]*>크게</);
+});
+
+test("긴 설명은 [자세히] 안에 접혀 있다 (2026-12-05 대표 \"글자 수 많은 건 아무도 안 읽음\")", async (t) => {
+  const markupOf = await issueScreens(t);
+  const fcMine = markupOf("FC 복지 수업 · 강사");
+  assert.match(fcMine, /이번 달 FC 수업 담당이에요/);
+  /* 네이티브 <details> -- 글은 화면에 있지만 open 이 없으면 접혀 보인다. */
+  assert.match(fcMine, /<details class="pt-more" data-more-info="true"><summary[^>]*>자세히/);
+  assert.doesNotMatch(fcMine, /<details[^>]* open/, "처음엔 접혀 있다");
+  assert.match(fcMine, /매출 인센과 따로 정산돼요/);
 });

@@ -91,9 +91,9 @@ test("회원권을 못 읽으면 묶지 않고 목록은 그대로, 코드와 �
 
 test("강사에게는 회원 관리가 메뉴에 없다", async () => {
   const instructor = await markupOf("더보기 탭 · 묶음 펼침 · 강사");
-  assert.doesNotMatch(instructor, /회원 등록 · 검색/);
+  assert.doesNotMatch(instructor, />회원 관리<\/span>/);
   for (const name of ["더보기 탭 · 묶음 펼침 · 매니저", "더보기 탭 · 묶음 펼침 · 총괄매니저"]) {
-    assert.match(await markupOf(name), /회원 등록 · 검색/, name);
+    assert.match(await markupOf(name), />회원 관리<\/span>/, name);
   }
 });
 

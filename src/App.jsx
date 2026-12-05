@@ -554,6 +554,7 @@ import {
 } from "./features/account/account-deletion.js";
 import { Users, Settings as SettingsIcon, Search, ChevronRight, ChevronLeft, Plus, Camera, MessageSquare, Check, X, Trash2, ArrowLeft, Target, ClipboardList, RotateCcw, Redo2, Palette, Sparkles, Copy, ArrowUpRight, ArrowDownRight, Loader as Loader2, Pencil, UserPlus, Activity, Ticket, Calendar, Clock, Bell, Download, Share2, TriangleAlert as AlertTriangle, CircleAlert as AlertCircle, LogOut, Mail, Star, Sun, Moon, Smartphone, Move, Crosshair, ChevronDown, ImagePlus, SlidersHorizontal, CalendarDays, ArrowUpDown, Minus, Upload, Link2, Users as Users2, Play, RefreshCw, Megaphone } from "lucide-react";
 import { TYPE } from "./features/ui/type-scale.js";
+import { TEXT_SCALES, TEXT_SCALE_KEY, applyTextScale, normalizeTextScale } from "./features/ui/text-scale.js";
 import { overlayZ } from "./features/ui/overlay-stack.js";
 
 const IOS_NATIVE_CAPTURE_ENABLED = String(import.meta.env.VITE_IOS_NATIVE_CAPTURE_ENABLED || "true").trim().toLowerCase() !== "false";
@@ -2669,7 +2670,7 @@ function AuthDiagnosticsPanel({ onClose, onToast }) {
           <button type="button" onClick={copy} className="h-11 rounded-lg text-xs font-extrabold text-white" style={{ backgroundColor: BRAND }}>내용 복사</button>
           <button type="button" onClick={() => { clearAuthDiagnostics(); refresh(); }} className="h-11 rounded-lg text-xs font-extrabold" style={{ backgroundColor: CARD, color: BAD, border: `1px solid ${LINE}` }}>기록 비우기</button>
         </div>
-        <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>단계·오류 코드·소요 시간만 기록합니다. 이메일·비밀번호·토큰은 저장하지 않습니다.</p>
+        <div className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>단계·오류 코드·소요 시간만 기록합니다.<MoreInfo>이메일·비밀번호·토큰은 저장하지 않습니다.</MoreInfo></div>
       </div>
     </div>
   );
@@ -2921,9 +2922,7 @@ function AuthScreen({ accounts, onLogin, onSignup, onToast }) {
                     가입된 이메일이면 재설정 링크를 보냈어요. 메일이 안 오면 스팸함을 확인하세요.
                   </p>
                 </div>
-                <p className="text-caption leading-relaxed" style={{ color: SUB }}>
-                  링크는 브라우저에서 열립니다. 새 비밀번호를 정한 뒤 이 화면으로 돌아와 로그인해 주세요.
-                </p>
+                <div className="text-caption leading-relaxed" style={{ color: SUB }}>링크는 브라우저에서 열립니다.<MoreInfo>새 비밀번호를 정한 뒤 이 화면으로 돌아와 로그인해 주세요.</MoreInfo></div>
                 <button type="button" onClick={() => setResetOpen(false)}
                   className="h-12 w-full text-sm font-bold" style={{ borderRadius: 8, backgroundColor: CANVAS, color: INK2 }}>닫기</button>
               </>
@@ -3424,9 +3423,7 @@ function SchedSettleBlock({ s, members, canSettle, settled, settledElsewhere = f
         <>
           <p className="text-xs font-extrabold" style={{ color: BAD }}>차감이 한 건도 나가지 않았습니다</p>
           <SchedSettleSkips s={s} members={members} />
-          <p className="mt-1.5 text-xs leading-relaxed" style={{ color: INK2 }}>
-            회원권이 아직 차감되지 않아 이 수업은 급여에 들어가지 않습니다. 원인을 고친 뒤 다시 확정해 주세요.
-          </p>
+          <div className="mt-1.5 text-xs leading-relaxed" style={{ color: INK2 }}>회원권이 아직 차감되지 않아 이 수업은 급여에 들어가지 않습니다.<MoreInfo>원인을 고친 뒤 다시 확정해 주세요.</MoreInfo></div>
         </>
       ) : null}
       {/* 아직 시작하지 않은 수업은 서버가 받지 않는다 -- occurredAt 이 미래가
@@ -3644,7 +3641,7 @@ function ScheduleColorSettings({ scheduleColors, onChange }) {
     <section style={sectionStyle}>
       <div className="mb-3">
         <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>수업 유형 색</h2>
-        <p style={{ marginTop: 3, fontSize: TYPE.caption, lineHeight: 1.45, color: SUB }}>일정표 카드의 옅은 배경과 왼쪽 띠에 쓰는 색입니다. 색만으로 구분하지 않도록 카드 안 약자(개 · 듀 · 그 · 상 · 휴)는 항상 함께 표시됩니다.</p>
+        <div style={{ marginTop: 3, fontSize: TYPE.caption, lineHeight: 1.45, color: SUB }}>일정표 카드의 옅은 배경과 왼쪽 띠에 쓰는 색입니다.<MoreInfo>색만으로 구분하지 않도록 카드 안 약자(개 · 듀 · 그 · 상 · 휴)는 항상 함께 표시됩니다.</MoreInfo></div>
       </div>
       <div data-schedule-color-list style={{ borderTop: `1px solid ${LINE}` }}>
         {LESSON_TYPES.map((type) => {
@@ -5477,9 +5474,7 @@ function ScheduleForm({ onRepeatNextWeek = null, draftAccountId, memberCancelAck
                         })}
                       </div>
                       {activeAttendee.careGrade ? (
-                        <p className="mt-1 text-caption leading-relaxed" style={{ color: INK2 }}>
-                          확정하면 PT 1회와 디오사 1회가 함께 빠집니다. 디오사 회원권이 없으면 둘 다 빠지지 않습니다.
-                        </p>
+                        <div className="mt-1 text-caption leading-relaxed" style={{ color: INK2 }}>확정하면 PT 1회와 디오사 1회가 함께 빠집니다.<MoreInfo>디오사 회원권이 없으면 둘 다 빠지지 않습니다.</MoreInfo></div>
                       ) : null}
                     </div>
                   ) : null}
@@ -5727,7 +5722,7 @@ function ScheduleForm({ onRepeatNextWeek = null, draftAccountId, memberCancelAck
                     <div className="lm-fade-up mb-2">
                       <p className="text-xs font-extrabold" style={{ color: BAD }}>차감이 한 건도 나가지 않았습니다</p>
                       <SchedSettleSkips s={draft} members={members} />
-                      <p className="mt-1 text-xs leading-relaxed" style={{ color: INK2 }}>회원권이 아직 차감되지 않아 이 수업은 급여에 들어가지 않습니다. 원인을 고친 뒤 다시 확정해 주세요.</p>
+                      <div className="mt-1 text-xs leading-relaxed" style={{ color: INK2 }}>회원권이 아직 차감되지 않아 이 수업은 급여에 들어가지 않습니다.<MoreInfo>원인을 고친 뒤 다시 확정해 주세요.</MoreInfo></div>
                     </div>
                   ) : null}
                   <button type="button" data-lesson-confirm={confirmBar.action} disabled={confirmDisabled} onClick={pressConfirmBar}
@@ -5974,7 +5969,7 @@ export function ScheduleQueueSheet({ draftAccountId, queue, members, returnFocus
           {onDismissAll && visibleTotal > 0 && (confirmClear ? (
             <div data-queue-clear-confirm className="rounded-xl px-3 py-3" style={{ backgroundColor: CANVAS, border: `1px solid ${LINE}` }}>
               <p className="text-sm font-extrabold" style={{ color: INK }}>확인할 수업 {visibleTotal}건을 목록에서 지울까요?</p>
-              <p className="mt-1 text-xs leading-relaxed" style={{ color: SUB }}>목록에서만 사라져요. 출석 · 확정 · 기록은 처리되지 않은 채 일정에 그대로 남아요. 이 기기에만 적용돼요.</p>
+              <div className="mt-1 text-xs leading-relaxed" style={{ color: SUB }}>목록에서만 사라져요.<MoreInfo>출석 · 확정 · 기록은 처리되지 않은 채 일정에 그대로 남아요. 이 기기에만 적용돼요.</MoreInfo></div>
               <div className="mt-2 flex gap-2">
                 <button type="button" onClick={() => setConfirmClear(false)} className="h-10 flex-1 rounded-lg text-xs font-extrabold" style={{ backgroundColor: CARD, color: SUB }}>그만두기</button>
                 <button type="button" data-queue-clear-go onClick={() => { setConfirmClear(false); onDismissAll(); }} className="h-10 flex-1 rounded-lg text-xs font-extrabold text-white" style={{ backgroundColor: INK }}>목록에서 지우기</button>
@@ -7585,10 +7580,10 @@ function UnlinkedMembersSheet({ members, candidates, locations = [], onUpload, o
                 </div>
               ) : null}
               {!open && onUpload && !readiness.ready ? (
-                <p className="mt-1.5" style={{ fontSize: TYPE.caption, color: SUB }}>연락처가 없어 올릴 수 없어요. 회원 상세에서 연락처를 넣거나 기존 회원과 이어 주세요.</p>
+                <div className="mt-1.5" style={{ fontSize: TYPE.caption, color: SUB }}>연락처가 없어 올릴 수 없어요.<MoreInfo>회원 상세에서 연락처를 넣거나 기존 회원과 이어 주세요.</MoreInfo></div>
               ) : null}
               {!open && !onUpload ? (
-                <p className="mt-1.5" style={{ fontSize: TYPE.caption, color: SUB }}>센터 명부에 올리는 것은 대표 · 매니저가 해요. 같은 분이 센터에 있으면 이어 주세요.</p>
+                <div className="mt-1.5" style={{ fontSize: TYPE.caption, color: SUB }}>센터 명부에 올리는 것은 대표 · 매니저가 해요.<MoreInfo>같은 분이 센터에 있으면 이어 주세요.</MoreInfo></div>
               ) : null}
               {open && working.action === "upload" ? (
                 <div className="mt-2 space-y-2">
@@ -8472,7 +8467,7 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
             )}
             {canViewSettlement && !organizationMode && <div className="mt-2 flex items-center gap-2" style={{ padding: "8px 9px", borderRadius: 8, backgroundColor: CARD }}><span className="min-w-0 flex-1"><span className="block" style={{ fontSize: TYPE.caption, color: SUB }}>강사 정산 단가</span><span className="block text-xs font-bold tabular-nums" style={{ color: INK }}>₩{won(settlementUnit)}{Number(member.payRate) > 0 ? "" : " · 센터 기본"}</span></span><button type="button" onClick={openRate} style={{ fontSize: TYPE.caption, fontWeight: 700, color: BRAND }}>단가 수정</button></div>}
             {/* 회당 금액 설명은 기기 이용권(개인 모드) 화면에만 -- 센터 회원권 카드에는 그 숫자가 없다. */}
-            {!passCards && <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.45, color: SUB }}>회원 회당 금액은 총 결제액을 정규 유료 횟수로 나눕니다. 할인은 결제액에 반영하고 서비스 횟수는 제외합니다.</p>}
+            {!passCards && <div className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.45, color: SUB }}>회원 회당 금액은 총 결제액을 정규 유료 횟수로 나눕니다.<MoreInfo>할인은 결제액에 반영하고 서비스 횟수는 제외합니다.</MoreInfo></div>}
             {/* 센터 소속이면 이 버튼을 내지 않는다.
 
                 이 카드의 잔여·만료일·이용권 이름은 **센터 회원권에서 온다**
@@ -8583,7 +8578,7 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
       )}{sheet === "record" && <VoiceNote key={lessonRecordSessionKey(member.id, linkLessonId || null)} memberId={member.id} memberName={member.name || "회원"} duetPartner={duetPartnerOf(member)} lessonId={linkLessonId || undefined} savedNote={linkLessonId ? voiceNoteFor(member.notes, linkLessonId) : null} onClose={() => setSheet(null)} onDeferred={() => setSheet(null)} onDraftChange={(text, meta, options) => onSaveNote("개인레슨", text, meta, { ...(options || {}), lessonId: linkLessonId || null })} onApply={(text, meta) => onSaveNote("개인레슨", text, meta, { confirmed: true, upsert: true, lessonId: linkLessonId || null })} />}{sheet === "memo" && <><button type="button" aria-pressed={memoImportant} onClick={() => setMemoImportant((value) => !value)} className="flex h-10 w-full items-center gap-2 px-3" style={{ borderRadius: 8, backgroundColor: memoImportant ? WARN_S : CANVAS, color: memoImportant ? WARN : SUB, fontSize: TYPE.caption, fontWeight: 700 }}><Star size={14} fill={memoImportant ? "currentColor" : "none"} />중요 메모로 상단 고정</button><textarea autoFocus rows={5} value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="내용을 입력하세요" className={`${inputCls} h-auto resize-none py-3`} />{saveError && <p role="alert" style={{ fontSize: TYPE.caption, color: BAD }}>{saveError}</p>}<button type="button" aria-busy={saving === sheet} disabled={!memo.trim() || saving === sheet} onClick={commitNote} className="w-full text-sm font-semibold text-white disabled:opacity-40" style={{ height: 48, borderRadius: 8, backgroundColor: BRAND }}>{saving === sheet ? "저장 중…" : "저장"}</button></>}</div></Sheet>}
       {sheet === "record-review" && reviewDraft && <Sheet title="AI 수업기록 확인" sub="확인은 선택입니다. 정리된 기록은 이미 저장되어 있어요." onClose={() => setSheet(null)}><div className="space-y-3"><div className="grid grid-cols-2 gap-2">{[{ k: "didToday", l: "오늘 수업" }, { k: "observations", l: "변화" }, { k: "responses", l: "회원 반응" }, { k: "nextFocus", l: "다음 확인" }].map((field) => <div key={field.k} className="rounded-xl p-3" style={{ backgroundColor: CANVAS }}><p className="text-caption font-extrabold" style={{ color: SUB }}>{field.l}</p>{reviewEditing ? <textarea rows={2} aria-label={`${field.l} 수정`} value={structuredFieldText(reviewDraft, field.k)} onChange={(event) => setReviewDraft((current) => editStructuredField(current, field.k, event.target.value))} className={`${inputCls} mt-1 h-auto resize-none py-2 text-xs`} /> : <p className="mt-1 text-xs font-bold leading-relaxed" style={{ color: INK2 }}>{prepText(reviewDraft[field.k], "기록 없음")}</p>}</div>)}</div><div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => setReviewEditing((value) => !value)} className="h-12 rounded-xl text-sm font-extrabold" style={{ backgroundColor: CANVAS, color: BRAND_D }}>{reviewEditing ? "수정 닫기" : "수정"}</button><button type="button" onClick={confirmRecordReview} className="h-12 rounded-xl text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>확인</button></div></div></Sheet>}
       {sheet === "consult-points" && <Sheet title="상담 때 꺼낼 이야기 · 초안" onClose={() => setSheet(null)}><div className="space-y-2" data-consult-points>
-        <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>기록된 사실로만 만든 초안입니다. 효과를 약속하거나 가격 이야기는 넣지 않습니다. 고쳐서 상담 메모로 저장하세요.</p>
+        <div style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>기록된 사실로만 만든 초안입니다.<MoreInfo>효과를 약속하거나 가격 이야기는 넣지 않습니다. 고쳐서 상담 메모로 저장하세요.</MoreInfo></div>
         {consult.busy ? <p style={{ fontSize: TYPE.caption, color: SUB }}>만드는 중…</p> : null}
         {consult.message ? <p role="status" style={{ fontSize: TYPE.caption, color: WARN }}>{consult.message}</p> : null}
         {(consult.points || []).map((point, index) => (
@@ -17518,7 +17513,7 @@ function SyncDuplicatesSheet({ pairs, schedule, members, onDeleteLocal, onKeep, 
           return (
             <div key={pair.localId} className="rounded-xl p-3" style={{ backgroundColor: CANVAS }}>
               <p className="text-sm font-bold" style={{ color: INK }}>{local.date} {local.start} · {attendeesOf(local).map((attendee) => nameOf(attendee.memberId)).join(", ")}</p>
-              <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>이 기기의 것을 지우면 다른 기기에서 넣은 일정 하나만 남아요. 이 기기 것의 메모는 함께 지워집니다.</p>
+              <div className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>이 기기의 것을 지우면 다른 기기에서 넣은 일정 하나만 남아요.<MoreInfo>이 기기 것의 메모는 함께 지워집니다.</MoreInfo></div>
               <div className="mt-2 flex gap-2">
                 <button type="button" onClick={() => onKeep(pair.localId)} className="h-9 flex-1 font-bold" style={{ borderRadius: 8, backgroundColor: CARD, color: SUB, fontSize: TYPE.caption }}>둘 다 둔다</button>
                 <button type="button" onClick={() => onDeleteLocal(pair.localId)} className="h-9 flex-1 font-bold" style={{ borderRadius: 8, backgroundColor: BAD_S, color: BAD, fontSize: TYPE.caption }}>이 기기 것 지우기</button>
@@ -17566,9 +17561,7 @@ function CloudBackupCard({ status, onEnablePhotos, onRetry, onRestorePrevious, o
           <button type="button" onClick={onSnapshot} disabled={snapshotBusy}
             className="mt-3 h-11 w-full rounded-lg text-sm font-bold disabled:opacity-50"
             style={{ backgroundColor: CANVAS, color: INK }}>{snapshotBusy ? "스냅샷 남기는 중" : "지금 스냅샷 남기기"}</button>
-          <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-            이 기기의 기록 · 일정 · 설정을 한 벌 따로 보관합니다. 사진 원본은 빼고 사진 목록만 담습니다.
-          </p>
+          <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>이 기기의 기록 · 일정 · 설정을 한 벌 따로 보관합니다.<MoreInfo>사진 원본은 빼고 사진 목록만 담습니다.</MoreInfo></div>
         </>
       ) : null}
       {onRestorePrevious ? (
@@ -17576,9 +17569,7 @@ function CloudBackupCard({ status, onEnablePhotos, onRetry, onRestorePrevious, o
           <button type="button" onClick={onRestorePrevious}
             className="mt-3 h-11 w-full rounded-lg text-sm font-bold"
             style={{ backgroundColor: CANVAS, color: BRAND_D }}>이전 폰 기록 불러오기</button>
-          <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-            수업기록 원문·사진 구성·설정을 되살립니다. 회원과 회원권은 센터 서버에 있어 영향이 없습니다.
-          </p>
+          <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>수업기록 원문·사진 구성·설정을 되살립니다.<MoreInfo>회원과 회원권은 센터 서버에 있어 영향이 없습니다.</MoreInfo></div>
         </>
       ) : null}
     </Card>
@@ -17702,7 +17693,7 @@ function SettingsTab({ db, photos, account, savedAt, demoMode, onChangeSettings,
         {demoMode && (
           <div className="mt-3 rounded-xl px-3 py-2.5" style={{ backgroundColor: WARN_S, border: `1px solid ${WARN}` }}>
             <p className="text-xs font-extrabold" style={{ color: WARN }}>개발·데모 데이터 사용 중</p>
-            <p className="mt-0.5 text-xs" style={{ color: INK2 }}>Firebase를 사용하지 않는 환경에서 생성된 예시 회원과 일정입니다. 실제 운영 데이터가 아닙니다.</p>
+            <div className="mt-0.5 text-xs" style={{ color: INK2 }}>Firebase를 사용하지 않는 환경에서 생성된 예시 회원과 일정입니다.<MoreInfo>실제 운영 데이터가 아닙니다.</MoreInfo></div>
           </div>
         )}
         <div className="mt-3 flex flex-wrap gap-2">
@@ -17728,15 +17719,13 @@ function SettingsTab({ db, photos, account, savedAt, demoMode, onChangeSettings,
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: CANVAS }}><Smartphone size={14} style={{ color: SUB }} /></span>
           <h3 className="font-extrabold" style={{ color: INK }}>개인정보 안내</h3>
         </div>
-        <p className="mt-2.5 text-xs leading-relaxed" style={{ color: INK2 }}>로그인 정보와 회원·수업 기록은 본인 계정 백업에 포함됩니다. 수업 메모·상담 메모·회원 목표는 입력한 기기에 저장되며 다른 기기·센터·회원 앱에는 보이지 않습니다. 음성은 기록 정리를 위해 서버로 전송된 뒤 즉시 삭제되며 보관하지 않습니다. 체형 사진은 이 기기에만 저장됩니다.</p>
+        <div className="mt-2.5 text-xs leading-relaxed" style={{ color: INK2 }}>로그인 정보와 회원·수업 기록은 본인 계정 백업에 포함됩니다.<MoreInfo>수업 메모·상담 메모·회원 목표는 입력한 기기에 저장되며 다른 기기·센터·회원 앱에는 보이지 않습니다. 음성은 기록 정리를 위해 서버로 전송된 뒤 즉시 삭제되며 보관하지 않습니다. 체형 사진은 이 기기에만 저장됩니다.</MoreInfo></div>
         <p className="mt-1.5 text-xs leading-relaxed" style={{ color: INK2 }}>
           {fbReady
             ? <>새 기기에서 기존 데이터가 발견되면 먼저 복원 여부를 확인합니다. 사진 백업을 켜지 않았다면 사진은 복원되지 않으므로 JSON 백업 파일도 함께 보관해 주세요.</>
             : <>그래서 기기를 잃어버리거나 앱을 지우면 <b style={{ color: INK }}>되살릴 수 없습니다.</b> 위 '회원 인계 · DB 넘기기'에서 정기적으로 백업해 두세요.</>}
         </p>
-        <p className="mt-1.5 text-xs leading-relaxed" style={{ color: INK2 }}>
-          회원 사진은 회원 동의를 받은 뒤 촬영해 주세요. 회원이 삭제를 요청하면 이 앱에서 그 회원을 삭제하는 것으로 사진까지 함께 지워집니다.
-        </p>
+        <div className="mt-1.5 text-xs leading-relaxed" style={{ color: INK2 }}>회원 사진은 회원 동의를 받은 뒤 촬영해 주세요.<MoreInfo>회원이 삭제를 요청하면 이 앱에서 그 회원을 삭제하는 것으로 사진까지 함께 지워집니다.</MoreInfo></div>
         {inApp() && !(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Share) && (
           <div className="mt-3 rounded-2xl p-3" style={{ backgroundColor: WARN_S }}>
             <p className="text-xs font-extrabold" style={{ color: WARN }}>사진 저장 · 공유가 막혀 있습니다</p>
@@ -17887,7 +17876,7 @@ function PayCheckCard({ month, check, errorCode = "", busy = false, nameOfInstru
         {check.scope?.noLedgerPasses ? <p style={{ fontSize: TYPE.caption, color: SUB }} data-pay-check-no-ledger>원장 기록이 없는 회원권 {check.scope.noLedgerPasses}개(앱 이전에 만든 옛 회원권)는 남은 횟수 검산에서 뺐어요 -- 이 달에 쓴 적이 없어 급여와 상관없어요.</p> : null}
         {noSchedule.length ? <p style={{ fontSize: TYPE.caption, color: SUB }} data-pay-check-no-schedule>이 달 서버 일정이 하나도 없는 강사 {noSchedule.length}명({noSchedule.slice(0, 3).map(nameOfInstructor).join(", ")}{noSchedule.length > 3 ? " …" : ""}) -- 이 강사의 미처리 수업은 이 점검으로 볼 수 없어요.</p> : null}
         {check.hiddenWarns ? <p style={{ fontSize: TYPE.caption, color: SUB }}>확인 항목이 많아 {check.hiddenWarns}건은 목록에 없어요 (전체 {check.total}건). 차단 항목은 모두 보여요 -- 확인 항목은 확정을 막지 않아요.</p> : null}
-        <p style={{ fontSize: TYPE.caption, color: FAINT }}>차단은 급여 확정을 막고, 확인은 막지 않아요. 확정할 때 서버가 그 달을 다시 점검해요.</p>
+        <div style={{ fontSize: TYPE.caption, color: FAINT }}>차단은 급여 확정을 막고, 확인은 막지 않아요.<MoreInfo>확정할 때 서버가 그 달을 다시 점검해요.</MoreInfo></div>
       </div>
       <div className="mt-2 flex flex-wrap gap-2">
         {items.length ? <button type="button" onClick={() => setOpen(!open)} className="h-9 px-3 font-bold" style={{ borderRadius: 8, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }} data-pay-check-open>{open ? "접기" : "내용 확인"}</button> : null}
@@ -18478,9 +18467,7 @@ function InstructorPayDetail({
                     </button>
                   ))}
                 </section>
-                <p className="mt-2 px-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-                  정정된 수업도 기록에서 지우지 않습니다. 금액이 이상하면 수업 날짜와 회원 이름을 대표님께 알려 주세요.
-                </p>
+                <div className="mt-2 px-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>정정된 수업도 기록에서 지우지 않습니다.<MoreInfo>금액이 이상하면 수업 날짜와 회원 이름을 대표님께 알려 주세요.</MoreInfo></div>
               </>
             ) : null}
 
@@ -18671,9 +18658,7 @@ function AttendanceCheck({
   if (locked) return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>소속을 확인하지 못했습니다</h2>
-      <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        네트워크 문제로 소속 정보를 읽지 못했습니다. 엉뚱한 회원권이 차감되지 않도록 이 화면을 잠급니다.
-      </p>
+      <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>네트워크 문제로 소속 정보를 읽지 못했습니다.<MoreInfo>엉뚱한 회원권이 차감되지 않도록 이 화면을 잠급니다.</MoreInfo></div>
       <button type="button" onClick={() => onRetryOrganization?.()} className="mt-3 h-11 w-full font-bold"
         style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>다시 시도</button>
     </section>
@@ -19382,9 +19367,7 @@ function PassIssue({
   if (locked) return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>소속을 확인하지 못했습니다</h2>
-      <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        네트워크 문제로 소속 정보를 읽지 못했습니다. 잘못된 센터에 회원권이 쌓이지 않도록 이 화면을 잠급니다.
-      </p>
+      <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>네트워크 문제로 소속 정보를 읽지 못했습니다.<MoreInfo>잘못된 센터에 회원권이 쌓이지 않도록 이 화면을 잠급니다.</MoreInfo></div>
       <button type="button" onClick={() => onRetryOrganization?.()} className="mt-3 h-11 w-full font-bold"
         style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>다시 시도</button>
     </section>
@@ -20281,9 +20264,7 @@ function InstructorHandoverScreen({
     return (
       <section style={sectionStyle}>
         <p className="text-xs font-bold" style={{ color: BAD }}>센터 자료를 불러오지 못했습니다 (코드 {loadError})</p>
-        <p className="mt-1 text-xs" style={{ color: INK2 }}>
-          목록이 비어 보이는 것과 못 읽은 것은 다릅니다 — 이 상태로는 넘길 것이 없는지 알 수 없습니다.
-        </p>
+        <div className="mt-1 text-xs" style={{ color: INK2 }}>목록이 비어 보이는 것과 못 읽은 것은 다릅니다<MoreInfo>이 상태로는 넘길 것이 없는지 알 수 없습니다.</MoreInfo></div>
         <button type="button" onClick={() => { setRevision((value) => value + 1); onRetryOrganization?.(); }}
           className="mt-2 h-9 px-3 font-extrabold"
           style={{ borderRadius: 8, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>다시 시도</button>
@@ -20295,9 +20276,7 @@ function InstructorHandoverScreen({
     <div className="space-y-2">
       <section style={sectionStyle}>
         <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>그만두는 강사</h2>
-        <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-          고르면 그 강사가 맡은 회원권이 모두 나옵니다. 잔여가 남아 있고 만료되지 않은 것만입니다 — 끝난 회원권의 지난 수업료는 그대로 그 강사의 급여로 남습니다.
-        </p>
+        <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>고르면 그 강사가 맡은 회원권이 모두 나옵니다.<MoreInfo>잔여가 남아 있고 만료되지 않은 것만입니다 — 끝난 회원권의 지난 수업료는 그대로 그 강사의 급여로 남습니다.</MoreInfo></div>
         {loading ? (
           <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p>
         ) : (
@@ -20332,9 +20311,7 @@ function InstructorHandoverScreen({
                       {row.clientIds?.map(nameOf).filter(Boolean).join(" · ") || row.passId} — 코드 {row.errorCode}
                     </p>
                   ))}
-                  <p className="mt-1" style={{ fontSize: TYPE.caption, color: INK2 }}>
-                    막힌 장은 그대로 남아 있습니다. 위에서 그 강사를 다시 골라 남은 것만 넘기면 됩니다.
-                  </p>
+                  <div className="mt-1" style={{ fontSize: TYPE.caption, color: INK2 }}>막힌 장은 그대로 남아 있습니다.<MoreInfo>위에서 그 강사를 다시 골라 남은 것만 넘기면 됩니다.</MoreInfo></div>
                 </div>
               ) : null}
               {result.revoked ? (
@@ -20766,9 +20743,7 @@ function InstructorAdmin({
   if (locked) return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>소속을 확인하지 못했습니다</h2>
-      <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        네트워크 문제로 소속 정보를 읽지 못했습니다. 잘못된 센터의 강사를 건드리지 않도록 이 화면을 잠급니다.
-      </p>
+      <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>네트워크 문제로 소속 정보를 읽지 못했습니다.<MoreInfo>잘못된 센터의 강사를 건드리지 않도록 이 화면을 잠급니다.</MoreInfo></div>
       <button type="button" onClick={() => onRetryOrganization?.()} className="mt-3 h-11 w-full font-bold"
         style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>다시 시도</button>
     </section>
@@ -20909,9 +20884,7 @@ function InstructorAdmin({
               ))}
             </div>
             {draft.role === ROLES.MANAGER ? (
-              <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-                회원권 상품 만들기 · 회원권 발급 · 회원 등록을 할 수 있습니다. 급여 집계와 강사 관리는 보이지 않습니다.
-              </p>
+              <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>회원권 상품 만들기 · 회원권 발급 · 회원 등록을 할 수 있습니다.<MoreInfo>급여 집계와 강사 관리는 보이지 않습니다.</MoreInfo></div>
             ) : null}
           </Field>
           {draft.role === ROLES.MANAGER ? null : (
@@ -20919,9 +20892,7 @@ function InstructorAdmin({
               {/* 부원장은 여기서 고르지 않는다. 그 지정은 급여 판정을 바꾸는 일이라
                   이력이 함께 남아야 하고, 그 문은 추가가 아니라 수정 쪽에 있다. */}
               <TitlePicker title={draft.title} deputy={false} allowDeputy={false} onPick={pickTitle} />
-              <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-                부원장 지정과 풀방금액은 추가한 뒤 수정에서 정합니다 — 변경 이력이 함께 남습니다.
-              </p>
+              <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>부원장 지정과 풀방금액은 추가한 뒤 수정에서 정합니다<MoreInfo>변경 이력이 함께 남습니다.</MoreInfo></div>
             </Field>
           )}
           {locationPicker}
@@ -20956,9 +20927,7 @@ function InstructorAdmin({
           {editing.displayName || editing.userId}
         </h2>
         {emails[editing.userId] ? <p data-member-email style={{ fontSize: TYPE.caption, color: SUB }}>{emails[editing.userId]}</p> : null}
-        <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-          단가를 바꾸면 이후 차감분부터 적용됩니다. 이미 기록된 수업의 급여는 바뀌지 않습니다.
-        </p>
+        <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>단가를 바꾸면 이후 차감분부터 적용됩니다.<MoreInfo>이미 기록된 수업의 급여는 바뀌지 않습니다.</MoreInfo></div>
         <form onSubmit={save} className="mt-3 space-y-3">
           <Field label="이름">
             <input value={draft.displayName} className={inputCls} placeholder="예) 박서연"
@@ -21073,9 +21042,7 @@ function InstructorAdmin({
             대표가 없어지고, 되돌릴 문이 아무 데도 없다. */}
         {self ? null : (
           <div className="mt-4" style={{ borderTop: `1px solid ${LINE}`, paddingTop: 12 }}>
-            <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-              퇴사해도 이 강사가 한 수업과 급여 기록은 그대로 남습니다. 새 회원권을 맡길 수 없게 될 뿐입니다.
-            </p>
+            <div style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>퇴사해도 이 강사가 한 수업과 급여 기록은 그대로 남습니다.<MoreInfo>새 회원권을 맡길 수 없게 될 뿐입니다.</MoreInfo></div>
             <button type="button" disabled={saving}
               onClick={() => changeStatus(active ? MEMBERSHIP_STATUS.REVOKED : MEMBERSHIP_STATUS.ACTIVE)}
               className="mt-2 h-11 w-full font-bold" style={{
@@ -21949,9 +21916,7 @@ function PassTransferSheet({
       ) : null}
       {error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: BAD }}>{error}</p> : null}
 
-      <p className="mt-3" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        넘긴 회차는 되돌릴 수 없습니다. 원본에서 빠진 기록과 새 회원권이 모두 남습니다.
-      </p>
+      <div className="mt-3" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>넘긴 회차는 되돌릴 수 없습니다.<MoreInfo>원본에서 빠진 기록과 새 회원권이 모두 남습니다.</MoreInfo></div>
       <div className="mt-3 flex gap-2">
         <button type="button" onClick={onCancel} className="h-11 flex-1 font-bold"
           style={{ borderRadius: 10, backgroundColor: CANVAS, color: SUB, fontSize: TYPE.caption }}>취소</button>
@@ -22054,13 +22019,8 @@ function PassSessionUpSheet({
   return (
     <section data-pass-session-up style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>세션업</h2>
-      <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        이 회원권의 회차와 계약 금액을 함께 늘립니다. 새 회원권을 만들지 않으므로
-        차감도 누적도 하나로 이어집니다.
-      </p>
-      <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        이미 확정된 차감은 그때의 단가 그대로입니다. 새 회당 금액은 앞으로의 수업부터 적용됩니다.
-      </p>
+      <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>이 회원권의 회차와 계약 금액을 함께 늘립니다.<MoreInfo>새 회원권을 만들지 않으므로 차감도 누적도 하나로 이어집니다.</MoreInfo></div>
+      <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>이미 확정된 차감은 그때의 단가 그대로입니다.<MoreInfo>새 회당 금액은 앞으로의 수업부터 적용됩니다.</MoreInfo></div>
 
       {/* ── 기간 ────────────────────────────────────────────────────────
           열려 있으면 몇 회 남았는지, 닫혔으면 왜 닫혔고 누가 열 수 있는지.
@@ -22170,9 +22130,7 @@ function PassSessionUpSheet({
       ) : null}
       {error ? <p role="alert" className="mt-2" style={{ fontSize: TYPE.caption, color: BAD }}>{error}</p> : null}
 
-      <p className="mt-3" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        늘린 기록은 이력에 남고 되돌릴 수 없습니다. 잘못 넣었다면 잔여 조정으로 맞춰 주세요.
-      </p>
+      <div className="mt-3" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>늘린 기록은 이력에 남고 되돌릴 수 없습니다.<MoreInfo>잘못 넣었다면 잔여 조정으로 맞춰 주세요.</MoreInfo></div>
       <div className="mt-3 flex gap-2">
         <button type="button" onClick={onCancel} className="h-11 flex-1 font-bold"
           style={{ borderRadius: 10, backgroundColor: CANVAS, color: SUB, fontSize: TYPE.caption }}>취소</button>
@@ -22381,9 +22339,7 @@ function MemberCancelGrant({ organization, client, passes = [], currentUserId = 
   if (!on) {
     if (!ownerLevel || organization?.isLegacy || !clientId) return null;
     return (
-      <p className="mt-1.5" data-member-cancel-grant-off style={{ fontSize: TYPE.caption, color: SUB }}>
-        앱 취소 횟수 · 꺼짐 — 더보기 → 대표 설정 → 앱 업데이트 · 운영 스위치 → "회원 앱 수업 취소" 에서 횟수 · 기간을 저장하면 여기서 추가할 수 있어요
-      </p>
+      <div className="mt-1.5" data-member-cancel-grant-off style={{ fontSize: TYPE.caption, color: SUB }}>앱 취소 횟수 · 꺼짐<MoreInfo>더보기 → 대표 설정 → 앱 업데이트 · 운영 스위치 → "회원 앱 수업 취소" 에서 횟수 · 기간을 저장하면 여기서 추가할 수 있어요</MoreInfo></div>
     );
   }
   const bucket = memberCancelBucketKey({ period: settings.period, at: new Date(), passId: memberCancelActivePassId(passes, clientId) });
@@ -22547,9 +22503,7 @@ function InstructorTotalSection({ organizationId, clientId, passes, nameOfInstru
   return (
     <div className="mt-4" data-instructor-totals>
       <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: SUB }}>급여 기준 누적</p>
-      <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB, lineHeight: 1.5 }}>
-        강사별로 이 회원과 한 수업 수예요. 20회 미만이면 신규 단가로 계산돼요. 고치면 다음 수업부터 적용되고, 이미 확정된 급여는 바뀌지 않아요.
-      </p>
+      <div className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB, lineHeight: 1.5 }}>강사별로 이 회원과 한 수업 수예요.<MoreInfo>20회 미만이면 신규 단가로 계산돼요. 고치면 다음 수업부터 적용되고, 이미 확정된 급여는 바뀌지 않아요.</MoreInfo></div>
       {instructors.map((instructorId) => {
         const row = rows[instructorId];
         return (
@@ -23482,9 +23436,7 @@ function ClientDirectory({
   if (locked) return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>소속을 확인하지 못했습니다</h2>
-      <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        네트워크 문제로 소속 정보를 읽지 못했습니다. 잘못된 센터에 회원이 쌓이지 않도록 이 화면을 잠급니다.
-      </p>
+      <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>네트워크 문제로 소속 정보를 읽지 못했습니다.<MoreInfo>잘못된 센터에 회원이 쌓이지 않도록 이 화면을 잠급니다.</MoreInfo></div>
       <button type="button" onClick={() => onRetryOrganization?.()} className="mt-3 h-11 w-full font-bold"
         style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>다시 시도</button>
     </section>
@@ -23988,9 +23940,7 @@ function ProductCatalog({ organization, currentUserId, store, onRetryOrganizatio
   if (locked) return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>소속을 확인하지 못했습니다</h2>
-      <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        네트워크 문제로 소속 정보를 읽지 못했습니다. 잘못된 센터에 상품이 쌓이지 않도록 이 화면을 잠급니다.
-      </p>
+      <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>네트워크 문제로 소속 정보를 읽지 못했습니다.<MoreInfo>잘못된 센터에 상품이 쌓이지 않도록 이 화면을 잠급니다.</MoreInfo></div>
       <button type="button" onClick={() => onRetryOrganization?.()} className="mt-3 h-11 w-full font-bold"
         style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>다시 시도</button>
     </section>
@@ -24040,9 +23990,7 @@ function ProductCatalog({ organization, currentUserId, store, onRetryOrganizatio
           <Field label="회당 단가 (원)">
             <input inputMode="numeric" value={commaDigits(form.baseUnitPriceWon)} className={inputCls} placeholder="25,000"
               onChange={(e) => setForm({ ...form, baseUnitPriceWon: e.target.value.replace(/\D/g, "") })} />
-            <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-              기타는 표에 단가가 없어 여기서 정합니다. 이 상품으로 발급하면 이 금액이 그대로 쓰입니다.
-            </p>
+            <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>기타는 표에 단가가 없어 여기서 정합니다.<MoreInfo>이 상품으로 발급하면 이 금액이 그대로 쓰입니다.</MoreInfo></div>
           </Field>
         ) : null}
         {formError ? <p style={{ fontSize: TYPE.caption, color: BAD }}>{formError}</p> : null}
@@ -24063,10 +24011,7 @@ function ProductCatalog({ organization, currentUserId, store, onRetryOrganizatio
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>회원권 상품</h2>
-          <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-            조건을 바꾸려면 삭제한 뒤 새 상품을 추가합니다. 삭제해도 이미 발급된
-            회원권은 그대로입니다.
-          </p>
+          <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>조건을 바꾸려면 삭제한 뒤 새 상품을 추가합니다.<MoreInfo>삭제해도 이미 발급된 회원권은 그대로입니다.</MoreInfo></div>
         </div>
         <button type="button" onClick={() => setMode("add")} className="h-9 shrink-0 px-3 font-bold"
           style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>추가</button>
@@ -24539,9 +24484,7 @@ function CenterMigration({
   if (locked) return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>소속을 확인하지 못했습니다</h2>
-      <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        네트워크 문제로 소속 정보를 읽지 못했습니다. 다른 센터에 회원을 올리지 않도록 이 화면을 잠급니다.
-      </p>
+      <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>네트워크 문제로 소속 정보를 읽지 못했습니다.<MoreInfo>다른 센터에 회원을 올리지 않도록 이 화면을 잠급니다.</MoreInfo></div>
       <button type="button" onClick={() => onRetryOrganization?.()} className="mt-3 h-11 w-full font-bold"
         style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>다시 시도</button>
     </section>
@@ -24555,17 +24498,13 @@ function CenterMigration({
     <div className="space-y-3">
       <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
         <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>엑셀 이관</h2>
-        <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-          쓰던 엑셀의 회원과 회원권을 올립니다. 회원을 먼저 올리고, 그 다음 회원권을 올립니다.
-        </p>
+        <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>쓰던 엑셀의 회원과 회원권을 올립니다.<MoreInfo>회원을 먼저 올리고, 그 다음 회원권을 올립니다.</MoreInfo></div>
         <a href={MIGRATION_TEMPLATE_URL} download
           className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 font-bold"
           style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>
           <Download size={14} />양식 내려받기 (엑셀)
         </a>
-        <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-          급여카테고리 · 결제수단 · 인수인계여부는 칸을 눌러 목록에서 고릅니다. 2행의 예시는 지우고 올려 주세요.
-        </p>
+        <div className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>급여카테고리 · 결제수단 · 인수인계여부는 칸을 눌러 목록에서 고릅니다.<MoreInfo>2행의 예시는 지우고 올려 주세요.</MoreInfo></div>
       </section>
 
       <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
@@ -24669,9 +24608,7 @@ function CenterMigration({
             {" · "}실패 <span style={{ fontWeight: 700, color: result.failures.length ? BAD : SUB }}>{result.failures.length}</span>
           </p>
           {result.failures.length > 0 ? (
-            <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-              실패한 행만 고쳐서 다시 올리면 됩니다. 성공한 행은 다시 올려도 두 번 저장되지 않습니다.
-            </p>
+            <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>실패한 행만 고쳐서 다시 올리면 됩니다.<MoreInfo>성공한 행은 다시 올려도 두 번 저장되지 않습니다.</MoreInfo></div>
           ) : null}
           <MigrationFailureList failures={result.failures} />
         </section>
@@ -25086,9 +25023,7 @@ function IssueReport({
   if (locked) return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>소속을 확인하지 못했습니다</h2>
-      <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        네트워크 문제로 소속 정보를 읽지 못했습니다. 다른 센터의 발급을 보지 않도록 이 화면을 잠급니다.
-      </p>
+      <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>네트워크 문제로 소속 정보를 읽지 못했습니다.<MoreInfo>다른 센터의 발급을 보지 않도록 이 화면을 잠급니다.</MoreInfo></div>
       <button type="button" onClick={() => onRetryOrganization?.()} className="mt-3 h-11 w-full font-bold"
         style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>다시 시도</button>
     </section>
@@ -25436,7 +25371,7 @@ function MemberNoticeAdmin({ organization, store = undefined, initialNotice = un
       {loadError ? <p className="rounded-lg px-3 py-2 text-xs font-bold" style={{ backgroundColor: CANVAS, color: BAD }}>지금 띄운 공지를 읽지 못했어요 (코드 {loadError})</p> : null}
       <section style={sectionStyle}>
         <p style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>보니따 앱 공지 팝업</p>
-        <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB, lineHeight: 1.5 }}>회원이 앱을 열면 한 장 떠요. 회원은 [일주일 동안 안 보기] · [닫기] 를 누를 수 있고, 고쳐서 저장하면 다시 떠요.</p>
+        <div className="mt-1" style={{ fontSize: TYPE.caption, color: SUB, lineHeight: 1.5 }}>회원이 앱을 열면 한 장 떠요.<MoreInfo>회원은 [일주일 동안 안 보기] · [닫기] 를 누를 수 있고, 고쳐서 저장하면 다시 떠요.</MoreInfo></div>
         <div className="mt-3 space-y-2">
           <div>
             {draft.image ? (
@@ -25571,10 +25506,7 @@ function MemberAppAdmin({
     <div className="space-y-3">
       <section style={sectionStyle}>
         <p style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }}>회원 앱</p>
-        <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB, lineHeight: 1.6 }}>
-          회원이 자기 번호로 로그인하면 자동으로 이어집니다. 같은 지점에 같은 번호가
-          둘이면 자동으로 잇지 않고 여기로 옵니다 — 대표가 직접 고릅니다.
-        </p>
+        <div className="mt-1" style={{ fontSize: TYPE.caption, color: SUB, lineHeight: 1.6 }}>회원이 자기 번호로 로그인하면 자동으로 이어집니다.<MoreInfo>같은 지점에 같은 번호가 둘이면 자동으로 잇지 않고 여기로 옵니다 — 대표가 직접 고릅니다.</MoreInfo></div>
       </section>
 
       {loading ? (
@@ -25675,10 +25607,7 @@ function MemberAppAdmin({
       {!loading && !loadError ? (
         <section style={sectionStyle}>
           <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: SUB }}>점검</p>
-          <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB, lineHeight: 1.6 }}>
-            회원 화면에 보이는 숫자가 회원권과 맞는지 전수로 대조합니다. 읽기만 하고
-            아무것도 고치지 않습니다.
-          </p>
+          <div className="mt-1" style={{ fontSize: TYPE.caption, color: SUB, lineHeight: 1.6 }}>회원 화면에 보이는 숫자가 회원권과 맞는지 전수로 대조합니다.<MoreInfo>읽기만 하고 아무것도 고치지 않습니다.</MoreInfo></div>
           <button type="button" onClick={check} disabled={checking}
             className="mt-3 h-11 w-full font-bold"
             style={{
@@ -25942,9 +25871,7 @@ function PayrollSummary({
   if (locked) return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>소속을 확인하지 못했습니다</h2>
-      <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        네트워크 문제로 소속 정보를 읽지 못했습니다. 다른 센터의 급여를 보지 않도록 이 화면을 잠급니다.
-      </p>
+      <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>네트워크 문제로 소속 정보를 읽지 못했습니다.<MoreInfo>다른 센터의 급여를 보지 않도록 이 화면을 잠급니다.</MoreInfo></div>
       <button type="button" onClick={() => onRetryOrganization?.()} className="mt-3 h-11 w-full font-bold"
         style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>다시 시도</button>
     </section>
@@ -26222,7 +26149,7 @@ function PayrollSummary({
         </button>
       </div>
       {payGroup.id === "all" && multiLocation ? (
-        <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>지점을 가로지른 합계입니다. 입금은 지점마다 따로예요 -- 강사를 고르면 지점별 명세가 보여요.</p>
+        <div className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>지점을 가로지른 합계입니다.<MoreInfo>입금은 지점마다 따로예요 -- 강사를 고르면 지점별 명세가 보여요.</MoreInfo></div>
       ) : payGroup.id !== "all" ? (
         <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }} data-pay-branch-adjust-note>
           강사를 고르면 오른쪽에서 {payGroup.name} 조정을 넣고 확정 · 보류할 수 있어요. 명세는 지점마다 따로예요 -- {payGroup.name} 금액은 {payGroup.name}에서 입금해요.
@@ -26440,9 +26367,7 @@ function PayrollSummary({
               {multiLocation ? (
                 /* 한 강사가 두 지점에서 수업하면 위에 두 번 나온다. 급여는 한
                    번 주므로 지급할 금액은 이 줄이다. */
-                <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-                  지점을 가로지른 합계입니다. 입금은 지점마다 따로예요 -- 강사를 열면 지점별 명세가 보여요.
-                </p>
+                <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>지점을 가로지른 합계입니다.<MoreInfo>입금은 지점마다 따로예요 -- 강사를 열면 지점별 명세가 보여요.</MoreInfo></div>
               ) : null}
               <div className="mt-1">
                 {allInstructorRows.map((row) => (
@@ -27051,7 +26976,7 @@ function ExpiryReportScreen({
       {renewalOn && renewal.entries ? (
         <section style={sectionStyle} data-cannot-use-up>
           <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>다 못 쓸 회원</h2>
-          <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>최근 4주 출석 속도로 보면 만료 전에 다 쓰지 못할 회원입니다. 홀딩 · 연장 상담에 쓰세요.</p>
+          <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>최근 4주 출석 속도로 보면 만료 전에 다 쓰지 못할 회원입니다.<MoreInfo>홀딩 · 연장 상담에 쓰세요.</MoreInfo></div>
           {cannotUseUp.length ? (
             <div className="mt-2">
               {cannotUseUp.map(({ row, forecast }) => (
@@ -27075,7 +27000,7 @@ function ExpiryReportScreen({
               </button>
             ) : null}
           </div>
-          <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>재등록 ÷ (재등록 + 끊김). 회원권이 끝나고 30일 안에 새 회원권이 나가면 재등록 (다른 강사여도), 30일이 지나도 없으면 끊김. 결정된 달로 셉니다.</p>
+          <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>재등록 ÷ (재등록 + 끊김).<MoreInfo>회원권이 끝나고 30일 안에 새 회원권이 나가면 재등록 (다른 강사여도), 30일이 지나도 없으면 끊김. 결정된 달로 셉니다.</MoreInfo></div>
           {backfill.message ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }} data-renewal-backfill>{backfill.message}</p> : null}
           {[["지점별", ratesByLocation, (key) => renewal.locationNames?.get(key) || key], ["강사별", ratesByInstructor, (key) => instructorName(key) || "이름 모름"]].map(([label, list, nameOf]) => (
             <div key={label} className="mt-2">
@@ -27217,10 +27142,7 @@ function DuetUnmarkedReview({ organization, locationStore, instructorStore, onRe
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>
         듀엣 출석 확인{rows ? ` ${rows.length}건` : ""}
       </h2>
-      <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        최근 60일 확정된 듀엣 중 한 회원이 출석 · 노쇼 · 취소 없이 "예약" 으로 남은 수업입니다.
-        차감은 맞게 나갔습니다. 여기서는 바꾸지 않습니다 — 담당 강사에게 확인해 주세요.
-      </p>
+      <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>최근 60일 확정된 듀엣 중 한 회원이 출석 · 노쇼 · 취소 없이 "예약" 으로 남은 수업입니다.<MoreInfo>차감은 맞게 나갔습니다. 여기서는 바꾸지 않습니다 — 담당 강사에게 확인해 주세요.</MoreInfo></div>
       {error ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: BAD }}>불러오지 못했어요 (코드 {error})</p> : null}
       {!error && !rows ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
       {!error && rows && rows.length === 0 ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>확인할 수업이 없습니다.</p> : null}
@@ -27476,9 +27398,7 @@ export function OwnerMessageAdmin({ organization, noticeStore, onManage, onToast
   return (
     <section data-owner-message-admin style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>이사님 전달사항</h2>
-      <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        강사 앱 · 웹 일정 탭 맨 위에 한 줄로 보입니다. 비워 두면 아무것도 보이지 않습니다. 이사님(대표 계정)만 바꿀 수 있습니다.
-      </p>
+      <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>강사 앱 · 웹 일정 탭 맨 위에 한 줄로 보입니다.<MoreInfo>비워 두면 아무것도 보이지 않습니다. 이사님(대표 계정)만 바꿀 수 있습니다.</MoreInfo></div>
       {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
       {!loading && loadError ? (
         <div className="mt-3">
@@ -27814,18 +27734,14 @@ function NoticePopup({ notice, remaining, onConfirm, onClose }) {
             borderRadius: 10, backgroundColor: BRAND, fontSize: TYPE.body,
           }}>확인했습니다(다시 표시하지 않기)</button>
         {notice.important ? (
-          <p className="text-center" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-            중요 공지는 확인해야 닫힙니다. 확인한 공지는 더보기 → 공지사항에서 다시 볼 수 있습니다.
-          </p>
+          <div className="text-center" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>중요 공지는 확인해야 닫힙니다.<MoreInfo>확인한 공지는 더보기 → 공지사항에서 다시 볼 수 있습니다.</MoreInfo></div>
         ) : (
           <>
             <button type="button" data-notice-later onClick={onClose}
               className="h-11 w-full font-bold" style={{
                 borderRadius: 10, backgroundColor: CANVAS, color: INK, fontSize: TYPE.caption,
               }}>나중에 다시보기</button>
-            <p className="text-center" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-              [나중에 다시보기] 는 다음에 앱을 열 때 다시 보여드립니다. 확인한 공지는 더보기 → 공지사항에서 다시 볼 수 있습니다.
-            </p>
+            <div className="text-center" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>[나중에 다시보기] 는 다음에 앱을 열 때 다시 보여드립니다.<MoreInfo>확인한 공지는 더보기 → 공지사항에서 다시 볼 수 있습니다.</MoreInfo></div>
           </>
         )}
       </div>
@@ -27965,7 +27881,7 @@ function LessonRecordParityAdmin({ organization, instructorStore, onLoad = listL
   return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }} data-lesson-record-parity>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>수업기록 서버 저장 · 비교</h2>
-      <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>켜진 강사의 기기가 하루 한 번 “기기에 확정된 기록 수 · 서버에 올라간 수” 를 맞춰 남깁니다. 차이는 보낼 줄이 다시 채웁니다.</p>
+      <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>켜진 강사의 기기가 하루 한 번 “기기에 확정된 기록 수 · 서버에 올라간 수” 를 맞춰 남깁니다.<MoreInfo>차이는 보낼 줄이 다시 채웁니다.</MoreInfo></div>
       {state.error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{state.error}</p> : null}
       {state.rows === null ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>읽는 중…</p> : null}
       {state.rows && !state.rows.length && !state.error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>아직 비교한 기기가 없습니다.</p> : null}
@@ -28038,7 +27954,7 @@ function MemberSummaryAdmin({ organization, onLoad = listRecentMemberSummaries, 
           {busy === "all" ? "만드는 중…" : "전체 다시 만들기"}
         </button>
       </div>
-      <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>기록이 서버에 쌓일 때마다 요약이 고쳐 쓰입니다. 문장마다 근거 수업 날짜가 붙고, 근거가 맞지 않거나 진단 · 처방 말이 섞인 문장은 서버가 버립니다. 회원 AI 동의가 있는 회원만 만듭니다.</p>
+      <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>기록이 서버에 쌓일 때마다 요약이 고쳐 쓰입니다.<MoreInfo>문장마다 근거 수업 날짜가 붙고, 근거가 맞지 않거나 진단 · 처방 말이 섞인 문장은 서버가 버립니다. 회원 AI 동의가 있는 회원만 만듭니다.</MoreInfo></div>
       {message ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }} data-member-summary-message>{message}</p> : null}
       {state.error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{state.error}</p> : null}
       {state.rows === null ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>읽는 중…</p> : null}
@@ -29128,7 +29044,7 @@ function FlowPtQueueScreen({
       .slice(0, 8);
     return (
       <div className="mt-2 space-y-2" style={{ borderRadius: 10, border: `1px solid ${LINE}`, padding: 10, backgroundColor: CARD }} data-flow-pt-balance-panel>
-        <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>잔금을 받은 회원권을 고르고 받은 금액을 적어 주세요. 회원권의 잔금이 그만큼 줄고, 이 잔금 글은 처리됨으로 넘어가요.</p>
+        <div style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>잔금을 받은 회원권을 고르고 받은 금액을 적어 주세요.<MoreInfo>회원권의 잔금이 그만큼 줄고, 이 잔금 글은 처리됨으로 넘어가요.</MoreInfo></div>
         <input value={balanceQuery} onChange={(event) => setBalanceQuery(event.target.value)} placeholder="회원 이름으로 찾기"
           className="h-10 w-full px-3" style={{ borderRadius: 8, border: `1px solid ${LINE}`, fontSize: TYPE.caption }} aria-label="잔금 회원권 찾기" />
         {balancePasses === null ? <p style={{ fontSize: TYPE.caption, color: SUB }}>읽는 중…</p> : null}
@@ -29199,14 +29115,12 @@ function FlowPtQueueScreen({
       {notice ? <p role="alert" className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{notice}</p> : null}
       {state.rows === null ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>읽는 중…</p> : null}
       {state.rows && !waiting.length && !balances.length && !state.error ? (
-        <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }} data-flow-pt-empty>
-          확인할 PT 등록이 없어요. 처음이라면 대표 설정 → 앱 업데이트 · 운영 스위치 → "플로우 PT 발급 대기" 가 켜져 있는지 봐 주세요.
-        </p>
+        <div className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }} data-flow-pt-empty>확인할 PT 등록이 없어요.<MoreInfo>처음이라면 대표 설정 → 앱 업데이트 · 운영 스위치 → "플로우 PT 발급 대기" 가 켜져 있는지 봐 주세요.</MoreInfo></div>
       ) : null}
       {changedRows.length ? (
         <div className="mt-3 space-y-1.5" style={{ borderRadius: 10, border: `1px solid ${WARN}`, backgroundColor: WARN_S, padding: 10 }} data-flow-pt-changed>
           <p className="font-bold" style={{ fontSize: TYPE.body, color: WARN }}>발급 뒤 플로우 내용이 바뀐 것 {changedRows.length}건</p>
-          <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: INK2 }}>회원권은 따라 바뀌지 않아요. 플로우를 보고 회원권을 고쳐야 하면 대표에게 알려 주세요. 본 것은 [확인함].</p>
+          <div style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: INK2 }}>회원권은 따라 바뀌지 않아요.<MoreInfo>플로우를 보고 회원권을 고쳐야 하면 대표에게 알려 주세요. 본 것은 [확인함].</MoreInfo></div>
           {changedRows.map((row) => (
             <div key={row.id} className="flex items-center gap-2 px-2 py-1.5" style={{ borderRadius: 8, backgroundColor: CARD }} data-flow-pt-changed-row={row.id}>
               <span className="min-w-0 flex-1 truncate" style={{ fontSize: TYPE.caption, color: INK }}>{row.title || "제목 없음"} · {flowPtChangedLabel(row)}</span>
@@ -29309,9 +29223,7 @@ function RadarInterview({ row, onClose, onOpenClient }) {
           </div>
         ))}
       </div>
-      <p className="mt-3" style={{ fontSize: TYPE.caption, lineHeight: 1.6, color: SUB }}>
-        위에서부터 차례로 이야기해요. 숫자는 대화를 시작하는 재료예요 — 강사를 평가하는 점수가 아니에요.
-      </p>
+      <div className="mt-3" style={{ fontSize: TYPE.caption, lineHeight: 1.6, color: SUB }}>위에서부터 차례로 이야기해요.<MoreInfo>숫자는 대화를 시작하는 재료예요 — 강사를 평가하는 점수가 아니에요.</MoreInfo></div>
       {sections.map((section, index) => (
         <div key={section.key} className="mt-4" data-radar-interview-section={section.key}>
           <p className="font-bold" style={{ fontSize: TYPE.body, color: INK }}>{index + 1}. {section.title} <span className="tabular-nums" style={{ color: SUB }}>{section.members.length}명</span></p>
@@ -29682,7 +29594,7 @@ function SalesEntryEditor({ draft, onChange, onSave, onCancel, clients, busy, mo
             onChange={(event) => set({ amount: Number.parseInt(event.target.value.replace(/[^0-9]/g, "") || "0", 10) })} />
         </label>
       </div>
-      <p style={{ fontSize: TYPE.caption, color: FAINT }}>카드 · 이체는 부가세를 뺀 금액(÷1.1), 현금은 그대로. 잔금은 받은 달에 새 줄로.</p>
+      <div style={{ fontSize: TYPE.caption, color: FAINT }}>카드 · 이체는 부가세를 뺀 금액(÷1.1), 현금은 그대로.<MoreInfo>잔금은 받은 달에 새 줄로.</MoreInfo></div>
       {refund ? (
         <label className="block" style={{ fontSize: TYPE.caption, color: SUB }}>환불한 결제의 달 (지난달 결제면 그 달 인센에서 환수돼요)
           <select style={input} value={draft.refundOfMonth || month} onChange={(event) => set({ refundOfMonth: event.target.value === month ? "" : event.target.value })}>
@@ -29979,14 +29891,13 @@ function MySalesScreen({ organization, currentUserId, passStore, clientStore, in
               );
             })}
           </div>
-          {view.locked ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>확정된 달이라 고칠 수 없어요. 고칠 것이 있으면 FC · 대표에게 말해 주세요.</p> : (
+          {view.locked ? <div className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>확정된 달이라 고칠 수 없어요.<MoreInfo>고칠 것이 있으면 FC · 대표에게 말해 주세요.</MoreInfo></div> : (
             <div className="mt-3 flex justify-end">
               <button type="button" disabled={busy || Boolean(draft)} onClick={submit} className="h-10 px-5 font-bold disabled:opacity-40" style={{ borderRadius: 8, backgroundColor: BRAND_D, color: "#fff", fontSize: TYPE.caption }}>{view.status.code === "submitted" ? "다시 제출" : "제출"}</button>
             </div>
           )}
         </>
       ) : null}
-      <FcLessonSection key={month} organization={organization} currentUserId={currentUserId} month={month} initialState={initialState?.fc || null} />
     </section>
   );
 }
@@ -30029,13 +29940,12 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
     if (!organizationId) return;
     setData(null); setError("");
     try {
-      const [members, locations, ledger, passes, clients, fcLessons] = await Promise.all([
+      const [members, locations, ledger, passes, clients] = await Promise.all([
         listMemberships(organizationId, { store: instructorStore }),
         toleratingReadFailure(listLocations(organizationId)),
         toleratingReadFailure(listSalesLedger(organizationId, month)),
         toleratingReadFailure(listPasses(organizationId, { store: passStore })),
         toleratingReadFailure(listClients(organizationId, { store: clientStore })),
-        ownerView ? toleratingReadFailure(listFcLessonMonths(organizationId, month)) : Promise.resolve({ items: [] }),
       ]);
       /* FC 는 맡은 지점 강사만 (규칙 · 서버와 같은 판단: 내 지점이 비었으면 전부, 강사 지점이 비었으면 보임). */
       const mine = scopedLocationIds(organization);
@@ -30063,7 +29973,6 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
         teachers, locations: locations.items, entriesByInstructor,
         monthsByInstructor: new Map(months.map((item) => [String(item.instructorId), item])),
         records: salesRecordsOf({ passes: passes.items, ledger: ledger.items, month }), clients: clients.items,
-        fcInstructorIds: new Set((fcLessons.items || []).filter((item) => (Number(item.done) || 0) + (Number(item.cancel) || 0) > 0).map((item) => String(item.instructorId))),
         warning: ledger.errorCode || passes.errorCode ? `앱 기록을 읽지 못해 대조 근거 · 후보가 비어 있어요 (코드 ${ledger.errorCode || passes.errorCode})` : "",
       });
     } catch (thrown) {
@@ -30074,7 +29983,7 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
   }, [organizationId, month, instructorStore, passStore, clientStore, organization, ownerView, currentUserId]);
   useEffect(() => { if (!initialState) load(); }, [load, initialState]);
   const clientNames = useMemo(() => new Map((data?.clients || []).map((item) => [String(item?.id || "").trim(), String(item?.name || "")])), [data]);
-  const rows = data ? salesBoardRows({ instructors: data.teachers, entriesByInstructor: data.entriesByInstructor, monthsByInstructor: data.monthsByInstructor, month, viewerUid: currentUserId, alsoInclude: data.fcInstructorIds,
+  const rows = data ? salesBoardRows({ instructors: data.teachers, entriesByInstructor: data.entriesByInstructor, monthsByInstructor: data.monthsByInstructor, month, viewerUid: currentUserId, 
     nameOfClient: (id) => clientNames.get(String(id || "").trim()) || "",
     /* 홈 지점 = 강사 관리의 첫 지점 -- 지점 칸이 빈 줄(예전 줄)을 그 지점으로 센다 (2026-12-04, 서버 확정과 같다). */
     homeOf: homeLocationOfMembership }) : [];
@@ -30176,7 +30085,7 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
                   <div className="pb-1.5">
                     {pair.instructor ? <p className="tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>강사: {branchTag(pair.instructor, row)}{pair.instructor.paidOn} · {entryLine(pair.instructor, SALES_KIND_LABELS)}</p> : null}
                     {pair.office ? <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>사무실: {branchTag(pair.office, row)}{pair.office.paidOn} · {entryLine(pair.office, SALES_KIND_LABELS)}</p> : null}
-                    {sides ? <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>강사가 다른 지점 회원을 친 줄이면 강사가 [다른 지점 · 명부에 없는 다른 회원] 으로 고쳐 다시 제출하면 같음이 돼요</p> : null}
+                    {sides ? <MoreInfo label="어떻게 맞추나요?">강사가 다른 지점 회원을 친 줄이면 강사가 [다른 지점 · 명부에 없는 다른 회원] 으로 고쳐 다시 제출하면 같음이 돼요</MoreInfo> : null}
                     {evidence ? <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: FAINT }}>앱 기록: {evidence.label}</p> : null}
                     {pair.office && !row.confirmed ? (
                       <div className="mt-1 flex gap-3">
@@ -30241,8 +30150,6 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
               : !ownerView ? <p style={{ fontSize: TYPE.caption, color: SUB }} data-sales-confirm-hint>{CONFIRM_NOTICE_HINT}</p> : null}
           </div>
         )}
-        <FcLessonBoardSection key={`${row.instructorId}-${month}`} organization={organization} instructorId={row.instructorId} month={month} currentUserId={currentUserId}
-          initialState={initialState?.fcByInstructor?.[row.instructorId] || null} />
       </div>
     );
   };
@@ -30267,7 +30174,6 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
       {!data && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
       {data?.warning ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{data.warning}</p> : null}
       {notice ? <p className="mt-2 font-bold" style={{ fontSize: TYPE.caption, color: notice.tone === "good" ? GOOD : notice.tone === "bad" ? BAD : WARN }} data-sales-notice>{notice.text}</p> : null}
-      {data && ownerView ? <FcDesignationEditor key={month} organization={organization} month={month} teachers={data.teachers} locations={data.locations} currentUserId={currentUserId} initialState={initialState?.designation || null} /> : null}
       {data ? (
         <>
           <SummaryTiles items={[
@@ -30375,7 +30281,8 @@ function FcLessonSection({ organization, currentUserId, month, initialState = nu
   return (
     <div className="mt-4 pt-3" style={{ borderTop: `1px solid ${LINE}` }} data-fc-lessons>
       <p className="font-bold" style={{ fontSize: TYPE.body, color: INK }}>FC 복지 수업</p>
-      <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>이번 달 FC 수업 담당이에요 · 한 달 진행 + 캔슬 {FC_LESSON_MONTHLY_CAP}회까지 · 매출 인센과 따로 정산</p>
+      <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>이번 달 FC 수업 담당이에요</p>
+      <MoreInfo>한 달 진행 + 캔슬 {FC_LESSON_MONTHLY_CAP}회까지 넣을 수 있어요. 매출 인센과 따로 정산돼요.</MoreInfo>
       {error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{error}</p> : null}
       {!state && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
       {view ? (
@@ -30526,6 +30433,96 @@ function FcDesignationEditor({ organization, month, teachers, locations, current
   );
 }
 
+/* ── FC 복지 수업 화면 (2026-12-05 대표: "FC 수업 복지 다른 분류로 빼 줘, 매출 인센 볼 때 애매함") ──
+   전에는 매출 인센 화면 아래(강사) · 매출 인센 강사 상세 안(FC · 대표)에 있었다. 계산 · 확정 · 규칙은 그대로, 자리만 따로. */
+/* ── 자세히 (2026-12-05 대표 "글자 수 많은 건 아무도 안 읽음 · 자세한 내용을 알고 싶으면 눌러서 확인") ──
+   화면에는 한 줄만 두고, 설명 · 규칙 · 고치는 법은 [자세히 ▾] 안에 접어 둔다. 처음엔 접혀 있다. */
+function MoreInfo({ children, label = "자세히" }) {
+  /* 네이티브 <details> -- 처음엔 접혀 있고, 누르면 펼친다. 내용은 화면 글에 그대로 있어 검색 · 화면 읽기 프로그램이 찾을 수 있다. */
+  return (
+    <details className="pt-more" data-more-info>
+      <summary className="inline-flex items-center gap-0.5" style={{ minHeight: 32, fontSize: TYPE.caption, fontWeight: 600, color: BRAND_D, cursor: "pointer" }}>
+        {label}<ChevronDown size={13} className="pt-more-chev" />
+      </summary>
+      <div className="pb-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>{children}</div>
+    </details>
+  );
+}
+
+function FcMonthNav({ month, setMonth }) {
+  const thisMonth = currentRatingMonth();
+  const navButton = { height: 36, minWidth: 36, borderRadius: 8, backgroundColor: CANVAS, color: INK2 };
+  return (
+    <div className="flex items-center gap-2">
+      <button type="button" aria-label="이전 달" onClick={() => setMonth((value) => shiftRatingMonth(value, -1))} className="flex items-center justify-center" style={navButton}><ChevronLeft size={16} /></button>
+      <span className="min-w-0 flex-1 text-center font-extrabold tabular-nums" style={{ fontSize: TYPE.body, color: INK }}>{ratingMonthLabel(month)}</span>
+      <button type="button" aria-label="다음 달" disabled={month >= thisMonth} onClick={() => setMonth((value) => shiftRatingMonth(value, 1))} className="flex items-center justify-center disabled:opacity-30" style={navButton}><ChevronRight size={16} /></button>
+    </div>
+  );
+}
+
+/** 강사: 내 FC 복지 수업 횟수 넣기 (그 달 지정된 사람만 넣을 수 있다). */
+function MyFcLessonScreen({ organization, currentUserId, initialState = null }) {
+  const [month, setMonth] = useState(initialState?.month || currentRatingMonth());
+  return (
+    <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }} data-fc-mine-screen>
+      <FcMonthNav month={month} setMonth={setMonth} />
+      <FcLessonSection key={month} organization={organization} currentUserId={currentUserId} month={month} initialState={initialState?.fc || null} />
+    </section>
+  );
+}
+
+/** FC · 대표 · 총괄: 지점마다 담당 지정(대표 · 총괄) · 담당 강사 횟수 확인 · 확정 · 되돌림. FC 는 맡은 지점 강사만. */
+function FcLessonBoardScreen({ organization, currentUserId, instructorStore, initialState = null }) {
+  const organizationId = organization?.organizationId || "";
+  const ownerView = isOwnerLevelRole(organization?.role);
+  const [month, setMonth] = useState(initialState?.month || currentRatingMonth());
+  const [data, setData] = useState(initialState?.data || null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (initialState?.data || !organizationId) return undefined;
+    let alive = true;
+    setData(null); setError("");
+    Promise.all([
+      listMemberships(organizationId, { store: instructorStore }),
+      toleratingReadFailure(listLocations(organizationId)),
+      toleratingReadFailure(readFcDesignation(organizationId, month)),
+      toleratingReadFailure(listFcLessonMonths(organizationId, month)),
+    ]).then(([members, locations, designation, months]) => {
+      if (!alive) return;
+      const mine = scopedLocationIds(organization);
+      const teachers = members.filter((member) => String(member.status || "active") === "active" && ["instructor", "manager", "owner", "area_manager"].includes(String(member.role || "")))
+        .filter((member) => ownerView || !mine.length || !scopedLocationIds(member).length || scopedLocationIds(member).some((id) => mine.includes(id)));
+      /* 이 달 담당이거나 횟수를 넣은 강사만 줄을 세운다 -- 나머지는 볼 것이 없다. */
+      const ids = new Set([...(designation.items?.instructorIds || []), ...(months.items || []).map((item) => String(item.instructorId))].map(String));
+      setData({ teachers, locations: locations.items || [], rows: teachers.filter((member) => ids.has(String(member.userId))) });
+      if (designation.errorCode || months.errorCode) setError(`일부를 읽지 못했어요 (코드 ${designation.errorCode || months.errorCode})`);
+    }).catch((thrown) => { if (alive) setError(`FC 복지 수업을 읽지 못했어요 (코드 ${String(thrown?.code || "unknown")})`); });
+    return () => { alive = false; };
+  }, [organizationId, month, instructorStore, ownerView, initialState?.data]);
+  return (
+    <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }} data-fc-board-screen>
+      <FcMonthNav month={month} setMonth={setMonth} />
+      <MoreInfo>지점마다 담당 강사 한 명이 진행 · 캔슬 횟수를 넣고, 여기서 확정하면 급여의 "FC 복지 수업료" 로 들어가요.</MoreInfo>
+      {error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{error}</p> : null}
+      {!data && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>불러오는 중…</p> : null}
+      {data && ownerView ? <FcDesignationEditor key={month} organization={organization} month={month} teachers={data.teachers} locations={data.locations} currentUserId={currentUserId} initialState={initialState?.designation || null} /> : null}
+      {data ? (
+        <div className="mt-3 space-y-2">
+          {data.rows.map((member) => (
+            <div key={member.userId} className="p-3" style={{ borderRadius: 10, border: `1px solid ${LINE}` }} data-fc-board-row={member.userId}>
+              <p className="font-bold" style={{ fontSize: TYPE.caption, color: INK }}>{member.displayName || member.userId}</p>
+              <FcLessonBoardSection key={`${member.userId}-${month}`} organization={organization} instructorId={member.userId} month={month} currentUserId={currentUserId}
+                initialState={initialState?.fcByInstructor?.[member.userId] || null} />
+            </div>
+          ))}
+          {!data.rows.length ? <p style={{ fontSize: TYPE.caption, color: SUB }}>이 달 FC 복지 수업 담당 · 넣은 횟수가 없어요.</p> : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 /**
  * 회원 앱 수업 취소 (2026-11-07, 5차 1단계) — 대표 설정 · 강사별 추가 부여 현황.
  *
@@ -30608,9 +30605,7 @@ function MemberCancelAdmin({ organization, instructorStore, onLoadConfig, onSave
   return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }} data-member-cancel-admin>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>회원 앱 수업 취소</h2>
-      <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        켜진 강사의 수업은 회원이 시작 24시간 전까지 앱에서 직접 취소합니다. 회원권 횟수는 차감하지 않습니다. 강사 한 명씩 켜세요 — 그 강사의 일정 동기화가 켜져 있어야 적용됩니다.
-      </p>
+      <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>켜진 강사의 수업은 회원이 시작 24시간 전까지 앱에서 직접 취소합니다.<MoreInfo>회원권 횟수는 차감하지 않습니다. 강사 한 명씩 켜세요 — 그 강사의 일정 동기화가 켜져 있어야 적용됩니다.</MoreInfo></div>
       {!draft ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>지금 값을 읽는 중…</p> : (
         <>
           <div className="mt-3 flex gap-2">
@@ -30824,9 +30819,7 @@ function AppUpdateAdmin({ organization, instructorStore, onLoadConfig, onSaveCon
             }}>{row.state === "outdated" ? "옛 버전" : row.state === "ready" ? "최신" : "확인 안 됨"}</span>
           </div>
         ))}
-        <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-          강사가 앱을 열 때 적힙니다. “확인 안 됨” 은 그 뒤로 한 번도 열지 않았다는 뜻입니다.
-        </p>
+        <div className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>강사가 앱을 열 때 적힙니다.<MoreInfo>“확인 안 됨” 은 그 뒤로 한 번도 열지 않았다는 뜻입니다.</MoreInfo></div>
       </section>
     </div>
   );
@@ -31219,10 +31212,7 @@ function InstructorScopeAdmin({
                   <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: WARN }}>
                     10/1 이후 서비스로 확정된 수업 {serviceFix.served.length}건
                   </p>
-                  <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: INK2 }}>
-                    되돌리지 않습니다. 원장은 지울 수 없고 그 수업은 실제로 있었습니다.
-                    급여를 고칠지는 대표님이 정하세요.
-                  </p>
+                  <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: INK2 }}>되돌리지 않습니다.<MoreInfo>원장은 지울 수 없고 그 수업은 실제로 있었습니다. 급여를 고칠지는 대표님이 정하세요.</MoreInfo></div>
                   {serviceFix.served.map((item) => (
                     <p key={item.entryId} className="mt-1 tabular-nums" style={{ fontSize: TYPE.caption, color: INK2 }}>
                       {item.occurredAt ? ymd(item.occurredAt.slice(0, 10)) : "날짜 없음"}
@@ -31291,10 +31281,7 @@ function InstructorScopeAdmin({
                   <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: WARN }}>
                     지우지 않는 회원 {reset.blockedClients.length}명
                   </p>
-                  <p className="mt-0.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-                    아래 회원은 이관 뒤 앱에서 쌓인 것이 붙어 있어 회원 문서를 남깁니다.
-                    새 엑셀이 번호로 찾아 이어 붙입니다.
-                  </p>
+                  <div className="mt-0.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>아래 회원은 이관 뒤 앱에서 쌓인 것이 붙어 있어 회원 문서를 남깁니다.<MoreInfo>새 엑셀이 번호로 찾아 이어 붙입니다.</MoreInfo></div>
                   <div className="mt-1.5" style={{ borderTop: `1px solid ${LINE}` }}>
                     {reset.blockedClients.slice(0, 30).map((row) => (
                       <div key={row.clientId} className="flex items-center gap-2"
@@ -31540,9 +31527,7 @@ function AuditLog({
   if (locked) return (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>소속을 확인하지 못했습니다</h2>
-      <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-        네트워크 문제로 소속 정보를 읽지 못했습니다. 다른 센터의 이력을 보지 않도록 이 화면을 잠급니다.
-      </p>
+      <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>네트워크 문제로 소속 정보를 읽지 못했습니다.<MoreInfo>다른 센터의 이력을 보지 않도록 이 화면을 잠급니다.</MoreInfo></div>
       <button type="button" onClick={() => onRetryOrganization?.()} className="mt-3 h-11 w-full font-bold"
         style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>다시 시도</button>
     </section>
@@ -31783,7 +31768,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
      보게 되고, 그 차이는 아무 데도 적히지 않는다. 지난달 원장만 이 화면을
      열었을 때 따로 읽는다. */
   currentUserId = "", rosterClients = [], rosterPasses = [], monthReportState = null, onOpenPay,
-  onChangeSettings, onChangePhoto, onLogout, onDeleteAccount, onToast, themePref, onChangeTheme, onImport, onOpenSchedule, onOpenRecords, onOpenOnboarding, onOpenLessonExamples, backupStatus, onEnablePhotoBackup, onRetryBackup, onRestorePrevious, onSnapshotBackup, snapshotBusy = false, onRosterChanged, productStore, clientStore, locationStore, instructorStore, instructorRateStore, passStore, migrationStore, payrollStore, issueStore, auditStore, ledgerStore, onRetryOrganization, onOpenClient, onClearMigratedSettlements, onLoadRuntimeConfig, onSaveRuntimeConfig, onSwapInstructorAccount, onPreviewInstructorNames, onConfirmInstructorNames, noticeStore, onManageNotice, noticeWho = null, onOwnerMessageSaved, ownerMessageState = null, initialView = "hub", initialOpenGroups = null, nameConfirmState = null, noticeState = null, prefetchRadar = false, wideLayout = undefined }) {
+  onChangeSettings, onChangePhoto, onLogout, onDeleteAccount, onToast, themePref, onChangeTheme, textScale = "normal", onChangeTextScale, onImport, onOpenSchedule, onOpenRecords, onOpenOnboarding, onOpenLessonExamples, backupStatus, onEnablePhotoBackup, onRetryBackup, onRestorePrevious, onSnapshotBackup, snapshotBusy = false, onRosterChanged, productStore, clientStore, locationStore, instructorStore, instructorRateStore, passStore, migrationStore, payrollStore, issueStore, auditStore, ledgerStore, onRetryOrganization, onOpenClient, onClearMigratedSettlements, onLoadRuntimeConfig, onSaveRuntimeConfig, onSwapInstructorAccount, onPreviewInstructorNames, onConfirmInstructorNames, noticeStore, onManageNotice, noticeWho = null, onOwnerMessageSaved, ownerMessageState = null, initialView = "hub", initialOpenGroups = null, nameConfirmState = null, noticeState = null, prefetchRadar = false, wideLayout = undefined }) {
   const aiRecording = useContext(AIRecordingStatusContext);
   const organization = useContext(OrganizationContext);
   /* PC(1024px 이상)에서는 메뉴 | 화면 두 칸 (2026-11-21 대표 승인 "현황판 웹 배치안" 1단계). 견본 화면은 wideLayout 으로 못 박는다. */
@@ -31917,8 +31902,8 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
   const showRadarStaff = organization.ready && !organization.isLegacy && !isOwnerLevelRole(organization.role)
     && ((organization.role === ROLES.INSTRUCTOR && organization.title === "branch_manager")
       || ([ROLES.INSTRUCTOR, ROLES.MANAGER].includes(organization.role) && organization.isDeputyDirector === true));
-  const radarStaffItem = { key: "renewal-radar", title: "재등록 레이더", description: organization.isDeputyDirector === true ? "곧 끝나는 회원 · 강사 면담용 · 모든 지점" : "곧 끝나는 회원 · 강사 면담용 · 우리 지점", Icon: Activity };
-  const ratingsItem = { key: "lesson-ratings", title: "수업 별점", description: isOwnerLevelRole(organization.role) ? "강사별 회원 별점 · 월별 · 누적" : "우리 지점 강사 별점 · 월별 · 누적", Icon: Star };
+  const radarStaffItem = { key: "renewal-radar", title: "재등록 레이더", description: organization.isDeputyDirector === true ? "면담할 회원 · 모든 지점" : "면담할 회원 · 우리 지점", Icon: Activity };
+  const ratingsItem = { key: "lesson-ratings", title: "수업 별점", description: isOwnerLevelRole(organization.role) ? "강사별 별점" : "우리 지점 별점", Icon: Star };
   /* ── 앱 업데이트 안내는 대표만 ──────────────────────────────────────────
      총괄매니저는 다른 자리에서 전부 대표와 같지만 여기만은 아니다
      (2026-10-10 결정). settlement 최소 빌드를 올리면 **센터 전체의 수업
@@ -32186,7 +32171,9 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
     "lesson-ratings": "수업 별점",
     "phone-check": "번호 점검",
     "sales-mine": "이번 달 매출 인센",
-    "sales-board": "매출 인센",
+    "fc-mine": "FC 복지 수업",
+    "fc-board": "FC 복지 수업 확정",
+    "sales-board": "매출 인센 확정",
   };
   /* 센터를 운영하는 일과 이 기기를 쓰는 일은 다른 묶음이다. 한 그룹에 섞여
      있으면 목록이 길어지고, 강사에게는 그 목록의 절반이 보이지 않아 어디가 빈
@@ -32208,7 +32195,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
      **역할로 빈 묶음은 통째로 사라진다.** 머리글만 남기면 "여기 뭔가 있어야
      하는데 안 보인다" 가 되고, 그것은 권한이 없다는 말보다 나쁘다. */
   /* 대표 · 총괄의 더보기는 만료 회원을 현황판에 둔다 (강사 · FC 는 업무 그대로). centreGroups 가 쓰므로 그 앞에서 정한다. */
-  const expiryItems = inOrganization ? [{ key: "expiry", title: "만료 회원", description: "이번 달 · 지난달 · 재등록률", Icon: Users }] : [];
+  const expiryItems = inOrganization ? [{ key: "expiry", title: "만료 회원", description: "끝난 회원 · 재등록률", Icon: Users }] : [];
   const ownerLevelHub = inOrganization && isOwnerLevelRole(organization.role);
   /* 매출 인센 확정 화면: 대표 · 총괄 · FC매니저 (규칙 · 서버와 같은 선). */
   const showSalesBoard = organization.ready && !organization.isLegacy && (isOwnerLevelRole(organization.role) || organization.role === ROLES.MANAGER);
@@ -32216,92 +32203,99 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
     /* 매일 보는 숫자 (2026-11-21 대표 승인 "현황판 웹 배치안" 1단계). 맨 위에 둔다. */
     { label: "현황판", items: [
       /* 곧 끝나는 회원 · 위험 신호 · 강사별 기록률과 재등록률 (2026-11-21). 강사가 할 일은 없다 -- 대표 · 총괄만. */
-      ...(showAudit ? [{ key: "renewal-radar", title: "재등록 레이더", description: "곧 끝나는 회원 · 위험 신호 · 강사별 재등록률", Icon: Activity }] : []),
-      ...(showAudit ? [{ key: "record-board", title: "강사 기록 현황", description: "수업기록 · 회원에게 보낸 말 · 지점별", Icon: ClipboardList }] : []),
+      ...(showAudit ? [{ key: "renewal-radar", title: "재등록 레이더", description: "곧 끝나는 회원", Icon: Activity }] : []),
+      ...(showAudit ? [{ key: "record-board", title: "강사 기록 현황", description: "강사별 기록률", Icon: ClipboardList }] : []),
       /* 기록 현황과 같은 화면에 붙어 있었다 -- 달이 따로 움직여 헷갈렸다. 메뉴를 나눈다 (대표 결정 2). */
-      ...(showAudit ? [{ key: "before-after-board", title: "비포애프터 공유 현황", description: "강사별 · 회원별 마지막으로 보낸 날", Icon: Camera }] : []),
+      ...(showAudit ? [{ key: "before-after-board", title: "비포애프터 공유 현황", description: "마지막 보낸 날", Icon: Camera }] : []),
       ...(showRatings && isOwnerLevelRole(organization.role) ? [ratingsItem] : []),
       ...(ownerLevelHub ? expiryItems : []),
       /* 누가 보니따 앱을 깔았는지 · 아직인지 (2026-11-15 대표). 회원 앱 연결과 같은 사람(대표 · 총괄)만 본다. */
-      ...(showMemberApp ? [{ key: "member-app-status", title: "보니따 앱 설치 현황", description: "누가 깔았는지 · 아직 안 깔았는지", Icon: Smartphone }] : []),
+      ...(showMemberApp ? [{ key: "member-app-status", title: "보니따 앱 설치 현황", description: "설치한 회원", Icon: Smartphone }] : []),
     ] },
-    /* 월말에 보는 돈. */
+    /* 매일 하는 일 (2026-12-05 대표 "직원들이 순서 헷갈림" → FC · 총괄이 매일 여는 것을 위로).
+       FC 는 이 묶음이 맨 위다. 만료 회원은 대표 · 총괄은 현황판, FC 는 여기. */
+    { label: "회원 · 발급", items: [
+      /* 플로우 업무보드에서 완료된 PT 등록 -- FC 가 원문을 확인하고 발급 (2026-11-24 대표). 매출 인센과 같은 사람. */
+      ...(showSalesBoard ? [{ key: "flow-pt", title: "PT 발급 대기", description: "플로우 PT 확인", Icon: Ticket }] : []),
+      ...(showClients ? [{ key: "pass-issue", title: "회원권 발급", description: "새 회원권", Icon: Ticket }] : []),
+      ...(showClients ? [{ key: "clients", title: "회원 관리", description: "등록 · 검색", Icon: UserPlus }] : []),
+      ...(showClients && !ownerLevelHub ? expiryItems : []),
+      ...(showClients ? [{ key: "branch-overview", title: "지점 회원 현황", description: "강사별 잔여", Icon: Users }] : []),
+      ...(showProducts ? [{ key: "products", title: "회원권 상품", description: "상품 추가 · 종료", Icon: Ticket }] : []),
+    ] },
+    /* 월말에 보는 돈. **넣는 것 → 확정 → 급여 집계** 순서 (2026-12-05). 위 넷이 모두 급여 집계 명세로 들어간다. */
     { label: "돈", items: [
       /* 강사 개인매출 · 그룹 인센 (2026-11-21). 두 장부 대조 · 확정은 FC(맡은 지점) · 대표 · 총괄 -- FC 가 확정하면 대표에게 알림. */
-      ...(showSalesBoard ? [{ key: "sales-board", title: "매출 인센", description: "강사 · 사무실 두 장부 대조 · 확정", Icon: Ticket }] : []),
-      ...(showPayroll ? [{ key: "payroll", title: "급여 집계", description: "강사별 수업료 · 그룹 급여 포함", Icon: ArrowUpRight }] : []),
+      ...(showSalesBoard ? [{ key: "sales-board", title: "매출 인센 확정", description: "장부 대조 · 확정", Icon: Ticket }] : []),
+      /* FC 복지 수업 (2026-12-05 대표 "매출 인센 볼 때 애매함" → 따로). 지점 담당 지정 · 횟수 확정. */
+      ...(showSalesBoard ? [{ key: "fc-board", title: "FC 복지 수업 확정", description: "담당 지정 · 횟수 확정", Icon: ClipboardList }] : []),
+      ...(showClients ? [{ key: "group-payroll", title: "그룹 급여 정산", description: "풀방 · 빈방 입력", Icon: ClipboardList }] : []),
       /* 간부 인센 (2026-12-04): 지점마다 실매출 · 목표 · 그룹재등록 · 내부 PT 와 그 지점 간부. 급여와 같은 사람(대표 · 총괄). */
-      ...(showPayroll ? [{ key: "executive-pay", title: "간부 인센", description: "지점별 점장 · 부원장 · 팀장 · 메인 보너스", Icon: ClipboardList }] : []),
-      /* 발급 내역도 대표만 본다. 급여와 같은 조건이다 -- 센터 전체의 매출은
-         한 사람의 것이 아니고, FC매니저에게는 자기 실적만 보이는 화면이 따로
-         필요하다 (아직 없다). */
-      ...(showIssues ? [{ key: "issues", title: "발급 내역", description: "이달 판매 · 지점별 · 발급자별", Icon: Ticket }] : []),
-      /* "월말 정산"만으로는 위의 월간 리포트와 구별되지 않는다. 무엇을 세는지가
-         둘의 차이다 -- 이쪽은 회원권 원장, 그쪽은 기기에 저장된 일정이다. */
-      ...(showClients ? [{ key: "group-payroll", title: "그룹 급여 정산", description: "지점별 강사 풀방 · 빈방 횟수 입력", Icon: ClipboardList }] : []),
+      ...(showPayroll ? [{ key: "executive-pay", title: "간부 인센", description: "점장 · 부원장 · 팀장", Icon: ClipboardList }] : []),
+      ...(showPayroll ? [{ key: "payroll", title: "급여 집계", description: "지점별 최종 명세", Icon: ArrowUpRight }] : []),
+      /* 발급 내역도 대표만 본다 -- 센터 전체의 매출은 한 사람의 것이 아니다. */
+      ...(showIssues ? [{ key: "issues", title: "발급 내역", description: "이달 판매", Icon: Ticket }] : []),
     ] },
-    /* 회원 · 회원권 · 강사 · 상품을 다루는 일. */
+    /* 강사 · 회원 앱을 다루는 일 (대표 · 총괄). */
     { label: "관리", items: [
-      /* 플로우 업무보드에서 완료된 PT 등록 -- FC 가 원문을 확인하고 발급 (2026-11-24 대표). 매출 인센과 같은 사람. */
-      ...(showSalesBoard ? [{ key: "flow-pt", title: "PT 발급 대기", description: "플로우에서 완료된 PT 등록 · 확인 후 발급", Icon: Ticket }] : []),
-      ...(showClients ? [{ key: "pass-issue", title: "회원권 발급", description: "회원에게 회원권 발급", Icon: Ticket }] : []),
-      ...(showClients ? [{ key: "clients", title: "회원 관리", description: "회원 등록 · 검색", Icon: UserPlus }] : []),
-      ...(showClients ? [{ key: "branch-overview", title: "지점 회원 현황", description: "강사별 이름 · 연락처 · 잔여 한눈에", Icon: Users }] : []),
-      /* 회원이 자기 잔여를 보는 앱. 여기서는 연결만 다룬다 -- 자동으로 잇지
-         못한 것과, 잘못 이은 것과, 화면의 숫자가 맞는지. */
-      ...(showMemberApp ? [{ key: "member-app", title: "회원 앱", description: "연결 대기 · 끊기 · 점검", Icon: Users }] : []),
-      /* 보니따 공지 팝업 (2026-11-28 대표). 회원 앱 연결과 같은 사람(대표 · 총괄). */
-      ...(showMemberApp ? [{ key: "member-notice", title: "보니따 공지 팝업", description: "회원 앱을 열면 뜨는 공지 · 이미지", Icon: Megaphone }] : []),
-      ...(showInstructorAdmin ? [{ key: "instructor-admin", title: "강사 관리", description: "강사 추가 · 지점 · 직함 · 풀방금액", Icon: Users }] : []),
+      ...(showInstructorAdmin ? [{ key: "instructor-admin", title: "강사 관리", description: "추가 · 지점 · 직함", Icon: Users }] : []),
       /* 강사 관리와 따로 둔다. 한 강사의 회원권을 **전부** 옮기는 일이라
          직함을 고치는 일과 무게가 다르고, 되돌리려면 한 장씩 되돌려야 한다. */
-      ...(showInstructorAdmin ? [{ key: "handover", title: "퇴사 인계", description: "그만두는 강사의 회원권을 한 번에 넘긴다", Icon: UserPlus }] : []),
+      ...(showInstructorAdmin ? [{ key: "handover", title: "퇴사 인계", description: "회원권 한 번에 넘기기", Icon: UserPlus }] : []),
       /* 담당 강사. 강사가 보는 회원의 범위가 여기서 정해진다 -- 점검이 아니라
          강사를 다루는 일이라 이 묶음이다. */
-      ...(showAudit ? [{ key: "instructor-scope", title: "담당 강사", description: "강사별 담당 회원 · 재계산", Icon: Users }] : []),
-      ...(showProducts ? [{ key: "products", title: "회원권 상품", description: "이벤트 상품 추가 · 종료", Icon: Ticket }] : []),
+      ...(showAudit ? [{ key: "instructor-scope", title: "담당 강사", description: "담당 회원 재계산", Icon: Users }] : []),
+      /* 회원이 자기 잔여를 보는 앱. 여기서는 연결만 다룬다 -- 자동으로 잇지
+         못한 것과, 잘못 이은 것과, 화면의 숫자가 맞는지. */
+      ...(showMemberApp ? [{ key: "member-app", title: "회원 앱", description: "연결 · 끊기", Icon: Users }] : []),
+      /* 보니따 공지 팝업 (2026-11-28 대표). 회원 앱 연결과 같은 사람(대표 · 총괄). */
+      ...(showMemberApp ? [{ key: "member-notice", title: "보니따 공지 팝업", description: "보니따 앱 공지", Icon: Megaphone }] : []),
     ] },
     /* 평소에 볼 것이 아니다. 셋 다 "무엇이 어긋나 있는지" 를 찾는 화면이고,
        찾을 일이 생겼을 때만 연다. */
     { label: "점검", collapsible: true, items: [
-      ...(showAudit ? [{ key: "expiry-order", title: "만료일 순서 확인", description: "뒤 차수가 먼저 만료되는 회원", Icon: AlertTriangle }] : []),
+      ...(showAudit ? [{ key: "expiry-order", title: "만료일 순서 확인", description: "차수 순서 이상", Icon: AlertTriangle }] : []),
       /* 확정된 듀엣인데 한 사람이 "예약" 으로 남은 수업. 고치지 않고 모아만 둔다. */
-      ...(showAudit ? [{ key: "duet-unmarked", title: "듀엣 출석 확인", description: "확정됐는데 한 명이 미표시인 듀엣", Icon: Users }] : []),
-      ...(showAudit ? [{ key: "phone-check", title: "번호 점검", description: "010 열한 자리가 아닌 회원 찾기", Icon: AlertCircle }] : []),
-      ...(showAudit ? [{ key: "audit", title: "감사 로그", description: "이상한 건만 모아 보기 · 전체 이력", Icon: AlertCircle }] : []),
+      ...(showAudit ? [{ key: "duet-unmarked", title: "듀엣 출석 확인", description: "미표시 듀엣", Icon: Users }] : []),
+      ...(showAudit ? [{ key: "phone-check", title: "번호 점검", description: "잘못된 번호", Icon: AlertCircle }] : []),
+      ...(showAudit ? [{ key: "audit", title: "감사 로그", description: "이상한 기록 · 이력", Icon: AlertCircle }] : []),
     ] },
     /* 되돌릴 수 없거나 센터 전체를 세우는 것들. 접어 두는 이유가 "자주 안 써서"
        가 아니라 **지나다 누를 자리에 두지 않으려고** 다. */
     { label: "대표 설정", collapsible: true, items: [
       /* 대표만 -- 이름이 "대표님" 전달사항이다. 서버도 같은 선을 긋는다 (notice-admin.js). */
-      ...(showAppUpdate ? [{ key: "owner-message", title: "이사님 전달사항", description: "강사 일정 탭 맨 위에 보일 한 줄", Icon: Megaphone }] : []),
-      ...(showAppUpdate ? [{ key: "app-update", title: "앱 업데이트 · 운영 스위치", description: "새 버전 알림 · 일정 동기화 · 회원 앱 수업 취소 · 알림", Icon: Smartphone }] : []),
+      ...(showAppUpdate ? [{ key: "owner-message", title: "이사님 전달사항", description: "일정 탭 한 줄", Icon: Megaphone }] : []),
+      ...(showAppUpdate ? [{ key: "app-update", title: "앱 업데이트 · 운영 스위치", description: "새 버전 · 운영 스위치", Icon: Smartphone }] : []),
       /* 한 번 누르는 버튼이다. 고친 뒤에 붙은 소속에는 표시가 저절로 들어가므로
          이 화면은 **이미 있던 강사들**만을 위한 것이다. */
-      ...(showAppUpdate ? [{ key: "name-confirm", title: "강사 이름 확정", description: "로그인 때마다 되돌아가던 이름 고정", Icon: Users }] : []),
-      ...(showMigration ? [{ key: "migration", title: "이관 데이터", description: "쓰던 엑셀의 회원 · 회원권 올리기", Icon: Upload }] : []),
+      ...(showAppUpdate ? [{ key: "name-confirm", title: "강사 이름 확정", description: "이름 고정", Icon: Users }] : []),
+      ...(showMigration ? [{ key: "migration", title: "이관 데이터", description: "엑셀 올리기", Icon: Upload }] : []),
     ] },
   ].filter((group) => group.items.length > 0);
 
   /* ── 항목은 한 번만 적는다 ─────────────────────────────────────────────
      같은 항목이 두 배치(강사 · 대표)에 다른 문구로 서면, 한쪽만 고쳐지는 날이
      온다. 배치는 아래에서 고르고, 항목의 얼굴은 여기 하나다. */
-  const scheduleItem = { key: "schedule", title: "일정 등록", description: "새 수업 · 상담 · 휴무 추가", Icon: Plus, action: onOpenSchedule };
-  const recordsItem = { key: "records", title: "기록", description: "회원별 수업 · 비포애프터", Icon: ClipboardList, action: onOpenRecords };
+  const scheduleItem = { key: "schedule", title: "일정 등록", description: "수업 · 상담 · 휴무", Icon: Plus, action: onOpenSchedule };
+  const recordsItem = { key: "records", title: "기록", description: "회원별 수업", Icon: ClipboardList, action: onOpenRecords };
   /* 소속 센터에서는 이 화면과 급여 집계가 서로 다른 것을 센다. 이름이 비슷해
      헷갈리므로 무엇을 세는지로 가른다 -- 화면 안에도 같은 설명이 있다. */
   /* 소속 강사에게는 더 이상 금액 화면이 아니다. 금액은 일정 탭의 급여
      카드 하나로 모았고, 여기는 "이번 달 나는 무엇을 했나" 를 답한다. */
-  const reportItem = { key: "report", title: inOrganization ? "이번 달 내 수업 활동" : "월간 리포트", description: inOrganization ? "수업 수 · 출석 · 챙길 회원" : "이달 수업 · 성과 · 예상 급여", Icon: ArrowUpRight };
+  const reportItem = { key: "report", title: inOrganization ? "이번 달 내 수업 활동" : "월간 리포트", description: inOrganization ? "수업 수 · 챙길 회원" : "이달 수업 · 예상 급여", Icon: ArrowUpRight };
   /* 만료는 조용히 일어난다. 회원권이 끝나도 알림이 없고, 강사는 그 회원이
      안 온다는 것을 몇 주 뒤에 안다 -- 그때는 늦다. 개인 모드에는 회원권이
      없어 셀 것이 없다. */
   /* 공지는 **모두가 본다.** 쓰는 사람에게만 보이는 자리에 두면 강사는
      넘긴 공지를 다시 볼 길이 없다 -- 한 번 뜨고 끝나는 창이기 때문이다. */
-  const noticeItems = inOrganization ? [{ key: "notices", title: "공지사항", description: "센터에서 알리는 글 · 다시 보기", Icon: Bell }] : [];
-  /* 내가 낸 매출 · 다음 구간까지 · 제출 (2026-11-21). 소속 강사 누구나 -- 자기 장부만. */
-  const salesMineItems = inOrganization && organization.ready && !organization.isLegacy ? [{ key: "sales-mine", title: "이번 달 매출 인센", description: "내가 낸 매출 · 다음 구간까지 · 제출", Icon: ArrowUpRight }] : [];
-  const assessmentItem = { key: "assessment", title: "비포애프터 설정", description: "기본 방식 · AI 분석 · 직접 포인트/그리기", Icon: Activity };
+  const noticeItems = inOrganization ? [{ key: "notices", title: "공지사항", description: "센터 공지", Icon: Bell }] : [];
+  /* 내 매출 · 제출 (2026-11-21). 소속 강사 누구나 -- 자기 장부만. */
+  const salesMineItems = inOrganization && organization.ready && !organization.isLegacy ? [{ key: "sales-mine", title: "이번 달 매출 인센", description: "내 매출 · 제출", Icon: ArrowUpRight }] : [];
+  /* FC 복지 수업은 매출 인센과 따로 (2026-12-05 대표). 그 달 지점 담당으로 정해진 강사만 횟수를 넣는다 --
+     FC · 대표 · 총괄은 돈 › FC 복지 수업에서 확정하므로 같은 이름 메뉴를 둘 보이지 않는다. */
+  const fcMineItems = salesMineItems.length && organization.role === ROLES.INSTRUCTOR
+    ? [{ key: "fc-mine", title: "FC 복지 수업", description: "담당이면 횟수 넣기", Icon: ClipboardList }] : [];
+  const assessmentItem = { key: "assessment", title: "비포애프터 설정", description: "분석 방식", Icon: Activity };
   /* 이름은 "센터"지만 센터의 설정이 아니다. 이 세 값은 기기에 저장되고 이
      기기의 일정과 레거시 급여 추정에만 쓰인다 -- 소속 센터의 이름도 단가도
      여기서 오지 않는다.
@@ -32315,20 +32309,20 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
      미소속 개인 강사에게는 그대로 보인다. 그 사람에게는 이 세 값이
      유일한 설정이고, 월간 리포트가 실제로 그것으로 계산한다. */
   const centerItems = !inOrganization || isOwnerLevelRole(organization.role)
-    ? [{ key: "center", title: "센터 정보", description: inOrganization ? "이 기기의 센터명 · 담당자 · 그룹 단가" : "센터명 · 담당자 · 그룹 단가", Icon: SettingsIcon }]
+    ? [{ key: "center", title: "센터 정보", description: inOrganization ? "이 기기 센터명 · 단가" : "센터명 · 단가", Icon: SettingsIcon }]
     : [];
-  const scheduleColorsItem = { key: "schedule-colors", title: "일정 색상", description: "개인 · 듀엣 · 그룹 · 상담 · 휴무 카드 색", Icon: Palette };
-  const themeItem = { key: "theme", title: "화면 설정", description: "폰 설정 · 라이트 · 다크", Icon: Smartphone };
+  const scheduleColorsItem = { key: "schedule-colors", title: "일정 색상", description: "수업 카드 색", Icon: Palette };
+  const themeItem = { key: "theme", title: "화면 설정", description: "테마 · 글자 크기", Icon: Smartphone };
   /* 알림 설정 (2026-11-28). 센터 소속이면 누구나 -- 회원 알림이 오는 사람. */
-  const pushItems = inOrganization ? [{ key: "push", title: "알림 설정", description: "회원 요청 · 몸 상태 · 취소 알림 켜기 · 끄기", Icon: Bell }] : [];
-  const dataItem = { key: "data", title: "데이터 상태", description: "기기 저장 · 로그인 상태", Icon: Check };
-  const backupItem = { key: "backup", title: "데이터 이관 · 백업", description: "자동 클라우드 백업 · 회원 인계 · 백업 파일", Icon: Download };
-  const onboardingItem = { key: "onboarding", title: "사용법 다시 보기", description: "기록 → 기억 → 다음 수업 흐름 다시 보기", Icon: Play, action: onOpenOnboarding };
-  const permissionsItem = { key: "permissions", title: "접근권한 안내", description: "기능별 선택 권한과 현재 상태", Icon: Check };
-  const lessonExamplesItem = { key: "lesson-examples", title: "AI 수업기록 예시", description: "10~20초 말하기 예시 다시 보기", Icon: MessageSquare, action: onOpenLessonExamples };
-  const knowledgeItem = { key: "knowledge", title: "오늘의 지식", description: "해부학 · 영양학 모아보기", Icon: Star };
-  const accountItem = { key: "account", title: "계정", description: "프로필 사진 · 이메일 계정 · 로그아웃", Icon: Users };
-  const appItem = { key: "app", title: "앱 정보", description: "앱 버전 확인", Icon: AlertCircle };
+  const pushItems = inOrganization ? [{ key: "push", title: "알림 설정", description: "알림 켜기 · 끄기", Icon: Bell }] : [];
+  const dataItem = { key: "data", title: "데이터 상태", description: "저장 · 로그인", Icon: Check };
+  const backupItem = { key: "backup", title: "데이터 이관 · 백업", description: "백업 · 불러오기", Icon: Download };
+  const onboardingItem = { key: "onboarding", title: "사용법 다시 보기", description: "처음 안내", Icon: Play, action: onOpenOnboarding };
+  const permissionsItem = { key: "permissions", title: "접근권한 안내", description: "권한 상태", Icon: Check };
+  const lessonExamplesItem = { key: "lesson-examples", title: "AI 수업기록 예시", description: "말하기 예시", Icon: MessageSquare, action: onOpenLessonExamples };
+  const knowledgeItem = { key: "knowledge", title: "오늘의 지식", description: "해부학 · 영양학", Icon: Star };
+  const accountItem = { key: "account", title: "계정", description: "사진 · 로그아웃", Icon: Users };
+  const appItem = { key: "app", title: "앱 정보", description: "버전", Icon: AlertCircle };
 
   /* ── 대표 · 총괄매니저의 더보기는 대표 일이 위다 (2026-11-16 대표) ─────
      강사 배치 그대로 두면 맨 위가 일정 등록 · 기록 · 이번 달 내 수업 활동이고,
@@ -32348,7 +32342,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
   const ownerLayout = inOrganization && isOwnerLevelRole(organization.role);
   const menuGroups = ownerLayout ? [
     ...centreGroups.filter((group) => group.label !== "점검" && group.label !== "대표 설정"),
-    { label: "업무", items: [...salesMineItems, ...noticeItems] },
+    { label: "공지 · 내 인센", items: [...noticeItems, ...salesMineItems] },
     ...centreGroups.filter((group) => group.label === "대표 설정"),
     { label: "내 설정", items: [...centerItems, ...pushItems, themeItem, dataItem, backupItem] },
     { label: "계정 · 앱", items: [accountItem, permissionsItem, appItem] },
@@ -32357,11 +32351,34 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
       hint: "강사 계정에서 보이는 항목입니다. 대표 업무에는 필요 없어 접어 두었어요.",
       items: [scheduleItem, recordsItem, reportItem, assessmentItem, scheduleColorsItem, onboardingItem, lessonExamplesItem, knowledgeItem] },
   ].filter((group) => group.items.length > 0) : [
-    { label: "업무", items: [scheduleItem, recordsItem, reportItem, ...salesMineItems, ...(showRatings ? [ratingsItem] : []), ...(showRadarStaff && !showAudit ? [radarStaffItem] : []), ...expiryItems, ...noticeItems] },
+    /* 강사 · FC · 개인 모드 (2026-12-05 대표 "직원들이 순서 헷갈림 -- 강사 · FC · 총괄 입장에서 다시").
+       - 일정 등록 · 기록은 아래 탭(일정 · 회원)과 같은 곳으로 가는 바로가기다. 맨 위 두 칸을 차지할 이유가 없다 → 바로가기.
+       - 강사가 더보기를 여는 이유는 "이번 달" 이다: 내 수업 활동 · 매출 인센 제출 · 만료 회원(재등록) · FC 복지 수업.
+       - FC 는 회원 · 발급(매일) → 돈(월말 확정) → 이번 달(내 매출 인센). centreGroups 는 강사에게는 비어 있어 FC 에게만 위에 선다.
+       - 묶음 이름은 역할이 달라도 같게 둔다 -- "더보기 › 돈 › 매출 인센 확정" 처럼 서로 말로 알려 줄 수 있게. */
     ...centreGroups,
-    { label: "내 설정", items: [assessmentItem, ...centerItems, ...pushItems, scheduleColorsItem, themeItem, dataItem, backupItem] },
-    { label: "기타", items: [onboardingItem, permissionsItem, lessonExamplesItem, knowledgeItem, accountItem, appItem] },
-  ];
+    { label: "이번 달", items: showClients ? [...salesMineItems] : [reportItem, ...salesMineItems, ...expiryItems, ...fcMineItems] },
+    { label: "우리 지점", items: [...(showRadarStaff && !showAudit ? [radarStaffItem] : []), ...(showRatings ? [ratingsItem] : [])] },
+    { label: "바로가기", items: [...noticeItems, scheduleItem, recordsItem, ...(showClients ? [reportItem] : []), knowledgeItem] },
+    { label: "내 설정", items: [...pushItems, assessmentItem, ...centerItems, scheduleColorsItem, themeItem, backupItem, dataItem] },
+    { label: "도움말 · 계정", items: [onboardingItem, lessonExamplesItem, permissionsItem, accountItem, appItem] },
+  ].filter((group) => group.items.length > 0);
+  /* ── 역할 전용 칸 (2026-12-05 대표 "각 역할 로그인하면 더보기에 바로 보이게 FC 전용 · 강사 전용 · 총괄매니저 전용, 큰 틀로") ──
+     더보기를 열면 맨 위에 **내 역할이 매일 · 매달 여는 것만** 큰 칸으로 선다. 아래 목록에서는 같은 항목을 빼서 두 번 보이지 않게 한다.
+     항목은 위 묶음에서 key 로 가져온다 -- 권한(보일지 말지)은 묶음이 이미 정했으므로 여기서 다시 정하지 않는다.
+     PC 왼쪽 메뉴는 전체 목록 그대로 (화면을 옮겨 다니는 자리라 빠지면 길을 잃는다). 개인 모드에는 없다. */
+  const roleHomeSpec = !inOrganization || !organization.ready ? null
+    : organization.role === ROLES.OWNER ? { label: "대표 전용", keys: ["renewal-radar", "record-board", "pass-issue", "clients", "sales-board", "executive-pay", "payroll", "instructor-admin"] }
+    : organization.role === ROLES.AREA_MANAGER ? { label: "총괄매니저 전용", keys: ["renewal-radar", "record-board", "pass-issue", "clients", "sales-board", "executive-pay", "payroll", "instructor-admin"] }
+    : organization.role === ROLES.MANAGER ? { label: "FC 전용", keys: ["flow-pt", "pass-issue", "clients", "expiry", "sales-board", "fc-board", "group-payroll", "sales-mine", "renewal-radar"] }
+    : organization.role === ROLES.INSTRUCTOR ? { label: "강사 전용", keys: ["report", "sales-mine", "expiry", "fc-mine", "renewal-radar", "lesson-ratings"] }
+    : null;
+  const openMenuItems = menuGroups.filter((group) => !group.collapsible).flatMap((group) => group.items);
+  const roleHomeItems = roleHomeSpec ? roleHomeSpec.keys.map((key) => openMenuItems.find((item) => item.key === key)).filter(Boolean) : [];
+  const roleHomeKeys = new Set(roleHomeItems.map((item) => item.key));
+  const hubGroups = roleHomeItems.length
+    ? menuGroups.map((group) => (group.collapsible ? group : { ...group, items: group.items.filter((item) => !roleHomeKeys.has(item.key)) })).filter((group) => group.items.length > 0)
+    : menuGroups;
   const sectionStyle = { backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: "14px" };
   const openMenu = (item) => {
     if (item.action) item.action();
@@ -32483,15 +32500,36 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
         {organizationUnknown && (
           <section className="mb-4" style={{ backgroundColor: WARN_S, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
             <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>소속 정보를 불러오지 못했습니다</h2>
-            <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-              연결이 회복되면 센터 기능이 다시 나타납니다. 기기에 저장된 일정과 회원 기록은 그대로 있습니다.
-            </p>
+            <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>연결이 회복되면 센터 기능이 다시 나타납니다.<MoreInfo>기기에 저장된 일정과 회원 기록은 그대로 있습니다.</MoreInfo></div>
             <button type="button" onClick={() => onRetryOrganization?.()} className="mt-3 h-11 w-full font-bold"
               style={{ borderRadius: 10, backgroundColor: CARD, color: INK, fontSize: TYPE.caption, border: `1px solid ${LINE}` }}>다시 시도</button>
           </section>
         )}
-        <div className="space-y-4">
-          {menuGroups.map((group) => (
+        {/* 폴드폰 펼친 화면 · 태블릿(600~1023px): 목록이 끝까지 늘어나면 눈이 좌우로 멀리 간다 -- 가운데 760px 로 모은다.
+            접은 화면(≈280~360px)은 전용 칸이 한 줄 · 두 줄로 알아서 접힌다 (minmax). */}
+        <div className="mx-auto w-full space-y-4" style={{ maxWidth: 760 }}>
+          {roleHomeItems.length ? (
+            <section data-role-home={roleHomeSpec.label}>
+              <h2 style={{ margin: "0 4px 7px", fontSize: TYPE.body, fontWeight: 700, color: INK }}>{roleHomeSpec.label}</h2>
+              <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(min(136px, 100%), 1fr))" }}>
+                {roleHomeItems.map((item) => {
+                  const Icon = item.Icon;
+                  return (
+                    <button key={item.key} type="button" onClick={() => openMenu(item)} className="flex flex-col items-start gap-2 text-left" data-role-home-item={item.key}
+                      style={{ minHeight: 92, padding: 12, borderRadius: 12, border: `1px solid ${LINE}`, backgroundColor: CARD }}>
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center" style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND }}><Icon size={18} strokeWidth={1.9} /></span>
+                      {/* 강조할 것(이름)은 크고 굵게, 설명은 작고 흐리게 한 줄 -- 넘치면 자른다 (2026-12-05 대표 "글자 수 많은 건 아무도 안 읽음"). */}
+                      <span className="w-full min-w-0">
+                        <span className="block" style={{ fontSize: TYPE.title, fontWeight: 700, lineHeight: 1.25, color: INK }}>{item.title}</span>
+                        <span className="mt-0.5 block truncate" style={{ fontSize: TYPE.caption, color: SUB }}>{item.description}</span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+          {hubGroups.map((group) => (
             <section key={group.label}>
               {/* 접는 묶음은 머리글이 버튼이다. 접힌 채로 두면 몇 개가 숨어
                   있는지 모르므로 개수를 함께 적는다 -- 빈 줄과 접힌 줄이
@@ -32649,9 +32687,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
                     </div>
                     {/* 재등록한 기존 회원도 여기 선다. 틀린 것이 아니라 "이번
                         달에 내게 새로 맡겨진 회원권" 이고, 그렇게 부른다. */}
-                    <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-                      새로 맡은 회원은 이번 달 내 담당으로 발급된 회원권 기준입니다 — 다시 끊은 기존 회원도 포함됩니다.
-                    </p>
+                    <div className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>새로 맡은 회원은 이번 달 내 담당으로 발급된 회원권 기준입니다<MoreInfo>다시 끊은 기존 회원도 포함됩니다.</MoreInfo></div>
                   </section>
 
                   {/* ── 챙길 회원 ─────────────────────────────────────────────
@@ -32717,9 +32753,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
                         })}
                       </div>
                     )}
-                    <p className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-                      재등록은 그 회원 앞으로 이번 달에 나간 다른 회원권입니다 — 담당이 바뀌었어도 셉니다.
-                    </p>
+                    <div className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>재등록은 그 회원 앞으로 이번 달에 나간 다른 회원권입니다<MoreInfo>담당이 바뀌었어도 셉니다.</MoreInfo></div>
                   </section>
                   </>
                 )}
@@ -32802,6 +32836,19 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
           <section style={sectionStyle}>
             <div className="mb-3"><h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>화면 테마</h2><p style={{ marginTop: 3, fontSize: TYPE.caption, color: SUB }}>기기 설정을 따르거나 원하는 화면을 고릅니다.</p></div>
             <div className="grid grid-cols-3 gap-1" style={{ padding: 3, borderRadius: 10, backgroundColor: CANVAS }}>{[{ k: "system", l: "폰 설정", I: Smartphone }, { k: "light", l: "라이트", I: Sun }, { k: "dark", l: "다크", I: Moon }].map(({ k, l, I }) => <button type="button" key={k} onClick={() => onChangeTheme(k)} className="flex items-center justify-center gap-1" style={{ height: 40, borderRadius: 8, backgroundColor: themePref === k ? CARD : "transparent", boxShadow: themePref === k ? "0 1px 3px rgba(28,36,51,.08)" : "none", color: themePref === k ? BRAND : SUB, fontSize: TYPE.caption, fontWeight: themePref === k ? 700 : 500 }}><I size={13} />{l}</button>)}</div>
+            {onChangeTextScale ? (
+              <div className="mt-4" data-text-scale={textScale}>
+                <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>글자 크기</h2>
+                <p style={{ marginTop: 3, fontSize: TYPE.caption, color: SUB }}>이 기기에만 적용돼요</p>
+                <div className="mt-2 grid grid-cols-3 gap-1" style={{ padding: 3, borderRadius: 10, backgroundColor: CANVAS }}>
+                  {TEXT_SCALES.map((item) => (
+                    <button type="button" key={item.key} onClick={() => onChangeTextScale(item.key)} aria-pressed={textScale === item.key}
+                      style={{ minHeight: 44, borderRadius: 8, backgroundColor: textScale === item.key ? CARD : "transparent", boxShadow: textScale === item.key ? "0 1px 3px rgba(28,36,51,.08)" : "none",
+                        color: textScale === item.key ? BRAND : SUB, fontSize: item.key === "normal" ? 14 : item.key === "large" ? 16 : 18, fontWeight: textScale === item.key ? 700 : 500, whiteSpace: "nowrap" }}>{item.label}</button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </section>
         )}
         {view === "data" && (
@@ -32921,6 +32968,12 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
         )}
         {view === "sales-mine" && salesMineItems.length > 0 && (
           <MySalesScreen organization={organization} currentUserId={account?.id || ""} passStore={passStore} clientStore={clientStore} />
+        )}
+        {view === "fc-mine" && fcMineItems.length > 0 && (
+          <MyFcLessonScreen organization={organization} currentUserId={account?.id || ""} />
+        )}
+        {view === "fc-board" && showSalesBoard && (
+          <FcLessonBoardScreen organization={organization} currentUserId={account?.id || ""} instructorStore={instructorStore} />
         )}
         {view === "sales-board" && showSalesBoard && (
           <SalesBoardScreen organization={organization} currentUserId={account?.id || ""} instructorStore={instructorStore} passStore={passStore} clientStore={clientStore} />
@@ -33093,13 +33146,13 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
         {view === "app" && (
           <section style={sectionStyle}>
             <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center" style={{ borderRadius: 11, backgroundColor: TINT, color: BRAND }}><Activity size={18} /></span><div><h2 style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }}>PilaTeacher</h2><button type="button" onClick={() => { const next = diagnosticTapCount + 1; setDiagnosticTapCount(next); if (next >= 7) setShowLessonDiagnostics(true); }} className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}><RuntimeBuildLabel /></button></div></div>
-            <p className="mt-4" style={{ fontSize: TYPE.caption, lineHeight: 1.6, color: INK2 }}>회원 사진은 기기에 먼저 저장됩니다. 사진 클라우드 백업은 데이터 이관·백업에서 별도 동의 후 켤 수 있으며, 실제 완료 여부와 대기 수를 같은 화면에서 확인할 수 있습니다.</p>
+            <div className="mt-4" style={{ fontSize: TYPE.caption, lineHeight: 1.6, color: INK2 }}>회원 사진은 기기에 먼저 저장됩니다.<MoreInfo>사진 클라우드 백업은 데이터 이관·백업에서 별도 동의 후 켤 수 있으며, 실제 완료 여부와 대기 수를 같은 화면에서 확인할 수 있습니다.</MoreInfo></div>
             {showLessonDiagnostics && <div className="mt-4 rounded-lg p-3" style={{ backgroundColor: CANVAS, border: `1px solid ${LINE}` }}>
               <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK }}>AI 수업기록 진단</p>
               <div className="mt-1 flex items-center gap-2"><p className="min-w-0 flex-1" style={{ fontSize: TYPE.caption, color: SUB }}>상태 {aiRecording.status} · 대기 {diagnosticQueue.length}건</p><button type="button" onClick={clearDiagnosticQueue} disabled={!diagnosticQueue.length} className="min-h-11 shrink-0 rounded-lg px-3 text-caption font-extrabold disabled:opacity-40" style={{ backgroundColor: CARD, color: BAD, border: `1px solid ${LINE}` }}>대기 비우기</button></div>
               <p className="mt-1 break-all" style={{ fontSize: TYPE.caption, lineHeight: 1.45, color: SUB }}>Gateway: {aiProvider.getStatus().gatewayUrl || "미설정"}</p>
               <button type="button" aria-label="진단 보내기" disabled={diagnosticSending} onClick={sendRemoteDiagnostics} className="mt-3 flex h-11 w-full items-center justify-center gap-1.5 rounded-lg text-xs font-extrabold text-white disabled:opacity-45" style={{ backgroundColor: BRAND }}>{diagnosticSending ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}진단 보내기</button>
-              <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.45, color: SUB }}>최근 진단 50건과 앱·기기 정보만 전송합니다. 음성·말한 내용은 보내지 않습니다.</p>
+              <div className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.45, color: SUB }}>최근 진단 50건과 앱·기기 정보만 전송합니다.<MoreInfo>음성·말한 내용은 보내지 않습니다.</MoreInfo></div>
               <div className="mt-3 rounded-lg p-2.5" style={{ backgroundColor: CARD, border: `1px solid ${LINE}` }}>
                 <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK }}>로그인 단계 진단</p>
                 {firstAuthFailure
@@ -34079,6 +34132,7 @@ export function createAppScreenSmokeCases() {
        차감이 차수 순이라 뒤 차수가 먼저 만료되면 그 회차를 잃는다. */
     { name: "더보기 탭 · 만료일 순서 확인", element: settingsTab(smokeOwner, { initialView: "expiry-order" }) },
     { name: "더보기 탭 · 일정 색상", element: settingsTab(smokeOwner, { initialView: "schedule-colors" }) },
+    { name: "더보기 탭 · 화면 설정 · 글자 크기", element: settingsTab(smokeOwner, { initialView: "theme", textScale: "large", onChangeTextScale: noop }) },
     { name: "더보기 탭 · 알림 설정 · 켜짐", element: provider(<TeacherPushSettingsView organizationId="smoke-center" native initialState={{ loading: false, enabled: true, devices: 1, error: "" }} />) },
     { name: "더보기 탭 · 알림 설정 · 꺼짐", element: provider(<TeacherPushSettingsView organizationId="smoke-center" native initialState={{ loading: false, enabled: false, devices: 1, error: "" }} />) },
     { name: "더보기 탭 · 알림 설정 · 폰 미등록", element: provider(<TeacherPushSettingsView organizationId="smoke-center" native initialState={{ loading: false, enabled: true, devices: 0, error: "" }} />) },
@@ -35243,6 +35297,14 @@ export function createAppScreenSmokeCases() {
             initialState={{ month, fc, draft: { ...entries[0], ot: false },
               data: { entries: entries.filter((item) => item.side === "instructor"), prior: [], monthDoc, records, clients, warning: "" } }} />
         )) },
+        /* FC 복지 수업은 매출 인센과 따로 (2026-12-05 대표). */
+        { name: "FC 복지 수업 · 강사", element: providerWith(smokeInstructorOrg, (
+          <MyFcLessonScreen organization={readyOrganizationContext(smokeInstructorOrg)} currentUserId="u1" initialState={{ month, fc }} />
+        )) },
+        { name: "FC 복지 수업 · FC", element: providerWith(smokeManagerOrg, (
+          <FcLessonBoardScreen organization={readyOrganizationContext(smokeManagerOrg)} currentUserId="smoke-fc"
+            initialState={{ month, fcByInstructor: { u1: fc }, designation, data: { teachers: smokeInstructors, locations: [{ id: "bansong", name: "반송" }], rows: smokeInstructors.filter((member) => member.userId === "u1") } }} />
+        )) },
         { name: "매출 인센 · FC · PC", element: providerWith(smokeManagerOrg, (
           <SalesBoardScreen organization={readyOrganizationContext(smokeManagerOrg)} currentUserId="smoke-fc" onConfirm={asyncNoop}
             initialState={{ month, wide: true, selected: "u1", fcByInstructor: { u1: fc }, designation, data: {
@@ -36235,6 +36297,14 @@ export default function App() {
   const [brief, setBrief] = useState(null);
   const [favOpen, setFavOpen] = useState(false);
   const [themePref, setThemePref] = useState("system");
+  /* 글자 크기 (2026-12-05): 이 기기에만. 더보기 › 화면 설정. */
+  const [textScale, setTextScale] = useState("normal");
+  useEffect(() => { applyTextScale(textScale); }, [textScale]);
+  const changeTextScale = (value) => {
+    const key = normalizeTextScale(value);
+    setTextScale(key);
+    try { const p = window.storage.set(TEXT_SCALE_KEY, key); if (p && p.catch) p.catch(() => {}); } catch (e) {}
+  };
   const [sysDark, setSysDark] = useState(sysDarkNow());
   /* 공지를 읽어 큐를 채운다. 앱이 서면 한 번, 그리고 앞으로 돌아올 때마다 --
      대표가 방금 올린 공지를 다음 날까지 기다려 보게 할 이유가 없다. */
@@ -36556,6 +36626,7 @@ export default function App() {
       try { const r = await window.storage.get(SES_KEY); if (r?.value) ses = JSON.parse(r.value); } catch (e) {}
       startupStage = "storage_theme";
       try { const r = await window.storage.get(THEME_KEY); if (r?.value && alive) setThemePref(r.value); } catch (e) {}
+      try { const r = await window.storage.get(TEXT_SCALE_KEY); if (r?.value && alive) setTextScale(normalizeTextScale(r.value)); } catch (e) {}
       if (!alive) return;
       setAccounts(accs);
       if (fbReady) {
@@ -40717,7 +40788,7 @@ export default function App() {
             {tab === "settings" && <ReferenceSettingsTab syncStatus={syncStatus} prefetchRadar key={`settings-${settingsEntry.key}`} initialView={settingsEntry.view} onRosterChanged={() => setRosterRevision((value) => value + 1)} dataRevision={rosterRevision} db={db} photos={Object.fromEntries(Object.entries(photos).filter(([id]) => allowedPhotoMembers.has(id)))} account={account} savedAt={savedAt} demoMode={demoMode}
               instructorPay={instructorPay} payMonth={payMonth} payLoading={payLoading} payError={payError}
               currentUserId={account?.id || ""} rosterClients={rosterClients} rosterPasses={rosterPasses}
-              onOpenPay={canSeeOwnPay ? () => setPayOpen(true) : undefined} onChangeSettings={(s) => saveDb({ ...db, settings: s })} onChangePhoto={changePhoto} onToast={setToast} themePref={themePref} onChangeTheme={changeTheme} onLogout={handleLogout} onDeleteAccount={handleDeleteAccount} onImport={importHandoff}
+              onOpenPay={canSeeOwnPay ? () => setPayOpen(true) : undefined} onChangeSettings={(s) => saveDb({ ...db, settings: s })} onChangePhoto={changePhoto} onToast={setToast} themePref={themePref} onChangeTheme={changeTheme} textScale={textScale} onChangeTextScale={changeTextScale} onLogout={handleLogout} onDeleteAccount={handleDeleteAccount} onImport={importHandoff}
               onOpenSchedule={() => { setScheduleQuickAddRequest((request) => request + 1); setTab("schedule"); }} onOpenRecords={() => { setMobileView("list"); setTab("members"); }} onOpenOnboarding={openOnboardingReplay} onOpenLessonExamples={() => setLessonExamplesOpen(true)} backupStatus={cloudBackupStatus} onEnablePhotoBackup={enablePhotoBackup} onRetryBackup={retryCloudBackup} onRestorePrevious={() => openPreviousPhoneRestore()} onSnapshotBackup={takeMigrationSnapshot} snapshotBusy={snapshotBusy} onRetryOrganization={retryOrganizationContext} onLoadRuntimeConfig={loadRuntimeConfig} onSaveRuntimeConfig={saveRuntimeConfig} onSwapInstructorAccount={swapInstructorAccount} onPreviewInstructorNames={previewInstructorNames} onConfirmInstructorNames={confirmInstructorNames} noticeStore={noticeStore} onManageNotice={fbManageNotice} noticeWho={noticeWho} onOwnerMessageSaved={setOwnerMessage} onOpenClient={(picked) => setDetailClient(picked)} onClearMigratedSettlements={clearMigratedSettlements} />}
           </Guard></ServerNotesContext.Provider>
         </div>
@@ -40910,7 +40981,7 @@ export default function App() {
       {localPhotoWarning && <ScheduleBottomSheet title="원본 사진 저장 안내" subtitle="사진 기록을 안전하게 보관해 주세요" onClose={() => setLocalPhotoWarning(false)}>
         <div className="space-y-3">
           <p className="text-sm font-bold leading-relaxed" style={{ color: INK }}>{cloudBackupStatus.photoEnabled ? "원본 사진은 이 기기에 저장되고, 복구용 고화질 최적화본과 썸네일은 본인 계정에 백업됩니다. 백업 화면의 ‘사진 백업 대기’가 0장이 될 때까지 앱을 닫지 마세요." : LOCAL_PHOTO_NOTICE_MESSAGE}</p>
-          <p className="text-xs leading-relaxed" style={{ color: SUB }}>설정에서 ‘사진 포함 호환 백업’을 선택한 경우에만 JSON 파일에 사진이 포함됩니다. 사진 클라우드 백업을 켜지 않은 경우 앱 삭제·기기 변경·분실 시 사진을 복구하지 못할 수 있습니다.</p>
+          <div className="text-xs leading-relaxed" style={{ color: SUB }}>설정에서 ‘사진 포함 호환 백업’을 선택한 경우에만 JSON 파일에 사진이 포함됩니다.<MoreInfo>사진 클라우드 백업을 켜지 않은 경우 앱 삭제·기기 변경·분실 시 사진을 복구하지 못할 수 있습니다.</MoreInfo></div>
           <button type="button" onClick={() => setLocalPhotoWarning(false)} className="h-12 w-full text-sm font-extrabold text-white" style={{ borderRadius: 11, backgroundColor: BRAND }}>확인했습니다</button>
         </div>
       </ScheduleBottomSheet>}

@@ -68,10 +68,10 @@ test("대표 확인 목록 — 날짜 · 지점 · 강사 · 미표시 수만, �
 
 test("메뉴: 대표 · 총괄매니저에게만 있다", async () => {
   for (const name of ["더보기 탭 · 묶음 펼침 · 총괄매니저"]) {
-    assert.match(await markupOf(name), /확정됐는데 한 명이 미표시인 듀엣/, name);
+    assert.match(await markupOf(name), /미표시 듀엣/, name);
   }
   for (const name of ["더보기 탭 · 묶음 펼침 · 매니저", "더보기 탭 · 묶음 펼침 · 강사"]) {
-    assert.doesNotMatch(await markupOf(name), /확정됐는데 한 명이 미표시인 듀엣/, name);
+    assert.doesNotMatch(await markupOf(name), /미표시 듀엣/, name);
   }
 });
 

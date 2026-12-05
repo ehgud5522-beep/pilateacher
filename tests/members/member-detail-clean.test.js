@@ -27,7 +27,7 @@ test("상태는 세 칸 · 이용권 카드는 상자 하나 · 센터 회원권
   assert.match(detail, /\["다음 예약",/);
   assert.match(detail, /\["만료",/);
   assert.match(detail, /<section data-member-section="membership" style=\{\{ padding: "2px 2px 4px" \}\}>/);
-  assert.match(detail, /\{!passCards && <p className="mt-2"[^>]*>회원 회당 금액은/);
+  assert.match(detail, /\{!passCards && <div className="mt-2"[^>]*>회원 회당 금액은/);
   assert.match(detail, /\(!organizationMode \|\| \(member\.payments \|\| \[\]\)\.length > 0/, "센터 소속이면 빈 이력 칸을 세우지 않는다");
 });
 

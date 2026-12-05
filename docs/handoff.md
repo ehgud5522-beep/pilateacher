@@ -11,6 +11,12 @@
   (`shouldAutoEnablePhotoBackup`, `cloudPhotoConsentBy: "center_default"`). 개인 모드는 지금처럼 확인 창. 재설치하면 설정도 지워지므로 열 때마다 본다.
 - 남은 일(대표 결정 대기): 서버에서 받을 때 확정된 수업도 잠근 채로 넣기 · 빈 기기면 지난달 1일부터 받기 -- 폰 앱 빌드가 있어야 폰에 들어감.
 - 확인: `tests/backup/photo-backup-center-default.test.js`(3) · 규칙 A9 · test:rules 515 · build(test:node 4186) 통과. 배포: 웹만(폰은 다음 빌드).
+## 2026-12-05 — 간부 인센: 사람 고르기는 그 지점 소속만, 부원장은 전 지점 (PR #355)
+
+대표(화면 캡처, 대방점 메인 보너스에 다른 지점 강사까지 다 뜸): "강사 고를 때 자기 지점 강사만 나오게 해 주고 부원장은 전 지점에 다 나오게 해 줘".
+- `executive-pay-view.js` `branchCandidates`: 점장 · 팀장 · 메인 보너스 = 그 지점 소속(강사 관리 locationIds, 없으면 locationId)만. 지점이 빈 사람(전 지점 총괄)은 어디에나.
+- 부원장 칸 = 전 지점 사람 ("실매출×1% · 전 지점"). 이미 고른 사람이 목록에 없으면 이름 + "(다른 지점)" 으로 남김.
+- 웹만. 확인: `tests/payroll/executive-pay.test.js` 1건 추가, build(test:node 4183) 통과.
 
 ## 2026-12-04 — 간부 인센: 지점마다 점장 · 부원장 · 팀장 · 메인 보너스, 대표가 지점별로 간부를 고름 (PR #353, 병합 · 규칙 · Functions · 웹 배포 완료)
 

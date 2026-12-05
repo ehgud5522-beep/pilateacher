@@ -17,7 +17,7 @@ import { initialPayMonth, rememberPayMonth } from "./pay-month.js";
 import { payPeriodLabel } from "./pay-statement.js";
 import { monthTitle, shiftMonthKey } from "../schedule/GroupPayrollAdmin.jsx";
 import {
-  amountOfInput, carryDesignations, draftFromDoc, emptyExecutiveBranch, executiveCandidates, executiveSummary, inputOfAmount,
+  amountOfInput, branchCandidates, carryDesignations, draftFromDoc, emptyExecutiveBranch, executiveCandidates, executiveSummary, inputOfAmount,
   loadExecutiveDraft, storeExecutiveDraft,
 } from "./executive-pay-view.js";
 
@@ -36,17 +36,17 @@ function AmountField({ label, value, onChange, disabled, field }) {
   );
 }
 
-function PersonSelect({ value, people, onChange, disabled, empty = "없음", field }) {
+function PersonSelect({ value, people, onChange, disabled, empty = "없음", field, nameOf = (id) => id }) {
   return (
     <select className={inputClass} value={value || ""} disabled={disabled} data-executive-field={field} onChange={(event) => onChange(event.target.value)}>
       <option value="">{empty}</option>
       {people.map((person) => <option key={person.userId} value={person.userId}>{person.displayName || person.userId}</option>)}
-      {value && !people.some((person) => person.userId === value) ? <option value={value}>{value} (목록에 없음)</option> : null}
+      {value && !people.some((person) => person.userId === value) ? <option value={value}>{nameOf(value)} (다른 지점)</option> : null}
     </select>
   );
 }
 
-function BranchCard({ location, branch, people, nameOf, onChange, disabled }) {
+function BranchCard({ location, branch, people, allPeople, nameOf, onChange, disabled }) {
   const set = (field) => (value) => onChange({ ...branch, [field]: value });
   const achievement = achievementOf(branch);
   const lines = executiveLinesOfBranch(location.id, branch);
@@ -70,10 +70,10 @@ function BranchCard({ location, branch, people, nameOf, onChange, disabled }) {
       </div>
       <div className="grid grid-cols-2 gap-2">
         <label className="block text-xs font-bold" style={{ color: "var(--ink2)" }}>점장 <span style={{ fontWeight: 400 }}>(그룹재등록+내부PT)×1%</span>
-          <div className="mt-1"><PersonSelect value={branch.managerId} people={people} onChange={set("managerId")} disabled={disabled} field="managerId" /></div>
+          <div className="mt-1"><PersonSelect value={branch.managerId} people={people} nameOf={nameOf} onChange={set("managerId")} disabled={disabled} field="managerId" /></div>
         </label>
-        <label className="block text-xs font-bold" style={{ color: "var(--ink2)" }}>부원장 <span style={{ fontWeight: 400 }}>실매출×1%</span>
-          <div className="mt-1"><PersonSelect value={branch.deputyId} people={people} onChange={set("deputyId")} disabled={disabled} field="deputyId" /></div>
+        <label className="block text-xs font-bold" style={{ color: "var(--ink2)" }}>부원장 <span style={{ fontWeight: 400 }}>실매출×1% · 전 지점</span>
+          <div className="mt-1"><PersonSelect value={branch.deputyId} people={allPeople} nameOf={nameOf} onChange={set("deputyId")} disabled={disabled} field="deputyId" /></div>
         </label>
       </div>
       <div className="space-y-1.5">
@@ -96,7 +96,7 @@ function BranchCard({ location, branch, people, nameOf, onChange, disabled }) {
         <p className="text-xs font-bold" style={{ color: "var(--ink2)" }}>메인 보너스 <span style={{ fontWeight: 400 }}>사람 · 금액 직접</span></p>
         {bonuses.map((row, index) => (
           <div key={index} className="grid grid-cols-[1fr_7rem_auto] gap-1.5" data-executive-bonus={index}>
-            <PersonSelect value={row.instructorId} people={people} empty="사람 고르기" disabled={disabled} field="bonusPerson" onChange={(value) => setBonus(index, { instructorId: value })} />
+            <PersonSelect value={row.instructorId} people={people} nameOf={nameOf} empty="사람 고르기" disabled={disabled} field="bonusPerson" onChange={(value) => setBonus(index, { instructorId: value })} />
             <input className={`${inputClass} text-right tabular-nums`} inputMode="numeric" placeholder="금액" disabled={disabled} data-executive-field="bonusAmount"
               value={inputOfAmount(row.amount)} onChange={(event) => setBonus(index, { amount: amountOfInput(event.target.value) })} />
             <button type="button" disabled={disabled} aria-label="메인 보너스 줄 지우기" className="px-2 text-sm font-bold disabled:opacity-40" style={{ color: "var(--warn)" }}
@@ -232,7 +232,7 @@ export default function ExecutivePayAdmin({ organization, locationStore, instruc
         {loadError ? <p role="alert" className="text-xs" style={{ color: "var(--warn)" }}>{loadError}</p> : null}
       </div>
       {locations.map((location) => (
-        <BranchCard key={location.id} location={location} branch={draft[location.id] || emptyExecutiveBranch()} people={people} nameOf={nameOf}
+        <BranchCard key={location.id} location={location} branch={draft[location.id] || emptyExecutiveBranch()} people={branchCandidates(people, location.id)} allPeople={people} nameOf={nameOf}
           onChange={update(location.id)} disabled={disabled} />
       ))}
       <div className={`${panelClass} sticky bottom-2`} data-executive-summary>

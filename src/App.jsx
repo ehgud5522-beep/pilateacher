@@ -492,7 +492,7 @@ import { aiRecordingAvailable, AI_RECORDING_STATUS, readAIRecordingStatus, write
 import { runLessonRecordRetryCycle, scheduleLessonRecordRetry } from "./features/lesson-record/retry-queue.js";
 import { classifyAuthError, createSingleFlightGate, safeAuthDiagnostic } from "./features/auth/apple-sign-in.js";
 import {
-  CLOUD_PHOTO_CONSENT_VERSION, backupCounts, buildPhotoGraph, buildPhotoManifest, createPhotoQueue,
+  CLOUD_PHOTO_CONSENT_VERSION, CENTER_DEFAULT_PHOTO_CONSENT, shouldAutoEnablePhotoBackup, backupCounts, buildPhotoGraph, buildPhotoManifest, createPhotoQueue,
   createEmergencyBackupEnvelope, drainPhotoQueue, mergePhotoGraph, mergePhotoMetadata, storageUsage,
 } from "./features/backup/cloud-backup.js";
 import { optimizePhotoBackup } from "./features/backup/photo-optimizer.js";
@@ -17555,7 +17555,7 @@ function CloudBackupCard({ status, onEnablePhotos, onRetry, onRestorePrevious, o
           넘으면 무엇이 멈췄는지 코드와 함께 말한다. */}
       {status?.size === BACKUP_SIZE.WARN && <p className="mt-2 rounded-lg px-3 py-2" style={{ backgroundColor: WARN_S, fontSize: TYPE.caption, lineHeight: 1.5, color: WARN }}>백업 크기 {compactBytes(status.bytes)} · 한도(1MB)에 가까워요. 넘으면 백업이 멈춥니다. 기기의 기록은 그대로 남아요.</p>}
       {status?.size === BACKUP_SIZE.TOO_LARGE && <p className="mt-2 rounded-lg px-3 py-2" style={{ backgroundColor: BAD_S, fontSize: TYPE.caption, lineHeight: 1.5, color: BAD }}>백업 크기 {compactBytes(status.bytes)} · 한도(1MB)를 넘어 올리지 못했어요 (코드 {status.errorCode || "backup/too-large"}). 기기의 기록은 그대로 남아요.</p>}
-      {!status?.photoEnabled && <button type="button" onClick={onEnablePhotos} className="mt-3 h-11 w-full rounded-lg text-sm font-bold text-white" style={{ backgroundColor: BRAND }}>사진 클라우드 백업 켜기</button>}
+      {!status?.photoEnabled && <button type="button" onClick={() => onEnablePhotos()} className="mt-3 h-11 w-full rounded-lg text-sm font-bold text-white" style={{ backgroundColor: BRAND }}>사진 클라우드 백업 켜기</button>}
       {status?.photoEnabled && <p className="mt-3 rounded-lg px-3 py-2" style={{ backgroundColor: GOOD_S, fontSize: TYPE.caption, lineHeight: 1.5, color: GOOD }}>사진 복구 백업 사용 중 · 고화질 최적화본과 썸네일을 본인 계정에 저장합니다.</p>}
       {/* 폰을 바꾼 강사가 찾아오는 자리다. 묻지 않고 띄우던 창을 여기로 옮겼다 --
           센터 소속이면 기기가 비어 있는 것이 정상이라, 그것만 보고 물으면
@@ -38219,11 +38219,14 @@ export default function App() {
   }, [organizationRoster, rosterError, roster, rosterClients, organizationContext, account,
     cloudBackupStatus.photoEnabled, cloudBackupStatus.pendingPhotos, db, saveDb]);
 
-  const enablePhotoBackup = useCallback(async () => {
+  const enablePhotoBackup = useCallback(async ({ centerDefault = false } = {}) => {
     if (!account) return;
-    const accepted = window.confirm("사진 기록을 기기 변경·분실 시 복구할 수 있도록 클라우드에 암호화 저장합니다. 사진 원본, 미리보기 및 편집 정보를 비공개 Firebase Storage에 저장합니다. 원본에는 촬영 위치 등 EXIF 정보가 포함될 수 있으며 담당 권한이 있는 경우에만 복원할 수 있습니다. 계속할까요?");
-    if (!accepted) return;
-    const next = { ...db, settings: { ...db.settings, cloudPhotoBackupEnabled: true, cloudPhotoConsentVersion: CLOUD_PHOTO_CONSENT_VERSION, cloudPhotoConsentAt: new Date().toISOString() } };
+    /* 센터 소속은 센터 기본으로 저절로 켠다 (shouldAutoEnablePhotoBackup) -- 묻지 않는다. 개인 모드는 지금처럼 묻는다. */
+    if (!centerDefault) {
+      const accepted = window.confirm("사진 기록을 기기 변경·분실 시 복구할 수 있도록 클라우드에 암호화 저장합니다. 사진 원본, 미리보기 및 편집 정보를 비공개 Firebase Storage에 저장합니다. 원본에는 촬영 위치 등 EXIF 정보가 포함될 수 있으며 담당 권한이 있는 경우에만 복원할 수 있습니다. 계속할까요?");
+      if (!accepted) return;
+    }
+    const next = { ...db, settings: { ...db.settings, cloudPhotoBackupEnabled: true, cloudPhotoConsentVersion: CLOUD_PHOTO_CONSENT_VERSION, cloudPhotoConsentAt: new Date().toISOString(), ...(centerDefault ? { cloudPhotoConsentBy: CENTER_DEFAULT_PHOTO_CONSENT } : {}) } };
     const saved = await saveDb(next);
     if (!saved) return;
     const queue = createPhotoQueue(window.localStorage, account.id);
@@ -38231,6 +38234,17 @@ export default function App() {
     setCloudBackupStatus((current) => ({ ...current, photoEnabled: true, state: queue.read().length ? "backing_up" : "safe", pendingPhotos: queue.read().length }));
     await processPhotoQueue(account.id, next);
   }, [account, db, processPhotoQueue, saveDb]);
+  /* 센터 소속 강사: 기기를 열고 백업이 자리 잡으면(safe) 사진 백업을 저절로 켠다 (2026-12-05). 계정마다 한 번만 시도. */
+  const autoPhotoBackupTried = useRef("");
+  useEffect(() => {
+    if (!fbReady || !account?.id || autoPhotoBackupTried.current === account.id) return;
+    if (!shouldAutoEnablePhotoBackup({ settings: db?.settings, centerMember: organizationRoster, backupState: cloudBackupStatus.state })) return;
+    autoPhotoBackupTried.current = account.id;
+    deviceLog("cloud_photo_backup_center_default", { feature: "cloud_backup", stage: "auto_enable" });
+    enablePhotoBackup({ centerDefault: true }).catch((error) => {
+      deviceLog("cloud_photo_backup_center_default_failed", { feature: "cloud_backup", stage: "auto_enable", code: error?.code || "unknown" });
+    });
+  }, [account?.id, organizationRoster, cloudBackupStatus.state, db?.settings, enablePhotoBackup]);
 
   /**
    * 백업 한 벌을 이 기기에 올린다. **병합이 아니라 통째 교체다.**

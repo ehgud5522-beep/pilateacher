@@ -32,6 +32,25 @@ service firebase.storage {
        열려 있으면 같은 이름으로 다시 올린 것이 원래 것을 덮는다.
        사진 원본은 담지 않는다(대표 결정): 앱이 사진 목록만 싣고, 여기서는
        JSON 파일 하나 · 20MB 까지만 받는다. 본인만 읽는다. */
+    /* 회원 인계 번호 (2026-12-05). 번호 8자를 아는 로그인한 사람만, 만든 지 24시간 안에 받는다.
+       목록은 열지 않는다 -- 번호를 모르면 찾을 길이 없다. 덮어쓰기 없음 · JSON · 20MB.
+       src/data/repositories/handoff-repository.js 와 같은 모양. */
+    match /handoffs/{code}/pack.json {
+      function fresh() {
+        return request.time < resource.timeCreated + duration.value(24, 'h');
+      }
+      allow get: if request.auth != null && fresh();
+      allow list: if false;
+      allow create: if request.auth != null
+        && code.matches("^[2-9A-HJ-NP-Z]{8}$")
+        && resource == null
+        && request.resource.size < 20 * 1024 * 1024
+        && request.resource.contentType == "application/json"
+        && request.resource.metadata.from == request.auth.uid;
+      allow update: if false;
+      allow delete: if request.auth != null && (fresh() || resource.metadata.from == request.auth.uid);
+    }
+
     match /users/{userId}/snapshots/{snapshotId}/{fileName} {
       allow read: if request.auth != null && request.auth.uid == userId;
       allow create: if request.auth != null

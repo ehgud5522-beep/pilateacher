@@ -159,7 +159,7 @@ import {
   MEMBER_NOTE_ACTION, MEMBER_NOTE_CHOICE, MEMBER_NOTE_VIEW, memberNoteSaveAction, memberNoteView,
 } from "./features/members/member-note-choice.js";
 import { PUBLISH_OUTCOME, publishScheduledLessons, reopenSettledLesson } from "./data/repositories/lesson-schedule-repository.js";
-import { findCompletedLessonsAt, listSettledGroupLessons, readLessonStates, subscribeMyLessons } from "./data/repositories/lesson-sync-repository.js";
+import { findCompletedLessonsAt, listSettledGroupLessons, readLessonStates, readMyLessons, subscribeMyLessons } from "./data/repositories/lesson-sync-repository.js";
 import { settledDuetsWithUnmarked, unmarkedSettleMessage } from "./features/schedule/duet-attendance.js";
 import { INITIAL_SYNC, initialSyncMode, initialUploadPlan, privateSyncAllowed, schedulePublishAllowed } from "./features/schedule/sync-gate.js";
 import {
@@ -168,7 +168,7 @@ import {
 import { publishPrivateItems, subscribePrivateItems } from "./data/repositories/private-schedule-repository.js";
 import { DUPLICATE_SETTLEMENT_CODE, findDuplicateSettlement, settlementTime } from "./features/schedule/settlement-duplicate.js";
 import { scheduleChanges } from "./features/schedule/schedule-publish.js";
-import { applyPublishedRevisions, mergeFormEdit, mergeServerLessons, reapplyChanges, syncWindow } from "./features/schedule/schedule-sync.js";
+import { applyPublishedRevisions, backfillMarkKey, backfillWindow, mergeFormEdit, mergeServerLessons, reapplyChanges, syncWindow } from "./features/schedule/schedule-sync.js";
 import { recordSyncReads, syncReadsByDay } from "./features/schedule/sync-read-counter.js";
 import { SCHEDULE_SYNC_MODE, readScheduleSyncConfig, scheduleSyncEnabledFor } from "./features/schedule/sync-switch.js";
 import { SYNC_STATUS_TONE, scheduleSyncStatus } from "./features/schedule/sync-status-view.js";
@@ -206,7 +206,7 @@ import {
 import { shrinkNoticeImage } from "./features/member-notice/shrink-image.js";
 import { registerTeacherDevice } from "./features/notifications/teacher-push-client.js";
 import { conditionHeadline, readLessonCondition } from "./data/repositories/lesson-condition-repository.js";
-import { INBOX_COPY, inboxFailure, inboxRow, inboxStripLabel, lessonForInboxItem } from "./features/notifications/teacher-inbox.js";
+import { INBOX_COPY, INBOX_KIND, inboxFailure, inboxRow, inboxStripLabel, lessonForInboxItem } from "./features/notifications/teacher-inbox.js";
 import {
   MEMBER_CANCEL_VIEW_COPY, ackKey as memberCancelAckKey, acksFromInbox, freesSlot, hasMemberCancel, isMemberCancelledAttendee,
   isWholeMemberCancel, pendingMemberCancels, readMemberCancelAcks, revivesMemberCancel, writeMemberCancelAck,
@@ -251,7 +251,7 @@ import {
 import { deviceIdentity } from "./features/backup/device-identity.js";
 import { addDaysISO, planNextWeekLesson, REPEAT_BLOCK } from "./features/schedule/repeat-lesson.js";
 import {
-  DELETE_MODE, DELETE_BLOCK_REASON, canEditLessonInfo, isLockedBySettlement, isSettledElsewhere, lessonDeletePolicy,
+  DELETE_MODE, DELETE_BLOCK_REASON, CONFIRM_STATE, lessonConfirmState, canEditLessonInfo, isLockedBySettlement, isSettledElsewhere, lessonDeletePolicy,
   opensEditingFirst, restoreDeletedLesson, settledLockNotice,
 } from "./features/schedule/schedule-edit.js";
 import {
@@ -492,7 +492,7 @@ import { aiRecordingAvailable, AI_RECORDING_STATUS, readAIRecordingStatus, write
 import { runLessonRecordRetryCycle, scheduleLessonRecordRetry } from "./features/lesson-record/retry-queue.js";
 import { classifyAuthError, createSingleFlightGate, safeAuthDiagnostic } from "./features/auth/apple-sign-in.js";
 import {
-  CLOUD_PHOTO_CONSENT_VERSION, backupCounts, buildPhotoGraph, buildPhotoManifest, createPhotoQueue,
+  CLOUD_PHOTO_CONSENT_VERSION, CENTER_DEFAULT_PHOTO_CONSENT, shouldAutoEnablePhotoBackup, backupCounts, buildPhotoGraph, buildPhotoManifest, createPhotoQueue,
   createEmergencyBackupEnvelope, drainPhotoQueue, mergePhotoGraph, mergePhotoMetadata, storageUsage,
 } from "./features/backup/cloud-backup.js";
 import { optimizePhotoBackup } from "./features/backup/photo-optimizer.js";
@@ -3741,6 +3741,8 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
   /* 알림 하나를 누름: 읽음(안 읽은 것만) → 그 수업을 연다. 기기 일정에 아직 없으면 말한다. */
   const pickInboxItem = (item) => {
     if (!item?.readAt) inbox?.onRead?.(item);
+    /* 금요일 "이번 주 확정 안 된 수업" (2026-12-05) -- 확정할 수업 목록을 바로 연다. */
+    if (String(item?.kind || "") === INBOX_KIND.WEEKLY_UNSETTLED) { setInboxOpen(false); setQueueOpen(true); return; }
     /* 수업이 없는 알림(매출 인센 확정 · FC 발급)은 읽음만 -- "일정에 아직 없어요" 를 띄우지 않는다. */
     if (!String(item?.lessonId || "").trim()) return;
     const lesson = lessonForInboxItem(item, db.schedule);
@@ -4127,7 +4129,7 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
             <button type="button" onClick={() => setFocusedMemberId(null)} className="flex h-7 shrink-0 items-center gap-1 px-2 text-xs font-semibold" style={{ borderRadius: 7, backgroundColor: CARD, color: SUB, border: `1px solid ${LINE}` }}><X size={12} />필터 해제</button>
           </div>
         )}
-        {db.members.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center"><Users size={28} style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>먼저 회원을 등록해 주세요</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>회원이 있어야 수업을 등록하고<br />수업 후 기록을 이어갈 수 있습니다</p><button type="button" onClick={onAddMember} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>회원 등록</button></div> : db.schedule.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center"><Calendar size={28} style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>등록된 수업이 없습니다</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>시간표 빈 칸을 눌러 수업을 넣어보세요<br />수업이 끝나면 여기서 출석과 기록을 처리합니다</p>{syncStatus ? <p role="status" data-sync-status={syncStatus.tone} className="mt-3 max-w-sm text-xs leading-relaxed" style={{ color: syncStatus.tone === SYNC_STATUS_TONE.BAD ? BAD : syncStatus.tone === SYNC_STATUS_TONE.WARN ? WARN : SUB }}>일정 동기화 · {syncStatus.label} — {syncStatus.detail}</p> : null}<button type="button" onClick={() => setEditing({ id: null, memberIds: [], date: todayISO(), start: "10:00", dur: DEFAULT_CLASS_DURATION, type: "개인레슨", instructor: db.settings.staff, room: "", memo: "" })} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>수업 등록</button></div> : <WeekGrid days={visibleDays} byDate={byDate} nameOf={nameOf} memberOf={(id) => db.members.find((m) => m.id === id)} briefingOf={briefingOf} cursor={cursor} foldEmpty={foldEmpty} focusedMemberId={focusedMemberId} scheduleColors={scheduleColors}
+        {db.members.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center"><Users size={28} style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>먼저 회원을 등록해 주세요</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>회원이 있어야 수업을 등록하고<br />수업 후 기록을 이어갈 수 있습니다</p><button type="button" onClick={onAddMember} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>회원 등록</button></div> : db.schedule.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center"><Calendar size={28} style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>등록된 수업이 없습니다</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>시간표 빈 칸을 눌러 수업을 넣어보세요<br />수업이 끝나면 여기서 출석과 기록을 처리합니다</p>{syncStatus ? <p role="status" data-sync-status={syncStatus.tone} className="mt-3 max-w-sm text-xs leading-relaxed" style={{ color: syncStatus.tone === SYNC_STATUS_TONE.BAD ? BAD : syncStatus.tone === SYNC_STATUS_TONE.WARN ? WARN : SUB }}>일정 동기화 · {syncStatus.label} — {syncStatus.detail}</p> : null}<button type="button" onClick={() => setEditing({ id: null, memberIds: [], date: todayISO(), start: "10:00", dur: DEFAULT_CLASS_DURATION, type: "개인레슨", instructor: db.settings.staff, room: "", memo: "" })} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>수업 등록</button></div> : <WeekGrid days={visibleDays} byDate={byDate} nameOf={nameOf} memberOf={(id) => db.members.find((m) => m.id === id)} briefingOf={briefingOf} cursor={cursor} foldEmpty={foldEmpty} focusedMemberId={focusedMemberId} scheduleColors={scheduleColors} confirmMarks={organizationMode}
           onOpen={(s, trigger) => { scheduleTriggerRef.current = trigger; setEditing(s); }}
           onNew={(date, start, dur, trigger) => { scheduleTriggerRef.current = trigger; setEditing({ id: null, memberIds: [], date, start, dur: dur || DEFAULT_CLASS_DURATION, type: "개인레슨", instructor: db.settings.staff, room: "", memo: "" }); }} />}
       </div>
@@ -4349,7 +4351,7 @@ function SwipeRow({ children, down, enabled, onPark, onUnpark }) {
 const AXIS = 28, GRID_PAD_X = 12, GRID_H0 = 8, GRID_H1 = 23, GRID_ROW = 64, GRID_FOLD = 20;
 const hourLabel = (h) => `${String(h).padStart(2, "0")}시`;
 
-function WeekGrid({ days, byDate, nameOf, memberOf, briefingOf, cursor, onOpen, onNew, foldEmpty = true, focusedMemberId = null, scheduleColors = null }) {
+function WeekGrid({ days, byDate, nameOf, memberOf, briefingOf, cursor, onOpen, onNew, foldEmpty = true, focusedMemberId = null, scheduleColors = null, confirmMarks = false }) {
   const rows = GRID_H1 - GRID_H0 + 1;
   /* 유형 색은 설정/테마 레이어에서 계산한 값만 쓴다 — 카드 안에 색을 적지 않는다 */
   const typeTones = useMemo(() => scheduleTypeTones(scheduleColors, THEME), [scheduleColors, THEME]);
@@ -4446,10 +4448,13 @@ function WeekGrid({ days, byDate, nameOf, memberOf, briefingOf, cursor, onOpen, 
     const groupPeople = num(s.groupCount);
     const done = pv ? false : eq ? !!s.groupDone : list.length > 0 && list.every((a) => a.status !== "booked");
     const status = list[0]?.status || "booked";
-    const needsRecord = !pv && !eq && list.some((a) => a.status === "done" && !(memberOf?.(a.memberId)?.notes || []).some((n) => n?.sid === s.id));
+    /* 서버에서 다시 받은 확정 수업(restoredSettled)은 기록 표시를 하지 않는다 -- 기록은 그 전 기기에 있었다. */
+    const needsRecord = !pv && !eq && !s.restoredSettled && list.some((a) => a.status === "done" && !(memberOf?.(a.memberId)?.notes || []).some((n) => n?.sid === s.id));
+    /* 소속 모드: 끝났는데 확정 안 된 수업은 주황 점선 (2026-12-05, schedule-edit.js lessonConfirmState). */
+    const unsettled = confirmMarks && !pv && !eq && lessonConfirmState(s) === CONFIRM_STATE.UNSETTLED;
     const briefingLine = !pv && !eq && list.some((attendee) => !!selectScheduleBriefing(briefingOf?.(attendee.memberId, s.id)));
     const typeLabel = typeDef.label;
-    return { s, top: topOf(st), h: Math.max(20, topOf(en) - topOf(st) - 2), label, equipText, typeKey,  typeLabel, typeShape: typeDef.shape, briefingLine, done, settled: !pv && isLockedBySettlement(s), cancelled: (eq && !!s.groupCancelled) || status === "cancel", memberCancelled: hasMemberCancel(s), noshow: status === "noshow", eq, pv, next: s.id === nextId, needsRecord, groupPeople };
+    return { s, top: topOf(st), h: Math.max(20, topOf(en) - topOf(st) - 2), label, equipText, typeKey,  typeLabel, typeShape: typeDef.shape, briefingLine, done, settled: !pv && isLockedBySettlement(s), unsettled, cancelled: (eq && !!s.groupCancelled) || status === "cancel", memberCancelled: hasMemberCancel(s), noshow: status === "noshow", eq, pv, next: s.id === nextId, needsRecord, groupPeople };
   }).filter((b) => b.top >= -GRID_ROW && b.top < totalHeight);
 
   return (
@@ -4509,14 +4514,14 @@ function WeekGrid({ days, byDate, nameOf, memberOf, briefingOf, cursor, onOpen, 
                   /* 유형 글자가 화면에서 빠지므로 aria-label 이 읽어 주는
                      유일한 경로가 된다. 도형은 눈으로 보는 쪽이고, 여기서는
                      이름 그대로 말해 준다. */
-                  <button key={b.s.id} data-member-cancelled={b.memberCancelled ? "" : undefined} aria-label={[b.typeLabel, b.label, lessonEquipFullText(b.s), b.memberCancelled ? MEMBER_CANCEL_VIEW_COPY.BADGE : "", b.settled ? "확정됨" : ""].filter(Boolean).join(" · ")} data-settled={b.settled ? "" : undefined} title={[b.typeLabel, b.label, lessonEquipFullText(b.s), b.memberCancelled ? MEMBER_CANCEL_VIEW_COPY.BADGE : ""].filter(Boolean).join(" · ")} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onOpen(b.s, e.currentTarget); }}
+                  <button key={b.s.id} data-member-cancelled={b.memberCancelled ? "" : undefined} aria-label={[b.typeLabel, b.label, lessonEquipFullText(b.s), b.memberCancelled ? MEMBER_CANCEL_VIEW_COPY.BADGE : "", b.settled ? "확정됨" : "", b.unsettled ? "확정 안 됨" : ""].filter(Boolean).join(" · ")} data-settled={b.settled ? "" : undefined} data-unsettled={b.unsettled ? "" : undefined} title={[b.typeLabel, b.label, lessonEquipFullText(b.s), b.memberCancelled ? MEMBER_CANCEL_VIEW_COPY.BADGE : ""].filter(Boolean).join(" · ")} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onOpen(b.s, e.currentTarget); }}
                     className="absolute left-0.5 right-0.5 flex min-w-0 flex-col justify-center overflow-hidden text-left"
                     style={{ top: b.top + 1, height: Math.max(18, b.h - 1), borderRadius: 4,
                       /* 확정된 수업은 회색 카드 + 초록 체크 (2026-11-15 강사 제보: "수업 확정된 회원은 회색 처리나
                          좀 더 구분이 쉽게"). 전에는 확정이 시간표에 전혀 안 보여 출석만 한 수업과 같았다. */
                       background: b.cancelled ? "transparent" : b.settled ? "var(--canvas)" : b.noshow ? "var(--bad-s)" : tone.surface,
-                      border: b.next ? "1.5px solid var(--brand)" : b.cancelled ? `1px dashed ${b.memberCancelled ? WARN : "var(--line)"}` : `1px solid ${b.settled ? "var(--line)" : b.noshow ? "var(--bad-s)" : tone.border}`,
-                      borderLeft: `3px solid ${b.memberCancelled ? WARN : b.cancelled ? "var(--line)" : b.settled ? "var(--faint)" : tone.edge}`,
+                      border: b.next ? "1.5px solid var(--brand)" : b.cancelled ? `1px dashed ${b.memberCancelled ? WARN : "var(--line)"}` : b.unsettled ? `1.5px dashed ${WARN}` : `1px solid ${b.settled ? "var(--line)" : b.noshow ? "var(--bad-s)" : tone.border}`,
+                      borderLeft: `3px solid ${b.memberCancelled || b.unsettled ? WARN : b.cancelled ? "var(--line)" : b.settled ? "var(--faint)" : tone.edge}`,
                       color: b.settled ? "var(--sub)" : b.noshow ? "var(--bad)" : b.done || b.cancelled ? "var(--ink2)" : "var(--ink)",
                       padding: "1px 2px 1px 3px", fontSize: labelLen >= 6 ? 8 : labelLen === 5 ? 9 : labelLen === 4 ? 9.5 : 10.5,
                       letterSpacing: labelLen >= 4 ? "-0.35px" : "-0.15px", lineHeight: 1.08, fontWeight: b.next || (focusedMemberId && memberMatch) ? 700 : 600,
@@ -17545,7 +17550,7 @@ function CloudBackupCard({ status, onEnablePhotos, onRetry, onRestorePrevious, o
           넘으면 무엇이 멈췄는지 코드와 함께 말한다. */}
       {status?.size === BACKUP_SIZE.WARN && <p className="mt-2 rounded-lg px-3 py-2" style={{ backgroundColor: WARN_S, fontSize: TYPE.caption, lineHeight: 1.5, color: WARN }}>백업 크기 {compactBytes(status.bytes)} · 한도(1MB)에 가까워요. 넘으면 백업이 멈춥니다. 기기의 기록은 그대로 남아요.</p>}
       {status?.size === BACKUP_SIZE.TOO_LARGE && <p className="mt-2 rounded-lg px-3 py-2" style={{ backgroundColor: BAD_S, fontSize: TYPE.caption, lineHeight: 1.5, color: BAD }}>백업 크기 {compactBytes(status.bytes)} · 한도(1MB)를 넘어 올리지 못했어요 (코드 {status.errorCode || "backup/too-large"}). 기기의 기록은 그대로 남아요.</p>}
-      {!status?.photoEnabled && <button type="button" onClick={onEnablePhotos} className="mt-3 h-11 w-full rounded-lg text-sm font-bold text-white" style={{ backgroundColor: BRAND }}>사진 클라우드 백업 켜기</button>}
+      {!status?.photoEnabled && <button type="button" onClick={() => onEnablePhotos()} className="mt-3 h-11 w-full rounded-lg text-sm font-bold text-white" style={{ backgroundColor: BRAND }}>사진 클라우드 백업 켜기</button>}
       {status?.photoEnabled && <p className="mt-3 rounded-lg px-3 py-2" style={{ backgroundColor: GOOD_S, fontSize: TYPE.caption, lineHeight: 1.5, color: GOOD }}>사진 복구 백업 사용 중 · 고화질 최적화본과 썸네일을 본인 계정에 저장합니다.</p>}
       {/* 폰을 바꾼 강사가 찾아오는 자리다. 묻지 않고 띄우던 창을 여기로 옮겼다 --
           센터 소속이면 기기가 비어 있는 것이 정상이라, 그것만 보고 물으면
@@ -37867,6 +37872,7 @@ export default function App() {
     }
     let stop = () => {};
     let alive = true;
+    let backfillStarted = false;
     const { from, to } = syncWindow(new Date());
     setSyncState({ state: "listening", errorCode: "" });
     subscribeMyLessons({
@@ -37908,6 +37914,30 @@ export default function App() {
         if (merged.changed) {
           saveDbRef.current?.({ ...current, schedule: merged.schedule }, undefined, { fromServer: true });
           if (merged.summary.lockedElsewhere) setToast({ ok: true, msg: `다른 기기에서 확정된 수업 ${merged.summary.lockedElsewhere}건을 잠갔어요.` });
+        }
+        /* 지난달 1일부터 리스너 범위 전까지 한 번 더 (2026-12-05, schedule-sync.js backfillWindow). 첫 받기가 끝난 뒤, 기기마다 한 번. */
+        if (!backfillStarted) {
+          backfillStarted = true;
+          const range = backfillWindow(new Date());
+          const markKey = backfillMarkKey(accountId);
+          if (range && globalThis.localStorage?.getItem(markKey) !== range.mark) {
+            readMyLessons({ organizationId, instructorId: accountId, from: range.from, to: range.to }).then((older) => {
+              if (!alive) return;
+              const latest = lessonRecordDbRef.current;
+              if (!latest) return;
+              const filled = mergeServerLessons({
+                schedule: latest.schedule, docs: older, rosterMembers: rosterMembersRef.current,
+                staffName: latest.settings?.staff || "",
+                pendingIds: [...unpublishedLessonsRef.current.keys(), ...publishingLessonIdsRef.current],
+              });
+              if (filled.changed) saveDbRef.current?.({ ...latest, schedule: filled.schedule }, undefined, { fromServer: true });
+              try { globalThis.localStorage?.setItem(markKey, range.mark); } catch (error) { /* 다음에 다시 읽을 뿐 */ }
+              deviceLog("schedule_sync_backfill", { feature: "schedule_sync", stage: "backfill", received: older.length, added: filled.summary.added });
+              if (filled.summary.added) setToast({ ok: true, msg: `지난 수업 ${filled.summary.added}건을 서버에서 다시 받았어요.` });
+            }).catch((error) => {
+              deviceLog("schedule_sync_backfill_failed", { feature: "schedule_sync", stage: "backfill", errorDomain: "firestore", errorCode: String(error?.code || "unknown") });
+            });
+          }
         }
       },
       onError: (error) => {
@@ -38260,11 +38290,14 @@ export default function App() {
   }, [organizationRoster, rosterError, roster, rosterClients, organizationContext, account,
     cloudBackupStatus.photoEnabled, cloudBackupStatus.pendingPhotos, db, saveDb]);
 
-  const enablePhotoBackup = useCallback(async () => {
+  const enablePhotoBackup = useCallback(async ({ centerDefault = false } = {}) => {
     if (!account) return;
-    const accepted = window.confirm("사진 기록을 기기 변경·분실 시 복구할 수 있도록 클라우드에 암호화 저장합니다. 사진 원본, 미리보기 및 편집 정보를 비공개 Firebase Storage에 저장합니다. 원본에는 촬영 위치 등 EXIF 정보가 포함될 수 있으며 담당 권한이 있는 경우에만 복원할 수 있습니다. 계속할까요?");
-    if (!accepted) return;
-    const next = { ...db, settings: { ...db.settings, cloudPhotoBackupEnabled: true, cloudPhotoConsentVersion: CLOUD_PHOTO_CONSENT_VERSION, cloudPhotoConsentAt: new Date().toISOString() } };
+    /* 센터 소속은 센터 기본으로 저절로 켠다 (shouldAutoEnablePhotoBackup) -- 묻지 않는다. 개인 모드는 지금처럼 묻는다. */
+    if (!centerDefault) {
+      const accepted = window.confirm("사진 기록을 기기 변경·분실 시 복구할 수 있도록 클라우드에 암호화 저장합니다. 사진 원본, 미리보기 및 편집 정보를 비공개 Firebase Storage에 저장합니다. 원본에는 촬영 위치 등 EXIF 정보가 포함될 수 있으며 담당 권한이 있는 경우에만 복원할 수 있습니다. 계속할까요?");
+      if (!accepted) return;
+    }
+    const next = { ...db, settings: { ...db.settings, cloudPhotoBackupEnabled: true, cloudPhotoConsentVersion: CLOUD_PHOTO_CONSENT_VERSION, cloudPhotoConsentAt: new Date().toISOString(), ...(centerDefault ? { cloudPhotoConsentBy: CENTER_DEFAULT_PHOTO_CONSENT } : {}) } };
     const saved = await saveDb(next);
     if (!saved) return;
     const queue = createPhotoQueue(window.localStorage, account.id);
@@ -38272,6 +38305,17 @@ export default function App() {
     setCloudBackupStatus((current) => ({ ...current, photoEnabled: true, state: queue.read().length ? "backing_up" : "safe", pendingPhotos: queue.read().length }));
     await processPhotoQueue(account.id, next);
   }, [account, db, processPhotoQueue, saveDb]);
+  /* 센터 소속 강사: 기기를 열고 백업이 자리 잡으면(safe) 사진 백업을 저절로 켠다 (2026-12-05). 계정마다 한 번만 시도. */
+  const autoPhotoBackupTried = useRef("");
+  useEffect(() => {
+    if (!fbReady || !account?.id || autoPhotoBackupTried.current === account.id) return;
+    if (!shouldAutoEnablePhotoBackup({ settings: db?.settings, centerMember: organizationRoster, backupState: cloudBackupStatus.state })) return;
+    autoPhotoBackupTried.current = account.id;
+    deviceLog("cloud_photo_backup_center_default", { feature: "cloud_backup", stage: "auto_enable" });
+    enablePhotoBackup({ centerDefault: true }).catch((error) => {
+      deviceLog("cloud_photo_backup_center_default_failed", { feature: "cloud_backup", stage: "auto_enable", code: error?.code || "unknown" });
+    });
+  }, [account?.id, organizationRoster, cloudBackupStatus.state, db?.settings, enablePhotoBackup]);
 
   /**
    * 백업 한 벌을 이 기기에 올린다. **병합이 아니라 통째 교체다.**

@@ -276,3 +276,15 @@ export function createEmergencyBackupEnvelope({ data, photos, photoBinary = null
     photoGraph: buildPhotoGraph(photos || {}),
   };
 }
+
+/**
+ * 센터 소속 강사는 사진 클라우드 백업을 저절로 켠다 (2026-12-05 대표: "자동 백업 기능 기본으로 켤 수 있게").
+ * 기록 · 일정 백업은 원래 늘 자동이고, 꺼져 있던 것은 사진 백업뿐이었다 (강사가 [사진 클라우드 백업 켜기] 를 눌러야 했다).
+ * 회원 사진은 센터의 것이라 센터(대표)가 정한다 -- 개인 모드(소속 없음)는 지금처럼 본인이 눌러 켠다.
+ * 앱을 지우고 다시 깔면 설정도 지워지므로, 다시 열 때마다 본다.
+ */
+export const CENTER_DEFAULT_PHOTO_CONSENT = "center_default";
+export function shouldAutoEnablePhotoBackup({ settings, centerMember, backupState }) {
+  if (!centerMember || backupState !== "safe") return false;
+  return !(settings?.cloudPhotoBackupEnabled === true && settings?.cloudPhotoConsentVersion === CLOUD_PHOTO_CONSENT_VERSION);
+}

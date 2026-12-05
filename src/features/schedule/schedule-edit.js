@@ -21,7 +21,7 @@
  * 지금처럼 한 번 묻는다.
  */
 
-import { attendeesOf, isSettledLesson } from "./lesson-settlement.js";
+import { attendeesOf, isSettledLesson, lessonHasEnded } from "./lesson-settlement.js";
 
 export const DELETE_MODE = Object.freeze({
   /** 지울 수 없다 (확정된 수업). */
@@ -92,4 +92,20 @@ export function restoreDeletedLesson(schedule, lesson) {
   const list = Array.isArray(schedule) ? schedule : [];
   if (!lesson?.id || list.some((item) => item?.id === lesson.id)) return list;
   return [...list, lesson];
+}
+
+/**
+ * 달력 칸의 확정 표시 (2026-12-05 대표: "확정된 수업이랑 안 된 수업 구분 잘 되게").
+ *   settled   -- 이 기기 · 다른 기기에서 확정 (회색 + 초록 체크)
+ *   unsettled -- 끝났는데 아직 확정 안 됨 (주황 점선 테두리)
+ *   open      -- 아직 안 끝남 · 개인 일정 · 전원 취소 · 회원 없음 (표시 없음)
+ */
+export const CONFIRM_STATE = Object.freeze({ SETTLED: "settled", UNSETTLED: "unsettled", OPEN: "open" });
+export function lessonConfirmState(lesson, now = new Date()) {
+  if (!lesson || lesson.personal) return CONFIRM_STATE.OPEN;
+  if (isLockedBySettlement(lesson)) return CONFIRM_STATE.SETTLED;
+  if (lesson.groupCancelled) return CONFIRM_STATE.OPEN;
+  const list = attendeesOf(lesson);
+  if (!list.length || list.every((attendee) => String(attendee?.status || "") === "cancel")) return CONFIRM_STATE.OPEN;
+  return lessonHasEnded(lesson, now) ? CONFIRM_STATE.UNSETTLED : CONFIRM_STATE.OPEN;
 }

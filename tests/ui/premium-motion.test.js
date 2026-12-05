@@ -3,7 +3,8 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 
 /* 2026-12-05 대표: "탭 옮길 때 · 새로 열 때 · 회원 탭 · 일정 탭 동작 모두 부드럽고 반응형 모션, 고급진 앱 느낌". */
-const css = readFileSync(new URL("../../src/features/ui/premium-motion.css", import.meta.url), "utf8");
+/* 줄바꿈을 LF 로 맞춘다 -- 윈도 체크아웃(CRLF)에서는 아래 "알약이" 경계를 못 찾아 검사가 비어 통과했고, Codemagic(LF)에서만 걸렸다 (2026-12-05). */
+const css = readFileSync(new URL("../../src/features/ui/premium-motion.css", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 const app = readFileSync(new URL("../../src/App.jsx", import.meta.url), "utf8");
 const main = readFileSync(new URL("../../src/main.jsx", import.meta.url), "utf8");
 

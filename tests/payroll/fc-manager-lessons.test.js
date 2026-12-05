@@ -46,5 +46,8 @@ test("화면: 회원 선택 맨 위 · 진행/캔슬 체크 · FC 복지 수업�
   assert.match(app, /value: FC_MANAGER_MEMBER_ID/);
   assert.match(app, /data-fc-manager-check/);
   assert.match(app, /data-fc-from-schedule/);
+  /* 체크하면 그 달 FC 횟수로 자동 제출 -- 확정은 FC · 대표 · 총괄 (2026-12-05 "FC 수업하고 나면 급여 집계에 자동으로") */
+  assert.match(app, /onFcChecked\?\.\(\{ month, done: rest\.done/);
+  assert.match(app, /saveFcCounts\(organizationId, account\.id, month/);
   assert.match(app, /fcStatus: fcManagerPicked \? \(fcOverride \? fcOverride\.fcStatus : fcStatus\)/);
 });

@@ -3719,7 +3719,7 @@ function ScheduleColorSettings({ scheduleColors, onChange }) {
   );
 }
 
-function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatus, onStatusAll, onCareGrade, onNoshowFee, onGroupDone, onNoComment, onSaveNote, onToast, onSettings, memberPresetId, onConsumeMemberPreset, quickAddRequest, onConsumeQuickAdd, openLessonId, onConsumeOpenLesson, onOpenMember, onAddMember, onOpenAttendance, organizationMode = false, rateOf, careOptionsOf, onSettleLesson, onUnsettleLesson, onReadMemberNote, onSaveMemberNote, canUnsettle = false, payCard = null, ownerMessage = "", memberCancelOn = false, inbox = null, fcManagerOn = false,
+function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatus, onStatusAll, onCareGrade, onNoshowFee, onGroupDone, onNoComment, onSaveNote, onToast, onSettings, memberPresetId, onConsumeMemberPreset, quickAddRequest, onConsumeQuickAdd, openLessonId, onConsumeOpenLesson, onOpenMember, onAddMember, onOpenAttendance, organizationMode = false, rateOf, careOptionsOf, onSettleLesson, onUnsettleLesson, onReadMemberNote, onSaveMemberNote, canUnsettle = false, payCard = null, ownerMessage = "", memberCancelOn = false, inbox = null, fcManagerOn = false, onFcChecked = null,
   /* 큐 정리용 서버 상태 읽기 (2026-11-07, lesson-queue.js). 센터 소속일 때만 넘어온다. */
   readQueueLessonStates = null,
   /* 일정 동기화 상태 한 줄 (2026-11-20, sync-status-view.js). 문제가 있을 때만 맨 위에, 빈 화면에는 늘. */
@@ -4187,7 +4187,7 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
         ) : null}
       </div>}
 
-      {editing && <ScheduleForm onRepeatNextWeek={repeatNextWeek} fcManagerOn={fcManagerOn} memberCancelAcked={isMemberCancelAcked(liveEditing)} draftAccountId={draftAccountId} onAckMemberCancel={() => ackMemberCancel(liveEditing)} draft={liveEditing} members={db.members} schedule={db.schedule} briefingOf={briefingOf} scheduleColors={scheduleColors} returnFocusRef={scheduleTriggerRef} onClose={() => setEditing(null)}
+      {editing && <ScheduleForm onRepeatNextWeek={repeatNextWeek} fcManagerOn={fcManagerOn} onFcChecked={onFcChecked} memberCancelAcked={isMemberCancelAcked(liveEditing)} draftAccountId={draftAccountId} onAckMemberCancel={() => ackMemberCancel(liveEditing)} draft={liveEditing} members={db.members} schedule={db.schedule} briefingOf={briefingOf} scheduleColors={scheduleColors} returnFocusRef={scheduleTriggerRef} onClose={() => setEditing(null)}
         onSubmit={(v, opened) => { onSave(v, opened); setEditing(null); }} onDelete={(id) => { onDelete(id); setEditing(null); }}
         onStatus={onStatus} onStatusAll={onStatusAll} onCareGrade={onCareGrade} onNoshowFee={onNoshowFee} onGroupDone={onGroupDone}
         organizationMode={organizationMode} rateOf={rateOf} careOptionsOf={careOptionsOf} onSettleLesson={onSettleLesson} onUnsettleLesson={onUnsettleLesson} onReadMemberNote={onReadMemberNote} onSaveMemberNote={onSaveMemberNote} onToast={onToast} canUnsettle={canUnsettle}
@@ -4619,7 +4619,7 @@ function LessonNoteDraftStatus({ draft }) {
 /* FC매니저 수업 (2026-12-05 대표: "FC 수업하는 강사 지정되면 수업에 회원칸 맨 위에 FC매니저 수업 넣기로 해서 넣을 수 있게").
    그 달 FC 복지 수업 강사로 지정된 사람에게만 회원 선택 맨 위에 선다. 고르면 회원 수업이 아니라 개인 일정으로 저장된다 --
    FC 는 앱에 회원으로 있지 않고 회원권에서 빠질 것도 없다. 수업료는 지금처럼 FC 복지 수업(횟수)으로 정산한다. */
-function ScheduleForm({ fcManagerOn = false, onRepeatNextWeek = null, draftAccountId, memberCancelAcked = false, onAckMemberCancel, draft, members, schedule, briefingOf, returnFocusRef, onClose, onSubmit, onDelete, onStatus, onStatusAll, onCareGrade, onNoshowFee, onGroupDone, onNoComment, onSaveNote, onOpenMember, onFocusMemberWeek, scheduleColors = null, organizationMode = false, rateOf, careOptionsOf, onSettleLesson, onUnsettleLesson, onReadMemberNote, onSaveMemberNote, onToast, canUnsettle = false }) {
+function ScheduleForm({ fcManagerOn = false, onFcChecked = null, onRepeatNextWeek = null, draftAccountId, memberCancelAcked = false, onAckMemberCancel, draft, members, schedule, briefingOf, returnFocusRef, onClose, onSubmit, onDelete, onStatus, onStatusAll, onCareGrade, onNoshowFee, onGroupDone, onNoComment, onSaveNote, onOpenMember, onFocusMemberWeek, scheduleColors = null, organizationMode = false, rateOf, careOptionsOf, onSettleLesson, onUnsettleLesson, onReadMemberNote, onSaveMemberNote, onToast, canUnsettle = false }) {
   const rosterRefresh = useContext(RosterRefreshContext);
   /* 확정된 수업은 출석을 바꿀 수 없다. 상태를 바꿔도 이미 나간 차감은 따라오지
      않고, 둘이 어긋나면 어느 것이 맞는지 알 수 없다. */
@@ -5110,7 +5110,16 @@ function ScheduleForm({ fcManagerOn = false, onRepeatNextWeek = null, draftAccou
             <div className="mt-2 grid grid-cols-2 gap-1.5">
               {[[FC_MANAGER_STATUS.DONE, "진행", GOOD], [FC_MANAGER_STATUS.CANCEL, "캔슬", WARN]].map(([value, label, color]) => (
                 <button key={value} type="button" aria-pressed={fcStatus === value}
-                  onClick={() => { const next = fcStatus === value ? "" : value; setFcStatus(next); submit({ fcStatus: next }); }}
+                  onClick={() => {
+                    const next = fcStatus === value ? "" : value;
+                    setFcStatus(next);
+                    submit({ fcStatus: next });
+                    /* 체크하면 그 달 FC 복지 수업 횟수로 바로 제출 (2026-12-05 대표 "FC 수업하고 나면 급여 집계에 자동으로") --
+                       이 수업을 뺀 그 달 체크 + 이번 체크. 확정은 원래대로 FC · 대표 · 총괄. */
+                    const month = String(f.date || "").slice(0, 7);
+                    const rest = fcManagerMonth(schedule, month, { excludeId: draft.id || "" });
+                    onFcChecked?.({ month, done: rest.done + (next === FC_MANAGER_STATUS.DONE ? 1 : 0), cancel: rest.cancel + (next === FC_MANAGER_STATUS.CANCEL ? 1 : 0) });
+                  }}
                   className="h-11 font-extrabold" data-fc-manager-status={value}
                   style={{ borderRadius: 10, fontSize: TYPE.body, backgroundColor: fcStatus === value ? color : CARD, color: fcStatus === value ? "#fff" : color, border: `1px solid ${color}` }}>
                   {fcStatus === value ? `✓ ${label}` : label}
@@ -38175,6 +38184,23 @@ export default function App() {
       });
     return () => { alive = false; };
   }, [organizationRoster, organizationContext.organizationId, account?.id]);
+  /* 일정 체크 → FC 복지 수업 횟수 자동 제출 (2026-12-05 대표 "FC 수업하고 나면 급여 집계에 자동으로, 따로 표기").
+     급여 집계는 FC 복지 수업료를 따로 한 줄로 이미 센다(extra-pay.mjs fc_lessons) -- FC · 대표 · 총괄이 확정하면 금액이 들어간다. */
+  const syncFcFromSchedule = useCallback(async ({ month, done, cancel }) => {
+    const organizationId = organizationContext.organizationId;
+    if (!organizationId || !account?.id || !/^\d{4}-\d{2}$/.test(String(month || ""))) return;
+    try {
+      const current = await readFcLessonMonth(organizationId, account.id, month);
+      if (current?.status === "confirmed") { setToast({ ok: false, msg: `${Number(month.slice(5, 7))}월 FC 복지 수업은 이미 확정돼서 횟수가 바뀌지 않아요 · FC에게 되돌림을 요청해 주세요` }); return; }
+      if (Number(current?.done) === done && Number(current?.cancel) === cancel && current?.status === "submitted") return;
+      await saveFcCounts(organizationId, account.id, month, { done: Math.min(done, FC_LESSON_MONTHLY_CAP), cancel: Math.min(cancel, Math.max(0, FC_LESSON_MONTHLY_CAP - done)) }, { uid: account.id });
+      setToast({ ok: true, msg: `FC 복지 수업 진행 ${done}회 · 캔슬 ${cancel}회 제출 · FC 확정 뒤 급여에 들어가요` });
+    } catch (error) {
+      const code = String(error?.code || "unknown");
+      deviceLog("fc_lessons_auto_submit_failed", { feature: "fc_lessons", stage: "schedule_check", errorDomain: "firestore", errorCode: code, message: String(error?.message || "").slice(0, 200), appBuild: APP_BUILD_LABEL });
+      setToast({ ok: false, msg: `FC 복지 수업 횟수를 제출하지 못했어요 (코드 ${code}) · 더보기 → FC 복지 수업에서 다시 넣어 주세요` });
+    }
+  }, [organizationContext.organizationId, account?.id]);
   /* 급여명세서 알림 (2026-12-05): 강사는 그 달 내 급여(명세서 맨 위), 대표 · 총괄은 더보기 → 급여 정정 요청. */
   const openPayslipInbox = useCallback((item) => {
     if (String(item?.kind || "") === INBOX_KIND.PAYSLIP_CORRECTION) {
@@ -41164,7 +41190,7 @@ export default function App() {
         ) : null}
         <div key={tab} data-tab-dir={tabDirRef.current.dir} className="app-motion-content relative min-h-0 flex-1 overflow-hidden">
           <ServerNotesContext.Provider value={serverNotesValue}><Guard>
-            {tab === "schedule" && <ScheduleManager db={rosterDb} draftAccountId={account?.id} photos={photos} readQueueLessonStates={organizationRoster && organizationContext.organizationId ? queueLessonStatesReader : null} onToast={setToast} onSettings={(next) => saveDb({ ...db, settings: next })} onSave={saveSchedule} onDelete={deleteSchedule} onStatus={setStatus} onStatusAll={setStatusAll} onCareGrade={setCareGrade} onNoshowFee={setNoshowFee} onGroupDone={setGroupDone} onNoComment={noComment} onSaveNote={saveScheduleComment} memberPresetId={scheduleMemberId} onConsumeMemberPreset={() => setScheduleMemberId(null)} quickAddRequest={scheduleQuickAddRequest} onConsumeQuickAdd={() => setScheduleQuickAddRequest(0)} openLessonId={scheduleOpenLessonId} onConsumeOpenLesson={() => setScheduleOpenLessonId(null)} onAddMember={canRegisterInMemberTab || canOpenCentreRegistration ? requestMemberRegistration : undefined} organizationMode={organizationRoster} rateOf={previewRatesFor} careOptionsOf={careOptionsFor} onSettleLesson={settleLesson} onUnsettleLesson={unsettleLesson} onReadMemberNote={readMemberNoteFor} onSaveMemberNote={saveMemberNoteFor} canUnsettle={organizationRoster && isOwnerLevelRole(organizationContext.role)} memberCancelOn={organizationRoster && memberCancelEnabledFor(scheduleSyncConfig, account?.id)} inbox={inboxProps} fcManagerOn={fcManagerOn} onOpenAttendance={canCheckAttendance ? () => setAttendanceOpen(true) : undefined} ownerMessage={organizationRoster ? ownerMessage : ""} syncStatus={syncStatus} payCard={canSeeOwnPay ? <InstructorPayCard pay={instructorPay} loading={payLoading} error={payError} upcoming={upcomingPay} extras={payMonth === monthKey(todayISO()) ? payExtras : null} statement={payMonth === monthKey(todayISO()) ? myStatement : null} statementNote={payMonth === monthKey(todayISO()) ? myStatementNote : ""} month={payMonth} onOpen={() => setPayOpen(true)} /> : null} onOpenMember={(id, options) => { if (options?.consult) setConsultIntentId(id); setSelectedId(id); setDetailTab("summary"); setMobileView("detail"); setTab("members"); }} />}
+            {tab === "schedule" && <ScheduleManager db={rosterDb} draftAccountId={account?.id} photos={photos} readQueueLessonStates={organizationRoster && organizationContext.organizationId ? queueLessonStatesReader : null} onToast={setToast} onSettings={(next) => saveDb({ ...db, settings: next })} onSave={saveSchedule} onDelete={deleteSchedule} onStatus={setStatus} onStatusAll={setStatusAll} onCareGrade={setCareGrade} onNoshowFee={setNoshowFee} onGroupDone={setGroupDone} onNoComment={noComment} onSaveNote={saveScheduleComment} memberPresetId={scheduleMemberId} onConsumeMemberPreset={() => setScheduleMemberId(null)} quickAddRequest={scheduleQuickAddRequest} onConsumeQuickAdd={() => setScheduleQuickAddRequest(0)} openLessonId={scheduleOpenLessonId} onConsumeOpenLesson={() => setScheduleOpenLessonId(null)} onAddMember={canRegisterInMemberTab || canOpenCentreRegistration ? requestMemberRegistration : undefined} organizationMode={organizationRoster} rateOf={previewRatesFor} careOptionsOf={careOptionsFor} onSettleLesson={settleLesson} onUnsettleLesson={unsettleLesson} onReadMemberNote={readMemberNoteFor} onSaveMemberNote={saveMemberNoteFor} canUnsettle={organizationRoster && isOwnerLevelRole(organizationContext.role)} memberCancelOn={organizationRoster && memberCancelEnabledFor(scheduleSyncConfig, account?.id)} inbox={inboxProps} fcManagerOn={fcManagerOn} onFcChecked={syncFcFromSchedule} onOpenAttendance={canCheckAttendance ? () => setAttendanceOpen(true) : undefined} ownerMessage={organizationRoster ? ownerMessage : ""} syncStatus={syncStatus} payCard={canSeeOwnPay ? <InstructorPayCard pay={instructorPay} loading={payLoading} error={payError} upcoming={upcomingPay} extras={payMonth === monthKey(todayISO()) ? payExtras : null} statement={payMonth === monthKey(todayISO()) ? myStatement : null} statementNote={payMonth === monthKey(todayISO()) ? myStatementNote : ""} month={payMonth} onOpen={() => setPayOpen(true)} /> : null} onOpenMember={(id, options) => { if (options?.consult) setConsultIntentId(id); setSelectedId(id); setDetailTab("summary"); setMobileView("detail"); setTab("members"); }} />}
             {tab === "members" && <div className={`h-full min-h-0 ${mobileView === "detail" && member ? "pt-member-detail-active" : ""}`}>
               <div className="pt-member-list-pane h-full min-h-0"><ReferenceMemberList passSummaryOf={passSummaryFor} locations={rosterLocations} members={rosterMembers} schedule={db.schedule} settings={db.settings} organizationMode={organizationRoster} rosterError={rosterError} onRetryRoster={() => setRosterRevision((value) => value + 1)} currentUserId={account?.id || ""} myMembersDefault={organizationRoster} canBrowseAll={!organizationRoster || canBrowseAllClients(organizationContext.role)} viewerRole={organizationContext.role} viewerLocationId={organizationContext.locationId || ""} viewerLocationIds={organizationContext.locationIds || []} registerRequest={memberRegistrationRequest} onConsumeRegisterRequest={() => setMemberRegistrationRequest(0)} onDeleteSamples={deleteSampleMembers} onAdd={addMember} canRegister={canRegisterInMemberTab} centreAccount={centreAccount} onOpenCentreRegistration={canOpenCentreRegistration ? openCentreRegistration : undefined} unlinkedLocal={centreAccount && roster ? roster.unlinkedLocal || [] : []} onUploadUnlinked={canOpenCentreRegistration ? uploadUnlinkedMember : undefined} onLinkUnlinked={linkUnlinkedMember} hiddenCount={roster?.hiddenCount || 0} onShowHidden={showAllRosterMembers} journeyOf={organizationRoster ? journeyFor : undefined} onSelect={(id) => { setSelectedId(id); setMobileView("detail"); }} /></div>
               {mobileView === "detail" && member && <div key={member.id} className="pt-member-detail-pane pt-detail-in h-full min-h-0">

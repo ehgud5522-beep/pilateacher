@@ -473,6 +473,7 @@ import {
 import { payslipOf, payslipView, payslipOutdated, PAYSLIP_STATUS, PAYSLIP_REASON_MAX } from "./features/payroll/payslip.js";
 import { payAccountErrors, payAccountLine, payAccountsByInstructor } from "./features/payroll/pay-account.js";
 import { initialPayMonth, rememberPayMonth } from "./features/payroll/pay-month.js";
+import { payCardPreviousLine, payCardPreviousMonth } from "./features/payroll/pay-card.js";
 import { laterDeltaByPass, monthSessionsByPass, passProgressAtMonthEnd, passProgressLine } from "./features/payroll/pass-progress.js";
 import { loadSettleChecks, saveSettleChecks, settleCheckCount, settleCheckKey, toggleSettleCheck } from "./features/payroll/settle-checks.js";
 import { PAY_REVIEW, adjustmentLabel, adjustmentsAtLocation, payReviewCounts, payReviewOf } from "./features/payroll/pay-review.js";
@@ -18657,11 +18658,17 @@ const SMOKE_LARGE_TEXT = {
    회원권 없어 빠지지 않는 수업은 **자세히 보기(내 급여 화면) 맨 위 요약으로 옮겼다** --
    거기에 확정 대기 N건 · 금액이 같은 계산(upcomingPayRows)으로 있다. 큰 글씨에서는 줄이
    접힌다 (높이 고정 없음). upcoming 은 받기만 하고 그리지 않는다 (부르는 쪽 그대로). */
-function InstructorPayCard({ pay, loading, error, upcoming = null, extras = null, statement = null, statementNote = "", month = "", onOpen }) {
+function InstructorPayCard({ pay, loading, error, upcoming = null, extras = null, statement = null, statementNote = "", month = "", previous = null, onOpen, onOpenPrevious }) {
   const headline = payHeadline(pay, upcoming);
+  /* 몇 월 숫자인지 (2026-12-05 대표 "일정 탭 급여와 최종 급여 집계가 다르다는 강사가 많음"). 급여 집계는 15일까지 지난달을 연다 --
+     카드도 달 이름을 말하고, 15일까지는 지난달 확정 급여(보낸 명세서)를 아래 한 줄로 같이 둔다. */
+  const monthNumber = Number(String(month).slice(5, 7)) || 0;
+  const isCurrent = !month || month === monthKey(todayISO());
+  const cardLabel = monthNumber ? `${monthNumber}월 급여` : "이번 달 급여";
+  const previousLine = previous ? payCardPreviousLine(previous) : null;
   /* 카드 전체가 하나의 버튼이다. 오른쪽 "자세히 보기" 는 같은 버튼 안의 글자라
      어디를 눌러도 같은 화면으로 간다 -- 버튼 안에 버튼을 두지 않는다. */
-  return (
+  const card = (
     <button type="button" onClick={onOpen} data-pay-card className="w-full text-left"
       style={{ minHeight: 48, padding: "6px 12px 6px 16px", backgroundColor: CARD, borderBottom: `1px solid ${LINE}` }}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
@@ -18673,7 +18680,8 @@ function InstructorPayCard({ pay, loading, error, upcoming = null, extras = null
             <p style={{ fontSize: TYPE.body, color: BAD }}>이번 달 급여를 불러오지 못했습니다 (코드 {error})</p>
           ) : (
             <p className="flex flex-wrap items-baseline gap-x-2" style={{ overflowWrap: "anywhere" }}>
-              <span style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }}>이번 달 급여</span>
+              <span style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }}>{cardLabel}</span>
+              {isCurrent ? <span data-pay-card-progress style={{ fontSize: TYPE.caption, fontWeight: 600, color: SUB }}>진행 중</span> : null}
               <span className="tabular-nums" data-pay-amount style={{ fontSize: TYPE.heading, lineHeight: 1.25, fontWeight: 800, color: INK }}>
                 ₩{won(headline.confirmed)}
               </span>
@@ -18689,6 +18697,8 @@ function InstructorPayCard({ pay, loading, error, upcoming = null, extras = null
               {statement.taxType === TAX_TYPE.NONE
                 ? `${payPeriodLabel(month)} · 지급액 ₩${won(statement.gross)} (공제는 따로)`
                 : `${payPeriodLabel(month)} · 실수령 ₩${won(statement.net)} (세전 ₩${won(statement.gross)})`}
+              {/* 강사 화면에 아직 없는 것 -- 최종은 급여명세서 숫자다. */}
+              {isCurrent ? " · 그룹 수업료 · 간부 인센은 확정 뒤 명세서로" : ""}
             </p>
           ) : null}
           {!loading && !error && !statement && statementNote ? (
@@ -18701,6 +18711,17 @@ function InstructorPayCard({ pay, loading, error, upcoming = null, extras = null
         </span>
       </div>
     </button>
+  );
+  if (!previousLine) return card;
+  return (
+    <div data-pay-card-wrap>
+      {card}
+      <button type="button" onClick={onOpenPrevious} data-pay-card-previous={previousLine.code} className="flex w-full items-center gap-2 text-left"
+        style={{ minHeight: 44, padding: "6px 12px 6px 16px", backgroundColor: previousLine.code === "sent" ? TINT : CANVAS, borderBottom: `1px solid ${LINE}` }}>
+        <span className="min-w-0 flex-1 tabular-nums" style={{ fontSize: TYPE.caption, fontWeight: 700, color: previousLine.code === "sent" ? BRAND_D : SUB, overflowWrap: "anywhere" }}>{previousLine.text}</span>
+        <ChevronRight size={16} style={{ color: SUB, flexShrink: 0 }} aria-hidden="true" />
+      </button>
+    </div>
   );
 }
 
@@ -36224,6 +36245,19 @@ export default function App() {
   const organizationRoster = organizationContext.ready
     && !organizationContext.isLegacy
     && Boolean(organizationContext.organizationId);
+  /* 일정 탭 급여 카드 아래 지난달 최종 급여 (2026-12-05) -- 15일까지만, 대표가 보낸 급여명세서로. 못 읽으면 코드. */
+  const [previousSlip, setPreviousSlip] = useState(null);
+  useEffect(() => {
+    const month = payCardPreviousMonth(new Date());
+    const organizationId = organizationContext.organizationId;
+    if (!month || !organizationRoster || !organizationId || !account?.id) { setPreviousSlip(null); return undefined; }
+    let alive = true;
+    setPreviousSlip({ month, loading: true });
+    toleratingReadFailure(readMyPayslip(organizationId, account.id, month)).then((result) => {
+      if (alive) setPreviousSlip({ month, doc: (result.items || [])[0] || null, errorCode: result.errorCode || "" });
+    });
+    return () => { alive = false; };
+  }, [organizationRoster, organizationContext.organizationId, account?.id, payOpen]);
 
   /* 담당 변경을 누를 수 있는 사람. **대표·총괄매니저·FC매니저**다 -- 강사가
      자기 회원권을 남에게 넘기거나 남의 것을 가져올 수 있으면 그것은 급여를
@@ -41343,7 +41377,8 @@ export default function App() {
         ) : null}
         <div key={tab} data-tab-dir={tabDirRef.current.dir} className="app-motion-content relative min-h-0 flex-1 overflow-hidden">
           <ServerNotesContext.Provider value={serverNotesValue}><Guard>
-            {tab === "schedule" && <ScheduleManager db={rosterDb} draftAccountId={account?.id} photos={photos} readQueueLessonStates={organizationRoster && organizationContext.organizationId ? queueLessonStatesReader : null} onToast={setToast} onSettings={(next) => saveDb({ ...db, settings: next })} onSave={saveSchedule} onDelete={deleteSchedule} onStatus={setStatus} onStatusAll={setStatusAll} onCareGrade={setCareGrade} onNoshowFee={setNoshowFee} onGroupDone={setGroupDone} onNoComment={noComment} onSaveNote={saveScheduleComment} memberPresetId={scheduleMemberId} onConsumeMemberPreset={() => setScheduleMemberId(null)} quickAddRequest={scheduleQuickAddRequest} onConsumeQuickAdd={() => setScheduleQuickAddRequest(0)} openLessonId={scheduleOpenLessonId} onConsumeOpenLesson={() => setScheduleOpenLessonId(null)} onAddMember={canRegisterInMemberTab || canOpenCentreRegistration ? requestMemberRegistration : undefined} organizationMode={organizationRoster} rateOf={previewRatesFor} careOptionsOf={careOptionsFor} onSettleLesson={settleLesson} onUnsettleLesson={unsettleLesson} onReadMemberNote={readMemberNoteFor} onSaveMemberNote={saveMemberNoteFor} canUnsettle={organizationRoster && isOwnerLevelRole(organizationContext.role)} memberCancelOn={organizationRoster && memberCancelEnabledFor(scheduleSyncConfig, account?.id)} inbox={inboxProps} fcManagerOn={fcManagerOn} onFcChecked={syncFcFromSchedule} onOpenAttendance={canCheckAttendance ? () => setAttendanceOpen(true) : undefined} ownerMessage={organizationRoster ? ownerMessage : ""} syncStatus={syncStatus} payCard={canSeeOwnPay ? <InstructorPayCard pay={instructorPay} loading={payLoading} error={payError} upcoming={upcomingPay} extras={payMonth === monthKey(todayISO()) ? payExtras : null} statement={payMonth === monthKey(todayISO()) ? myStatement : null} statementNote={payMonth === monthKey(todayISO()) ? myStatementNote : ""} month={payMonth} onOpen={() => setPayOpen(true)} /> : null} onOpenMember={(id, options) => { if (options?.consult) setConsultIntentId(id); setSelectedId(id); setDetailTab("summary"); setMobileView("detail"); setTab("members"); }} />}
+            {tab === "schedule" && <ScheduleManager db={rosterDb} draftAccountId={account?.id} photos={photos} readQueueLessonStates={organizationRoster && organizationContext.organizationId ? queueLessonStatesReader : null} onToast={setToast} onSettings={(next) => saveDb({ ...db, settings: next })} onSave={saveSchedule} onDelete={deleteSchedule} onStatus={setStatus} onStatusAll={setStatusAll} onCareGrade={setCareGrade} onNoshowFee={setNoshowFee} onGroupDone={setGroupDone} onNoComment={noComment} onSaveNote={saveScheduleComment} memberPresetId={scheduleMemberId} onConsumeMemberPreset={() => setScheduleMemberId(null)} quickAddRequest={scheduleQuickAddRequest} onConsumeQuickAdd={() => setScheduleQuickAddRequest(0)} openLessonId={scheduleOpenLessonId} onConsumeOpenLesson={() => setScheduleOpenLessonId(null)} onAddMember={canRegisterInMemberTab || canOpenCentreRegistration ? requestMemberRegistration : undefined} organizationMode={organizationRoster} rateOf={previewRatesFor} careOptionsOf={careOptionsFor} onSettleLesson={settleLesson} onUnsettleLesson={unsettleLesson} onReadMemberNote={readMemberNoteFor} onSaveMemberNote={saveMemberNoteFor} canUnsettle={organizationRoster && isOwnerLevelRole(organizationContext.role)} memberCancelOn={organizationRoster && memberCancelEnabledFor(scheduleSyncConfig, account?.id)} inbox={inboxProps} fcManagerOn={fcManagerOn} onFcChecked={syncFcFromSchedule} onOpenAttendance={canCheckAttendance ? () => setAttendanceOpen(true) : undefined} ownerMessage={organizationRoster ? ownerMessage : ""} syncStatus={syncStatus} payCard={canSeeOwnPay ? <InstructorPayCard pay={instructorPay} loading={payLoading} error={payError} upcoming={upcomingPay} extras={payMonth === monthKey(todayISO()) ? payExtras : null} statement={payMonth === monthKey(todayISO()) ? myStatement : null} statementNote={payMonth === monthKey(todayISO()) ? myStatementNote : ""} month={payMonth} previous={payMonth === monthKey(todayISO()) ? previousSlip : null}
+              onOpenPrevious={() => { if (previousSlip?.month) { setPayMonth(previousSlip.month); setPayOpen(true); } }} onOpen={() => setPayOpen(true)} /> : null} onOpenMember={(id, options) => { if (options?.consult) setConsultIntentId(id); setSelectedId(id); setDetailTab("summary"); setMobileView("detail"); setTab("members"); }} />}
             {tab === "members" && <div className={`h-full min-h-0 ${mobileView === "detail" && member ? "pt-member-detail-active" : ""}`}>
               <div className="pt-member-list-pane h-full min-h-0"><ReferenceMemberList passSummaryOf={passSummaryFor} locations={rosterLocations} members={rosterMembers} schedule={db.schedule} settings={db.settings} organizationMode={organizationRoster} rosterError={rosterError} onRetryRoster={() => setRosterRevision((value) => value + 1)} currentUserId={account?.id || ""} myMembersDefault={organizationRoster} canBrowseAll={!organizationRoster || canBrowseAllClients(organizationContext.role)} viewerRole={organizationContext.role} viewerLocationId={organizationContext.locationId || ""} viewerLocationIds={organizationContext.locationIds || []} registerRequest={memberRegistrationRequest} onConsumeRegisterRequest={() => setMemberRegistrationRequest(0)} onDeleteSamples={deleteSampleMembers} onAdd={addMember} canRegister={canRegisterInMemberTab} centreAccount={centreAccount} onOpenCentreRegistration={canOpenCentreRegistration ? openCentreRegistration : undefined} unlinkedLocal={centreAccount && roster ? roster.unlinkedLocal || [] : []} onUploadUnlinked={canOpenCentreRegistration ? uploadUnlinkedMember : undefined} onLinkUnlinked={linkUnlinkedMember} hiddenCount={roster?.hiddenCount || 0} onShowHidden={showAllRosterMembers} journeyOf={organizationRoster ? journeyFor : undefined} onSelect={(id) => { setSelectedId(id); setMobileView("detail"); }} /></div>
               {mobileView === "detail" && member && <div key={member.id} className="pt-member-detail-pane pt-detail-in h-full min-h-0">

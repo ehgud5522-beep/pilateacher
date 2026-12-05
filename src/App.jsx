@@ -206,7 +206,7 @@ import {
 import { shrinkNoticeImage } from "./features/member-notice/shrink-image.js";
 import { registerTeacherDevice } from "./features/notifications/teacher-push-client.js";
 import { conditionHeadline, readLessonCondition } from "./data/repositories/lesson-condition-repository.js";
-import { INBOX_COPY, INBOX_KIND, inboxFailure, inboxRow, inboxStripLabel, lessonForInboxItem } from "./features/notifications/teacher-inbox.js";
+import { INBOX_COPY, INBOX_KIND, inboxFailure, inboxRow, inboxStripLabel, inboxTickerLines, lessonForInboxItem } from "./features/notifications/teacher-inbox.js";
 import {
   MEMBER_CANCEL_VIEW_COPY, ackKey as memberCancelAckKey, acksFromInbox, freesSlot, hasMemberCancel, isMemberCancelledAttendee,
   isWholeMemberCancel, pendingMemberCancels, readMemberCancelAcks, revivesMemberCancel, writeMemberCancelAck,
@@ -3738,6 +3738,7 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
   const queueTriggerRef = useRef(null);
   const [cursor, setCursor] = useState(todayISO());
   const inboxLabel = inbox ? inboxStripLabel(inbox.items) : "";
+  const inboxLines = useMemo(() => (inbox ? inboxTickerLines(inbox.items, db.members) : []), [inbox?.items, db.members]);
   /* 알림 하나를 누름: 읽음(안 읽은 것만) → 그 수업을 연다. 기기 일정에 아직 없으면 말한다. */
   const pickInboxItem = (item) => {
     if (!item?.readAt) inbox?.onRead?.(item);
@@ -4112,6 +4113,7 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
         </button>
       </div>
 
+      {inbox ? <InboxTicker label={inboxLabel} lines={inboxLines} error={inbox.error} triggerRef={inboxTriggerRef} onOpen={() => setInboxOpen(true)} /> : null}
       <OwnerMessageBar message={ownerMessage} />
       <DailySentenceBanner />
       {onSettings && <div className="flex shrink-0 justify-end px-2" style={{ backgroundColor: CARD, borderBottom: `1px solid ${LINE}` }}>
@@ -4135,21 +4137,11 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
       </div>
 
       {/* ─── 하단 고정 업무 요약 ─── */}
-      {db.members.length > 0 && db.schedule.length > 0 && (organizedQueue.todayCount > 0 || organizedQueue.total > 0 || organizedQueue.dismissedCount > 0 || (memberCancelOn && memberCancelCount > 0) || (inbox && (inboxLabel || inbox.error))) && <div className="shrink-0" style={{ padding: "6px 12px 8px", backgroundColor: PAGE }}>
+      {db.members.length > 0 && db.schedule.length > 0 && (organizedQueue.todayCount > 0 || organizedQueue.total > 0 || organizedQueue.dismissedCount > 0 || (memberCancelOn && memberCancelCount > 0)) && <div className="shrink-0" style={{ padding: "6px 12px 8px", backgroundColor: PAGE }}>
         {/* 회원 앱에서 회원이 직접 취소한 수업 (2026-11-07, 5차 1단계). 기능이 켜진 강사만,
             오늘부터 앞으로, 아직 [확인] 하지 않은 것만 센다 (member-cancel-view.js). 누르면
             가장 가까운 그 수업을 연다. */}
-        {/* 강사 알림함 (2026-11-07). 읽지 않은 것이 있을 때만 띠, 오류면 띠가 코드를 말한다. */}
-        {inbox && (inboxLabel || inbox.error) ? (
-          /* 2026-11-28 대표 "앱에서 눈에 잘 안 띔": 안 읽은 알림이 있으면 진한 띠로. 오류는 예전 옅은 띠. */
-          <button type="button" data-inbox-strip ref={inboxTriggerRef} onClick={() => setInboxOpen(true)}
-            className="lm-fade-up mb-1.5 flex h-11 w-full items-center gap-2 rounded-xl px-3 text-left"
-            style={inboxLabel ? { backgroundColor: PRIMARY, border: `1px solid ${PRIMARY}` } : { backgroundColor: TINT, border: `1px solid ${RING}` }}>
-            <Bell size={15} style={{ color: inboxLabel ? "#fff" : PRIMARY }} />
-            <span className="min-w-0 flex-1 truncate text-sm font-extrabold" style={{ color: inboxLabel ? "#fff" : INK }}>{inboxLabel || inbox.error.message}</span>
-            <span className="shrink-0 text-xs font-extrabold" style={{ color: inboxLabel ? "#fff" : PRIMARY }}>보기</span>
-          </button>
-        ) : null}
+        {/* 강사 알림함 띠는 맨 위로 옮겼다 (2026-12-05, InboxTicker). */}
         {memberCancelOn && memberCancelCount > 0 ? (
           <button type="button" data-member-cancel-count onClick={(e) => { if (nextMemberCancelled) { scheduleTriggerRef.current = e.currentTarget; setEditing(nextMemberCancelled); } }}
             className="mb-1.5 flex h-10 w-full items-center gap-2 rounded-xl px-3 text-left"
@@ -5843,6 +5835,44 @@ export function DailySentenceBanner({ now = () => new Date(), storage = globalTh
 /* 이사님 전달사항 (2026-11-08 대표 요청). 대표가 더보기 → 대표 설정 → 이사님 전달사항에 적은 짧은
    글자를 일정 탭 맨 위(한 문장 위)에 그대로 보인다. 비어 있으면 아무것도 그리지 않는다.
    저장은 공지 문서(kind: owner_message) -- functions/shared/notices.mjs. */
+/**
+ * 맨 위 알림 띠 (2026-12-05 대표: "알림 표시 맨 위에 스크롤처럼 뜨게, 밑에 있으니까 잘 안 누르게 됨, 실시간 알람 느낌으로").
+ * 전에는 일정 탭 맨 아래 업무 요약 위에 있었다. 이제 머리줄 바로 아래 -- 안 읽은 알림을 3.5초마다 한 줄씩 돌려 보여 주고,
+ * 누르면 알림함이 열린다. 안 읽은 것이 없으면 띠가 없다. 오류는 옅은 띠로 코드를 말한다.
+ */
+export function InboxTicker({ label = "", lines = [], error = null, onOpen, triggerRef }) {
+  const [index, setIndex] = useState(0);
+  const count = lines.length;
+  useEffect(() => {
+    setIndex(0);
+    if (count < 2) return undefined;
+    const timer = setInterval(() => setIndex((value) => (value + 1) % count), 3500);
+    return () => clearInterval(timer);
+  }, [count, lines[0]?.id]);
+  if (!label && !error) return null;
+  const line = lines[Math.min(index, Math.max(count - 1, 0))] || null;
+  const strong = Boolean(label);
+  return (
+    <button type="button" data-inbox-strip ref={triggerRef} onClick={onOpen} aria-label={label ? `${label} · 알림함 열기` : "알림함 열기"}
+      className="flex min-h-11 w-full shrink-0 items-center gap-2 px-3 text-left"
+      style={strong ? { backgroundColor: PRIMARY, borderBottom: `1px solid ${PRIMARY}` } : { backgroundColor: TINT, borderBottom: `1px solid ${RING}` }}>
+      <Bell size={16} className={strong ? "pt-bell-ring" : ""} style={{ color: strong ? "#fff" : PRIMARY, flexShrink: 0 }} aria-hidden="true" />
+      {strong ? (
+        <span className="shrink-0 rounded-full px-2 py-0.5 text-xs font-extrabold tabular-nums" data-inbox-count
+          style={{ backgroundColor: "rgba(255,255,255,.22)", color: "#fff" }}>{label}</span>
+      ) : null}
+      <span className="relative min-w-0 flex-1 overflow-hidden" style={{ height: 20 }} aria-live="polite">
+        <span key={line?.id || "error"} className="pt-ticker-in absolute inset-0 truncate text-sm font-bold" data-inbox-ticker-line
+          style={{ color: strong ? "#fff" : INK, lineHeight: "20px" }}>
+          {strong ? (line?.text || "") : error?.message}
+        </span>
+      </span>
+      {strong && line?.received ? <span className="shrink-0 text-xs" style={{ color: "rgba(255,255,255,.8)" }}>{line.received}</span> : null}
+      <ChevronRight size={15} style={{ color: strong ? "#fff" : PRIMARY, flexShrink: 0 }} aria-hidden="true" />
+    </button>
+  );
+}
+
 export function OwnerMessageBar({ message = "" }) {
   const body = String(message || "").trim();
   if (!body) return null;

@@ -3809,6 +3809,11 @@ test("instructor inbox: unread strip on the schedule tab, rows with a read dot, 
   const strip = markup("일정 탭 · 강사 알림함 띠");
   assert.match(strip, /data-inbox-strip/);
   assert.match(strip, /새 알림 1건/);
+  /* 2026-12-05 대표 "맨 위에 스크롤처럼, 실시간 알람 느낌": 띠는 시간표 위, 알림 한 줄이 돌아간다. */
+  assert.match(strip, /data-inbox-ticker-line[^>]*>\[회원 수업 취소\] · 11\/8/);
+  const at = strip.indexOf("data-inbox-strip");
+  assert.ok(strip.indexOf("일정 표시 설정") < at, "띠는 머리줄 아래");
+  assert.ok(at < strip.indexOf("일정 색상"), "띠는 시간표 · 일정 색상 줄보다 위");
   assert.doesNotMatch(markup("일정 탭"), /data-inbox-strip/, "알림함이 없는 강사에게는 띠가 없다");
 
   const sheet = markup("강사 알림함 시트");

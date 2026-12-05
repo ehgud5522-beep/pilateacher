@@ -17,6 +17,8 @@ export const INBOX_KIND = Object.freeze({
   MEMBER_REQUEST_BEFORE_AFTER: "member_request_before_after", MEMBER_REQUEST_FEEDBACK: "member_request_feedback",
   /* 수업 전 몸 상태 "불편한 곳" (2026-11-28) -- 수업이 있어 누르면 그 수업이 열린다. */
   MEMBER_CONDITION: "member_condition",
+  /* 금요일 "이번 주 확정 안 된 수업" (2026-12-05, functions/src/weekly-unsettled.js) -- 강사 것은 누르면 확정할 수업 목록, 대표 · 총괄 요약은 읽음만. */
+  WEEKLY_UNSETTLED: "weekly_unsettled", WEEKLY_UNSETTLED_SUMMARY: "weekly_unsettled_summary",
 });
 
 export const INBOX_COPY = Object.freeze({

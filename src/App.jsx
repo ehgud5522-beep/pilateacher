@@ -35,7 +35,7 @@ import {
 } from "recharts";
 import {
   fbReady, fbAuthApiKey, fbSignInSocial, fbSignInEmail, fbSignUpEmail, fbSignOut, fbOnAuth,
-  fbAuthStateReady, fbLoadProfileState, fbSaveProfile, fbPushBackup, fbPullBackup, fbListBackups, fbUploadMigrationSnapshot, fbLoadScheduleSyncConfig, fbLoadPrivateSyncConfig,
+  fbAuthStateReady, fbLoadProfileState, fbSaveProfile, fbPushBackup, fbPullBackup, fbListBackups, fbUploadMigrationSnapshot, fbPutHandoff, fbGetHandoff, fbDeleteHandoff, fbLoadScheduleSyncConfig, fbLoadPrivateSyncConfig,
   fbPreservePreviousBackup, PREVIOUS_PHONE_BACKUP, fbReauthenticate, fbRefreshIdToken,
   fbRevokeAppleAccess, fbDeleteCurrentUserAccount, fbLoadAIConsent, fbGrantAIConsent, fbCurrentUserId,
   fbSendPasswordReset,
@@ -17309,6 +17309,8 @@ function HandoffCard({ db, photos, account, onImport, onToast }) {
   const [inc, setInc] = useState(null);
   const [err, setErr] = useState("");
   const [confirmAll, setConfirmAll] = useState(false);
+  /* 서버에서 받은 번호 -- 적용하면 서버 사본을 지운다. */
+  const [takenCode, setTakenCode] = useState("");
   const copy = async (t, msg) => {
     try { await navigator.clipboard.writeText(t); onToast({ ok: true, msg }); }
     catch (e) { onToast({ ok: false, msg: "복사하지 못했습니다. 길게 눌러 직접 복사해 주세요." }); }
@@ -17342,33 +17344,58 @@ function HandoffCard({ db, photos, account, onImport, onToast }) {
       setInc(d);
     } catch (e) { setErr("파일을 읽지 못했습니다."); }
   };
+  /* ── 인계 번호 (2026-12-05 대표 "내 자료 넘기기 해 봤는데 안 됐음") ──
+     전에는 번호를 만들면 자료가 이 폰 안에만 저장돼 다른 폰에서는 늘 "찾지 못했습니다" 였다
+     (옛 Bolt 공유 저장소를 쓰려던 코드 -- 앱에는 없다). 이제 서버(Storage)에 올려 다른 폰이 번호로 받는다.
+     서버에 못 올리면 전처럼 이 폰에만 두고, 그렇다고 분명히 말한다. */
   const make = async () => {
     setBusy(true); setErr("");
-    let text = packHandoff(db, withPhotos ? await photosForExport(photos) : {}, withPhotos, account && account.name);
-    if (withPhotos && text.length > 4.5 * 1048576) {
-      text = packHandoff(db, {}, false, account && account.name);
-      onToast({ ok: false, msg: "사진 용량이 커서 사진은 빼고 만들었습니다." });
+    try {
+      let text = packHandoff(db, withPhotos ? await photosForExport(photos) : {}, withPhotos, account && account.name);
+      if (withPhotos && text.length > 4.5 * 1048576) {
+        text = packHandoff(db, {}, false, account && account.name);
+        onToast({ ok: false, msg: "사진 용량이 커서 사진은 빼고 만들었습니다." });
+      }
+      const c = handoffId();
+      let shared = false;
+      let serverCode = "";
+      if (fbReady) {
+        try { await fbPutHandoff(normCode(c), text); shared = true; }
+        catch (e) { serverCode = String(e?.code || "unknown"); }
+      } else serverCode = "offline";
+      if (!shared) {
+        try { await window.storage.set(handoffKey(c), text); }
+        catch (e) { onToast({ ok: false, msg: "저장 공간이 부족합니다. 아래 '인계 코드 전체 복사'로 전달해 주세요." }); }
+      }
+      setPack({ code: c, text, shared, serverCode });
+    } finally {
+      setBusy(false);
     }
-    const c = handoffId();
-    let shared = false;
-    try { await window.storage.set(handoffKey(c), text, true); shared = true; } catch (e) {}
-    if (!shared) {
-      try { await window.storage.set(handoffKey(c), text); }
-      catch (e) { onToast({ ok: false, msg: "저장 공간이 부족합니다. 아래 '인계 코드 전체 복사'로 전달해 주세요." }); }
-    }
-    setPack({ code: c, text, shared });
-    setBusy(false);
   };
   const take = async () => {
-    setBusy(true); setErr(""); setInc(null); setConfirmAll(false);
-    const key = handoffKey(code);
-    let val = null;
-    try { const r = await window.storage.get(key, true); if (r && r.value) val = r.value; } catch (e) {}
-    if (!val) { try { const r = await window.storage.get(key); if (r && r.value) val = r.value; } catch (e) {} }
-    const d = readHandoff(val);
-    if (!d) setErr("이 번호로 받을 자료를 찾지 못했습니다. 번호를 확인하거나, 아래에 인계 코드 텍스트를 붙여넣어 주세요.");
-    else setInc(d);
-    setBusy(false);
+    setBusy(true); setErr(""); setInc(null); setConfirmAll(false); setTakenCode("");
+    try {
+      const key = handoffKey(code);
+      let val = null;
+      let fromServer = false;
+      let netCode = "";
+      if (fbReady) {
+        try { val = await fbGetHandoff(normCode(code)); fromServer = !!val; }
+        catch (e) { netCode = String(e?.code || "unknown"); }
+      }
+      if (!val) { try { const r = await window.storage.get(key); if (r && r.value) val = r.value; } catch (e) {} }
+      const d = readHandoff(val);
+      if (!d) {
+        setErr(netCode
+          ? `서버에 연결하지 못했어요 (코드 ${netCode}). 연결을 확인하거나, 아래에 인계 코드 텍스트를 붙여넣어 주세요.`
+          : "이 번호로 받을 자료를 찾지 못했어요. 번호를 확인해 주세요 -- 만든 지 24시간이 지나면 받을 수 없어요.");
+      } else {
+        setInc(d);
+        if (fromServer) setTakenCode(normCode(code));
+      }
+    } finally {
+      setBusy(false);
+    }
   };
   const readPaste = () => {
     setErr(""); setConfirmAll(false);
@@ -17378,7 +17405,9 @@ function HandoffCard({ db, photos, account, onImport, onToast }) {
   };
   const apply = (how) => {
     onImport(inc, how);
-    setInc(null); setPaste(""); setCode(""); setMode(null); setConfirmAll(false);
+    /* 받은 자료는 이 폰에 들어왔다 -- 서버 사본은 지운다 (회원 이름 · 연락처가 들어 있다). */
+    if (takenCode) fbDeleteHandoff(takenCode);
+    setInc(null); setPaste(""); setCode(""); setMode(null); setConfirmAll(false); setTakenCode("");
   };
   return (
     <Card className="p-5">
@@ -17430,9 +17459,10 @@ function HandoffCard({ db, photos, account, onImport, onToast }) {
                 <button onClick={() => copy(pack.text, "인계 코드를 복사했습니다. 메시지로 보내 주세요.")} className="flex items-center gap-1 rounded-full bg-white px-3 py-2 text-xs font-bold" style={{ color: INK }}><Copy size={12} /> 인계 코드 전체 복사</button>
               </div>
               <Sub className="mt-2">
-                {pack.shared ? "같은 앱을 쓰는 기기면 번호만 알려 주세요. 다른 기기라면 " : "이 번호는 이 기기에만 저장됩니다. 받는 분에게는 "}
-                '인계 코드 전체 복사'로 보낸 내용을 상대가 붙여넣으면 됩니다.
-                코드 안에 회원 이름·연락처·기록이 그대로 들어 있으니 받는 분에게만 전달해 주세요.
+                {pack.shared
+                  ? "받는 분 폰에서 [번호로 받아오기]에 이 번호를 넣으면 돼요 (24시간 동안). "
+                  : `서버에 올리지 못해 이 번호는 이 폰에서만 돼요 (코드 ${pack.serverCode}). 받는 분에게는 '인계 코드 전체 복사'로 보내 주세요. `}
+                번호를 아는 사람은 회원 이름 · 연락처 · 기록을 받을 수 있으니 받는 분에게만 알려 주세요.
               </Sub>
             </div>
           )}

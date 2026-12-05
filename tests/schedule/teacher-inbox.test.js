@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  INBOX_COPY, inboxFailure, inboxRow, inboxStripLabel, lessonForInboxItem, receivedLabel, unreadCount,
+  INBOX_COPY, inboxFailure, inboxRow, inboxStripLabel, inboxTickerLines, lessonForInboxItem, receivedLabel, unreadCount,
 } from "../../src/features/notifications/teacher-inbox.js";
 
 /* 강사 알림함 (2026-11-07) — 화면 판정. 회원 이름은 알림 문서에 없고 강사 명단에서 찾는다. */
@@ -57,4 +57,17 @@ test("못 열면 종류별 문구 + 코드 — 규칙 미배포(permission-denie
     assert.equal(view.kind, kind);
     assert.match(view.message, pattern);
   }
+});
+
+test("맨 위 띠 줄: 안 읽은 것만, 최근 것부터, 제목 · 회원 · 내용 (2026-12-05 대표)", () => {
+  const items = [
+    item({ id: "old", createdAt: { toMillis: () => NOW - 60 * 60000 } }),
+    item({ id: "new", createdAt: { toMillis: () => NOW - 60000 } }),
+    item({ id: "read", readAt: { toMillis: () => NOW } }),
+  ];
+  const lines = inboxTickerLines(items, [{ id: "client-a", name: "김하나" }]);
+  assert.deepEqual(lines.map((line) => line.id), ["new", "old"]);
+  assert.equal(lines[0].text, "[회원 수업 취소] · 김하나 회원 · 11/8(일) 10:00 수업이 회원 요청으로 취소되었어요");
+  assert.equal(inboxTickerLines(Array.from({ length: 9 }, (_, at) => item({ id: `r${at}` }))).length, 5, "최대 5줄");
+  assert.deepEqual(inboxTickerLines(null), []);
 });

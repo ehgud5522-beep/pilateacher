@@ -34,6 +34,7 @@ import { googleNativeSignInOptions } from "../features/auth/google-sign-in.js";
 import {
   listBackups, preservePreviousBackup, pushBackup, uploadMigrationSnapshot,
 } from "../data/repositories/backup-repository.js";
+import { deleteHandoff, getHandoff, putHandoff } from "../data/repositories/handoff-repository.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyABFqCur9nKHUuD_-EvvRNtxVbEhif9gjs",
@@ -531,6 +532,21 @@ export async function fbUploadMigrationSnapshot(uid, snapshot) {
     throw Object.assign(new Error("Snapshot upload requires the signed-in owner."), { code: "auth/unauthenticated" });
   }
   return uploadMigrationSnapshot(storage, uid, snapshot);
+}
+
+/* 회원 인계 번호 (2026-12-05) -- 번호 자리에 자료 파일 하나. 다른 폰이 번호로 받는다. */
+export async function fbPutHandoff(code, text) {
+  const uid = auth?.currentUser?.uid;
+  if (!storage || !uid) throw Object.assign(new Error("Handoff upload requires sign-in."), { code: "auth/unauthenticated" });
+  return putHandoff(storage, uid, code, text);
+}
+export async function fbGetHandoff(code) {
+  if (!storage || !auth?.currentUser?.uid) throw Object.assign(new Error("Handoff read requires sign-in."), { code: "auth/unauthenticated" });
+  return getHandoff(storage, code);
+}
+export async function fbDeleteHandoff(code) {
+  if (!storage || !auth?.currentUser?.uid) return;
+  try { await deleteHandoff(storage, code); } catch (_error) { /* 24시간 뒤에는 어차피 못 받는다. */ }
 }
 
 /** 센터 소속 기기가 덮어쓰기 전에 옛 백업을 옮겨 두는 자리. */

@@ -137,15 +137,141 @@ const csvText = (value) => {
   return /[",\n]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 };
 /**
- * @param {{ month: string, status: string, revision?: number, rows: { name: string, statement: any }[] }} input
+ * 지점별 명세가 있으면 **한 줄이 강사 한 명 · 지점 하나** (2026-12-04: 지점마다 입금하는 대표자가 달라 지점 칸으로 거른다).
+ * @param {{ month: string, status: string, revision?: number, nameOfLocation?: (id: string) => string, rows: { name: string, statement: any, account?: { bankName?: string, accountNumber?: string, holder?: string } | null }[] }} input
  */
-export function payStatementCsv({ month, status, revision = 0, rows }) {
-  const head = ["월", "지급일", "상태", "회차", "강사", "수업료", "수업료 외", "조정", "세전", "소득세", "지방세", "공제 합", "세금 종류", "실수령(공제 없음은 지급액)"];
+export function payStatementCsv({ month, status, revision = 0, rows, nameOfLocation = (id) => id }) {
+  /* 은행 · 계좌번호 · 예금주 (2026-12-02): 이체할 때 이 파일 하나로 끝나게. 없으면 빈칸. 계좌번호는 적은 그대로(- 포함). */
+  const head = ["월", "지급일", "상태", "회차", "강사", "지점", "수업료", "PT 수업", "그룹 수업", "수업료 외", "매출 인센", "그룹 매출 인센", "FC 수업료", "간부 인센", "조정", "세전", "소득세", "지방세", "공제 합", "세금 종류", "실수령(공제 없음은 지급액)", "은행", "계좌번호", "예금주"];
   const lines = [head.join(",")];
-  for (const { name, statement } of rows || []) {
+  for (const { name, statement, account } of rows || []) {
     if (!statement) continue;
-    lines.push([month, paydayOf(month).date, status, revision || "", name, statement.lessons, statement.extras, statement.adjustTotal, statement.gross,
-      statement.tax.incomeTax, statement.tax.localTax, statement.tax.total, statement.taxType === TAX_TYPE.NONE ? "공제 없음" : "3.3%", statement.net].map(csvText).join(","));
+    const pieces = Array.isArray(statement.branches) && statement.branches.length ? statement.branches : [statement];
+    for (const piece of pieces) {
+      const branch = Array.isArray(statement.branches) && statement.branches.length;
+      lines.push([month, paydayOf(month).date, status, revision || "", name, branch ? (nameOfLocation(piece.locationId) || piece.locationId || "") : "",
+        piece.lessons, branch ? piece.pt : "", branch ? piece.group : "", piece.extras,
+        branch ? piece.parts.salesPersonal : "", branch ? piece.parts.salesGroup : "", branch ? piece.parts.fc : "", branch ? (piece.parts.executive || 0) : "",
+        piece.adjustTotal, piece.gross,
+        piece.tax.incomeTax, piece.tax.localTax, piece.tax.total, piece.taxType === TAX_TYPE.NONE ? "공제 없음" : "3.3%", piece.net,
+        String(account?.bankName || ""), String(account?.accountNumber || ""), String(account?.holder || "")].map(csvText).join(","));
+    }
   }
   return `\uFEFF${lines.join("\n")}`;
+}
+
+/* ── 지점별 명세 (2026-12-04 대표: "지점마다 입금해 주는 대표자가 달라서 나눠서 보여야 함") ──────────────────────────
+   한 강사가 두 지점에서 일하면 지점마다 명세가 한 장씩이다 -- 그 지점 대표자가 그 지점 몫만 보낸다.
+   지점 명세 = 그 지점 PT 수업 + 그 지점 그룹 수업 + (홈 지점이면) 수업료 외 + 그 지점 조정 → 세전 → 세금(지점마다) → 실수령.
+     - 수업료 외: 지점마다 확정한 매출 인센(줄에 locationId, 2026-12-04 2단계)은 그 지점에, 지점이 없는 것(예전 확정 · FC 수업료)은
+       홈 지점(강사 관리의 첫 지점)에 둔다.
+     - 지점이 안 붙은 조정(2026-12-02 전, 또는 전 지점 합계에서 넣은 것)도 홈 지점에 둔다.
+   세금을 지점마다 떼므로 원 단위가 합쳐서 뗄 때와 조금 다를 수 있다 -- 실제 입금이 지점마다라 이것이 맞는 숫자다.
+   돌려주는 것은 예전 명세와 같은 모양(합계) + branches. 확정 · 확정/보류 · 합계 줄은 합계를 그대로 쓴다. */
+
+/** 확정된 수업료 외 줄 → 매출 인센 · 그룹 매출 인센 · FC 수업료. 환수는 매출 인센에서 뺀다. */
+export function extrasPartsOf(lines) {
+  const parts = { salesPersonal: 0, salesGroup: 0, fc: 0, executive: 0 };
+  for (const line of lines || []) {
+    if (line?.state !== "confirmed") continue;
+    const amount = int(line.amount);
+    if (line.code === "sales_group") parts.salesGroup += amount;
+    else if (line.code === "fc_lessons") parts.fc += amount;
+    /* 간부 인센 (2026-12-04, executive-pay.mjs) -- 점장 · 부원장 · 팀장 · 메인 보너스. */
+    else if (String(line.code || "").startsWith("exec_")) parts.executive += amount;
+    else parts.salesPersonal += amount;
+  }
+  return parts;
+}
+
+/**
+ * @param {{
+ *   branches?: Array<{ locationId: string, pt?: number, group?: number }>,
+ *   extraLines?: any[], homeLocationId?: string, adjustments?: any[], taxType?: string,
+ * }} input
+ */
+export function branchPayStatementsOf({ branches = [], extraLines = [], homeLocationId = "", adjustments = [], taxType = TAX_TYPE.FREELANCE }) {
+  const order = [];
+  const slots = new Map();
+  const slot = (locationId) => {
+    const key = text(locationId);
+    if (!slots.has(key)) { slots.set(key, { locationId: key, pt: 0, group: 0, parts: { salesPersonal: 0, salesGroup: 0, fc: 0, executive: 0 }, adjustments: [] }); order.push(key); }
+    return slots.get(key);
+  };
+  for (const branch of branches || []) {
+    if (!int(branch?.pt) && !int(branch?.group)) continue;
+    const item = slot(branch.locationId);
+    item.pt += int(branch.pt);
+    item.group += int(branch.group);
+  }
+  const home = text(homeLocationId) || order[0] || "";
+  /* 지점이 붙은 수업료 외(지점마다 확정한 매출 인센 -- 2026-12-04 2단계, extra-pay.mjs)는 그 지점, 안 붙은 것은 홈. */
+  const linesByBranch = new Map();
+  for (const line of extraLines || []) {
+    const where = text(line?.locationId) || home;
+    if (!linesByBranch.has(where)) linesByBranch.set(where, []);
+    linesByBranch.get(where).push(line);
+  }
+  for (const [where, lines] of linesByBranch) {
+    const parts = extrasPartsOf(lines);
+    if (!parts.salesPersonal && !parts.salesGroup && !parts.fc && !parts.executive) continue;
+    const item = slot(where);
+    item.parts = { salesPersonal: item.parts.salesPersonal + parts.salesPersonal, salesGroup: item.parts.salesGroup + parts.salesGroup, fc: item.parts.fc + parts.fc, executive: item.parts.executive + parts.executive };
+  }
+  for (const adjustment of adjustments || []) {
+    const where = text(adjustment?.locationId);
+    /* 지점이 붙은 조정은 그 지점 (수업이 없는 지점이어도 그 지점 대표가 보낸다), 안 붙은 것은 홈. */
+    slot(where || home).adjustments.push(adjustment);
+  }
+  if (!order.length) slot(home);
+  const list = order.map((key) => {
+    const item = slots.get(key);
+    const extras = item.parts.salesPersonal + item.parts.salesGroup + item.parts.fc + item.parts.executive;
+    const statement = payStatementOf({ lessons: item.pt + item.group, extrasConfirmed: extras, adjustments: item.adjustments, taxType });
+    return { ...statement, locationId: key, pt: item.pt, group: item.group, parts: item.parts, home: key === home };
+  });
+  /* 홈 지점을 맨 앞에, 나머지는 금액 큰 순. */
+  list.sort((left, right) => Number(right.home) - Number(left.home) || right.gross - left.gross);
+  const sum = (pick) => list.reduce((total, item) => total + pick(item), 0);
+  const incomeTax = sum((item) => item.tax.incomeTax);
+  const localTax = sum((item) => item.tax.localTax);
+  return {
+    lessons: sum((item) => item.lessons), extras: sum((item) => item.extras), adjustTotal: sum((item) => item.adjustTotal),
+    adjustments: adjustments || [], gross: sum((item) => item.gross), taxType,
+    tax: { incomeTax, localTax, total: incomeTax + localTax }, net: sum((item) => item.net),
+    branches: list,
+  };
+}
+
+/** 지점 명세 한 장 → 확정 때 남기는 숫자. */
+const branchSnapshot = (branch) => ({
+  locationId: text(branch.locationId), pt: int(branch.pt), group: int(branch.group),
+  salesPersonal: int(branch.parts?.salesPersonal), salesGroup: int(branch.parts?.salesGroup), fc: int(branch.parts?.fc), executive: int(branch.parts?.executive),
+  adjustTotal: int(branch.adjustTotal), gross: int(branch.gross), incomeTax: int(branch.tax?.incomeTax), localTax: int(branch.tax?.localTax), net: int(branch.net),
+});
+
+/** 확정 명세(지점별 포함). 지점이 없는 예전 명세는 statementSnapshot 그대로. */
+export function branchStatementSnapshot(statement) {
+  const base = statementSnapshot(statement);
+  return Array.isArray(statement?.branches) ? { ...base, branches: statement.branches.map(branchSnapshot) } : base;
+}
+
+/** 남겨 둔 숫자 → 지점별 명세. 지점 기록이 없는 예전 확정이면 branches 없이 (화면은 합친 한 장으로). */
+export function branchStatementFromSnapshot(snapshot, adjustments = []) {
+  const base = statementFromSnapshot(snapshot, adjustments);
+  if (!Array.isArray(snapshot?.branches)) return base;
+  const byLocation = (locationId) => (adjustments || []).filter((item) => text(item?.locationId) === text(locationId));
+  const branches = snapshot.branches.map((item, index) => {
+    const incomeTax = int(item.incomeTax);
+    const localTax = int(item.localTax);
+    const parts = { salesPersonal: int(item.salesPersonal), salesGroup: int(item.salesGroup), fc: int(item.fc), executive: int(item.executive) };
+    /* 지점이 안 붙은 조정은 홈(첫 줄)에 -- 확정 때 그렇게 계산했다. */
+    const mine = index === 0 ? [...byLocation(item.locationId), ...(adjustments || []).filter((adjustment) => !text(adjustment?.locationId) || !snapshot.branches.some((branch) => text(branch.locationId) === text(adjustment.locationId)))] : byLocation(item.locationId);
+    return {
+      locationId: text(item.locationId), pt: int(item.pt), group: int(item.group), parts, home: index === 0,
+      lessons: int(item.pt) + int(item.group), extras: parts.salesPersonal + parts.salesGroup + parts.fc + parts.executive, adjustTotal: int(item.adjustTotal), adjustments: mine,
+      gross: int(item.gross), taxType: base.taxType, tax: { incomeTax, localTax, total: incomeTax + localTax }, net: int(item.net),
+    };
+  });
+  return { ...base, branches };
 }

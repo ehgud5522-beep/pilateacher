@@ -5,8 +5,12 @@
  *   organizations/{센터}/payMonths/{YYYY-MM}             급여 확정 · 되돌림
  *   organizations/{센터}/payStatements/{강사}_{YYYY-MM}  확정 때 남기는 세전 · 세금 · 실수령
  *   organizations/{센터}/payrollSettings/tax             3.3% 를 떼지 않는 강사
+ *   organizations/{센터}/payReviews/{YYYY-MM}_{강사}     강사별 확정 · 보류 (2026-12-02, src/features/payroll/pay-review.js)
+ *   organizations/{센터}/payAccounts/{강사}              급여 계좌 (2026-12-02, src/features/payroll/pay-account.js)
  */
 import { readCollection } from "./repository-read.js";
+import { payReviewDoc, payReviewId } from "../../features/payroll/pay-review.js";
+import { normalizePayAccount } from "../../features/payroll/pay-account.js";
 
 const load = () => import("firebase/firestore");
 const text = (value) => String(value ?? "").trim();
@@ -42,11 +46,13 @@ export function listMyPayAdjustments(organizationId, instructorId, month) {
   });
 }
 
-export async function addPayAdjustment(organizationId, { instructorId, month, amount, reason }, { uid }) {
+/** locationId: 지점 탭에서 넣은 조정이면 그 지점 (2026-12-02). 전 지점 합계에서 넣으면 칸을 두지 않는다. */
+export async function addPayAdjustment(organizationId, { instructorId, month, amount, reason, locationId = "" }, { uid }) {
   const { addDoc, collection, getFirestore, serverTimestamp } = await load();
   const reference = await addDoc(collection(getFirestore(), "organizations", org(organizationId), "payAdjustments"), {
     organizationId: org(organizationId), instructorId: text(instructorId), month: text(month),
     amount: Math.round(Number(amount) || 0), reason: text(reason).slice(0, 100),
+    ...(text(locationId) ? { locationId: text(locationId) } : {}),
     createdBy: String(uid), createdAt: serverTimestamp(),
   });
   return reference.id;
@@ -163,4 +169,48 @@ export async function savePayCheckAck(organizationId, month, item, reason, { uid
   batch.set(doc(db, "organizations", org(organizationId), "payCheckAcks", `${text(month)}__${key.replaceAll("/", "_")}`), data);
   batch.set(doc(collection(db, "organizations", org(organizationId), "payCheckAckLog")), data);
   await batch.commit();
+}
+
+/* ── 강사별 확정 · 보류 (2026-12-02) ── 대표급만. 금액에는 영향 없음, 달 전체 확정은 서버 그대로. */
+export function listPayReviews(organizationId, month) {
+  return readCollection({
+    feature: "pay_reviews",
+    path: `organizations/${organizationId}/payReviews?month=${month}`,
+    read: async () => {
+      const { collection, getDocs, getFirestore, query, where } = await load();
+      const snapshot = await getDocs(query(collection(getFirestore(), "organizations", org(organizationId), "payReviews"), where("month", "==", String(month))));
+      return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+    },
+  });
+}
+
+/** status: confirmed · held · open(되돌림). 확정이면 그때의 실수령(net)을 함께 남긴다. */
+export async function savePayReview(organizationId, { month, instructorId, status, reason = "", net = null }, { uid }) {
+  const { doc, getFirestore, serverTimestamp, setDoc } = await load();
+  const data = payReviewDoc({ organizationId: org(organizationId), month, instructorId, status, reason, net });
+  await setDoc(doc(getFirestore(), "organizations", org(organizationId), "payReviews", payReviewId(month, instructorId)), {
+    ...data, updatedBy: String(uid), updatedAt: serverTimestamp(),
+  });
+}
+
+/* ── 강사 급여 계좌 (2026-12-02) ── 대표급만. 계좌번호는 로그 · 진단에 남기지 않는다. */
+export function listPayAccounts(organizationId) {
+  return readCollection({
+    feature: "pay_accounts",
+    path: `organizations/${organizationId}/payAccounts`,
+    read: async () => {
+      const { collection, getDocs, getFirestore } = await load();
+      const snapshot = await getDocs(collection(getFirestore(), "organizations", org(organizationId), "payAccounts"));
+      return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }));
+    },
+  });
+}
+
+/** 셋 다 비우면 지운 것과 같다 (문서는 남고 칸만 빈다 -- 규칙이 지우기를 막는다). */
+export async function savePayAccount(organizationId, instructorId, draft, { uid }) {
+  const { doc, getFirestore, serverTimestamp, setDoc } = await load();
+  await setDoc(doc(getFirestore(), "organizations", org(organizationId), "payAccounts", text(instructorId)), {
+    organizationId: org(organizationId), instructorId: text(instructorId), ...normalizePayAccount(draft || {}),
+    updatedBy: String(uid), updatedAt: serverTimestamp(),
+  });
 }

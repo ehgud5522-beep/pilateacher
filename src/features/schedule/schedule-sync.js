@@ -39,6 +39,20 @@ export function syncWindow(now = new Date()) {
   };
 }
 
+/**
+ * 한 번 더 받는 범위 (2026-12-05: 앱을 지우고 다시 깔면 기기 일정이 비는데, 리스너는 14일 전까지만 받아 11월이 안 돌아왔다).
+ * 지난달 1일 0시부터 리스너 범위 시작 전까지. 리스너를 늘리면 앱을 열 때마다 그만큼 다시 읽으므로, 이 범위는 **기기마다 한 번만**
+ * 읽는다 (mark 가 기기에 남는다 -- 다시 깔면 기기 기록도 지워져 다시 읽는다). 겹칠 것이 없으면 null.
+ * @returns {{ from: Date, to: Date, mark: string } | null}
+ */
+export function backfillWindow(now = new Date()) {
+  const from = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const to = syncWindow(now).from;
+  if (from >= to) return null;
+  return { from, to, mark: `${from.getFullYear()}-${String(from.getMonth() + 1).padStart(2, "0")}` };
+}
+export const backfillMarkKey = (accountId) => `pilateacher.scheduleBackfill.${text(accountId)}`;
+
 const toDate = (value) => {
   if (!value) return null;
   if (typeof value?.toDate === "function") return value.toDate();
@@ -179,6 +193,22 @@ export function mergeServerLessons(input) {
       if (local && !local.orgSettledAt && !isSettledElsewhere(local)) {
         byId.set(id, { ...local, settledElsewhereAt: toDate(doc?.updatedAt)?.toISOString() || nowIso });
         summary.lockedElsewhere += 1;
+      }
+      /* 이 기기에 없는 확정 수업도 잠근 채로 넣는다 (2026-12-05: 앱을 지우고 다시 깔았더니 확정된 11월 수업이
+         하나도 안 돌아왔다 -- 전에는 기기에 없으면 건너뛰었다). 출석은 "출석"으로, 차감 기록(deductFrom)은 없다 --
+         회차 · 급여는 서버 원장에 있고, 잠겨 있어 이 기기에서 지우거나 다시 확정하지 못한다. 지운 수업은 넣지 않는다. */
+      if (!local && !doc?.deletedAt) {
+        const core = coreFromServer(doc, staffName);
+        const { attendees, unmatched } = core ? mergedAttendees(doc, null, byClient) : { attendees: [], unmatched: [] };
+        unmatched.forEach((clientId) => unmatchedClientIds.add(clientId));
+        if (core && attendees.length) {
+          additions.push({
+            id, ...core, memo: "", syncRevision: serverRevision, restoredSettled: true,
+            attendees: attendees.map((attendee) => ({ ...attendee, status: "done" })),
+            settledElsewhereAt: toDate(doc?.updatedAt)?.toISOString() || nowIso,
+          });
+          summary.added += 1;
+        }
       }
       continue;
     }

@@ -9,7 +9,7 @@
  * 같은지는 tests/payroll/pay-close.test.js 가 두 계산을 같은 원장에 돌려 본다. 순수 함수다.
  */
 import { extrasByInstructor } from "./extra-pay.mjs";
-import { adjustmentsOf, payStatementOf, statementSnapshot, taxTypeOf } from "./pay-statement.mjs";
+import { adjustmentsOf, branchPayStatementsOf, branchStatementSnapshot, payStatementOf, statementSnapshot, taxTypeOf } from "./pay-statement.mjs";
 
 const text = (value) => String(value ?? "").trim();
 const KST_OFFSET_MS = 9 * 3600000;
@@ -57,6 +57,43 @@ export function lessonTotalsByInstructor({ organizationId, month, entries, group
 }
 
 /**
+ * 강사별 · 지점별 수업료 -- PT(원장)와 그룹을 따로 (2026-12-04 대표: 지점마다 입금하는 대표자가 다르다).
+ * lessonTotalsByInstructor 와 같은 거르기 · 같은 금액이다 (지점별 합 = 강사 합).
+ * @param {{ organizationId: string, month: string, entries: any[], groupRows?: any[], excludedClientIds?: Set<string>, canonicalInstructorId?: (id: unknown) => string }} input
+ * @returns {Map<string, Array<{ locationId: string, pt: number, group: number }>>}
+ */
+export function lessonBranchesByInstructor({ organizationId, month, entries, groupRows = [], excludedClientIds = new Set(), canonicalInstructorId = (id) => text(id) }) {
+  const { start, end } = kstMonthRange(month);
+  const map = new Map();
+  const add = (id, locationId, field, amount) => {
+    if (!map.has(id)) map.set(id, new Map());
+    const byLocation = map.get(id);
+    const key = text(locationId);
+    if (!byLocation.has(key)) byLocation.set(key, { locationId: key, pt: 0, group: 0 });
+    byLocation.get(key)[field] += amount;
+  };
+  for (const entry of entries || []) {
+    if (!PAYROLL_LEDGER_TYPES.includes(text(entry?.type)) || text(entry?.organizationId) !== text(organizationId)) continue;
+    const at = millisOf(entry.occurredAt);
+    if (!Number.isFinite(at) || at < start.getTime() || at >= end.getTime()) continue;
+    if (excludedClientIds.has(text(entry.clientId))) continue;
+    add(text(canonicalInstructorId(entry.instructorId)), entry.locationId, "pt", -(Number(entry.delta) || 0) * (Number(entry.unitPrice) || 0));
+  }
+  for (const row of groupRows || []) {
+    const count = (Number(row.fullCount) || 0) + (Number(row.emptyCount) || 0);
+    if (!count) continue;
+    add(text(canonicalInstructorId(row.instructorId)), row.locationId, "group", (Number(row.fullCount) || 0) * (Number(row.fullRate) || 0) + (Number(row.emptyCount) || 0) * GROUP_EMPTY_ROOM_RATE);
+  }
+  return new Map([...map].map(([id, byLocation]) => [id, [...byLocation.values()]]));
+}
+
+/** 강사의 홈 지점 = 강사 관리의 첫 지점 (locationIds[0], 없으면 locationId). */
+export function homeLocationOfMembership(membership) {
+  const ids = Array.isArray(membership?.locationIds) ? membership.locationIds.map(text).filter(Boolean) : [];
+  return ids[0] || text(membership?.locationId);
+}
+
+/**
  * 확정 대조 기록 (외부 검토: "급여 대상 차감 건수 · 금액과 명세에 반영된 금액의 대조를 남기라"). lessonTotalsByInstructor 와 같은 거르기.
  * @param {{ organizationId: string, month: string, entries: any[], groupRows?: any[], excludedClientIds?: Set<string> }} input
  */
@@ -82,15 +119,27 @@ export function lessonSourceSummary({ organizationId, month, entries, groupRows 
 
 /**
  * 확정 명세 전부. 줄 = 수업료가 있는 강사 + 수업료 외가 있는 강사 + 조정이 있는 강사.
- * @param {{ lessons: Map<string, number>, salesMonths?: any[], fcMonths?: any[], adjustments?: any[], tax?: any, canonicalInstructorId?: (id: unknown) => string }} input
+ * @param {{ lessons: Map<string, number>, lessonBranches?: Map<string, Array<{ locationId: string, pt: number, group: number }>> | null, homeLocationOf?: (id: string) => string, salesMonths?: any[], fcMonths?: any[], executiveMonth?: any, adjustments?: any[], tax?: any, canonicalInstructorId?: (id: unknown) => string }} input
  */
-export function buildPayClose({ lessons, salesMonths = [], fcMonths = [], adjustments = [], tax = null, canonicalInstructorId = (id) => text(id) }) {
-  const extras = extrasByInstructor({ salesMonths, fcMonths, canonicalInstructorId });
+export function buildPayClose({ lessons, lessonBranches = null, homeLocationOf = () => "", salesMonths = [], fcMonths = [], executiveMonth = null, adjustments = [], tax = null, canonicalInstructorId = (id) => text(id) }) {
+  /* 간부 인센 (2026-12-04, executive-pay.mjs) -- executivePay/{달} 문서. 지점마다 줄이 그 지점 명세로 간다. */
+  const extras = extrasByInstructor({ salesMonths, fcMonths, executiveMonth, canonicalInstructorId });
   const ids = new Set([
-    ...lessons.keys(), ...extras.keys(),
+    ...lessons.keys(), ...(lessonBranches ? lessonBranches.keys() : []), ...extras.keys(),
     ...(adjustments || []).filter((item) => !item?.canceledAt).map((item) => text(canonicalInstructorId(item.instructorId))),
   ].filter(Boolean));
   const statements = [...ids].sort().map((instructorId) => {
+    /* 지점별 (2026-12-04): lessonBranches 가 오면 지점마다 명세 · 세금. 안 오면 예전처럼 한 장. */
+    if (lessonBranches) {
+      const statement = branchPayStatementsOf({
+        branches: lessonBranches.get(instructorId) || [],
+        extraLines: extras.get(instructorId)?.lines || [],
+        homeLocationId: homeLocationOf(instructorId),
+        adjustments: adjustmentsOf(adjustments, instructorId, canonicalInstructorId),
+        taxType: taxTypeOf(tax, instructorId),
+      });
+      return { instructorId, snapshot: branchStatementSnapshot(statement) };
+    }
     const statement = payStatementOf({
       lessons: lessons.get(instructorId) || 0,
       extrasConfirmed: extras.get(instructorId)?.confirmedTotal || 0,

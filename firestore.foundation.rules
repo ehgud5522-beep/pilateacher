@@ -2106,7 +2106,7 @@ service cloud.firestore {
         let data = request.resource.data;
         return data.keys().hasOnly([
             "organizationId", "instructorId", "side", "month", "paidOn", "kind", "amount", "share", "ot",
-            "clientId", "memberLabel", "productLabel", "recordId", "passId", "refundOfMonth", "note",
+            "clientId", "memberLabel", "productLabel", "recordId", "passId", "refundOfMonth", "note", "locationId",
             "createdBy", "createdByRole", "createdAt", "updatedBy", "updatedAt"
           ])
           && data.keys().hasAll([
@@ -2127,6 +2127,8 @@ service cloud.firestore {
           && (data.clientId != "" || data.memberLabel != "")
           && salesShortText(data.productLabel, 60) && salesShortText(data.recordId, 200) && salesShortText(data.passId, 200)
           && salesShortText(data.note, 200)
+          /* 어느 지점 매출인가 (2026-12-04 지점마다 인센, sales-incentive.mjs 결정 10). 옛 앱은 안 보낸다 -- 없거나 빈 칸이면 홈 지점. */
+          && (!data.keys().hasAny(["locationId"]) || (salesShortText(data.locationId, 128) && !data.locationId.matches(".*/.*")))
           && (data.kind in ["refund", "group_refund"]
             ? (data.refundOfMonth == "" || (salesMonthString(data.refundOfMonth) && data.refundOfMonth <= data.month))
             : data.refundOfMonth == "")
@@ -2267,10 +2269,13 @@ service cloud.firestore {
         allow get, list: if hasRole(organizationId, ownerLevel())
           || (isCentreStaff(organizationId) && resource.data.instructorId == request.auth.uid);
         allow create: if hasRole(organizationId, ownerLevel())
-          && request.resource.data.keys().hasOnly(["organizationId", "instructorId", "month", "amount", "reason", "createdBy", "createdAt"])
+          && request.resource.data.keys().hasOnly(["organizationId", "instructorId", "month", "amount", "reason", "locationId", "createdBy", "createdAt"])
           && request.resource.data.keys().hasAll(["organizationId", "instructorId", "month", "amount", "reason", "createdBy", "createdAt"])
           && request.resource.data.organizationId == organizationId
           && request.resource.data.instructorId is string && request.resource.data.instructorId.size() > 0
+          /* 지점 탭에서 넣은 조정은 그 지점을 단다 (2026-12-02 대표 "지점별로 나와서 조정"). 전 지점 합계에서 넣으면 없음. */
+          && (!request.resource.data.keys().hasAny(["locationId"])
+            || (request.resource.data.locationId is string && request.resource.data.locationId.size() > 0 && request.resource.data.locationId.size() <= 128))
           && salesMonthString(request.resource.data.month)
           && request.resource.data.amount is int && request.resource.data.amount != 0
           && request.resource.data.amount >= -10000000 && request.resource.data.amount <= 10000000
@@ -2287,6 +2292,22 @@ service cloud.firestore {
           && request.resource.data.cancelReason is string
           && request.resource.data.cancelReason.size() > 0 && request.resource.data.cancelReason.size() <= 100
           && !payMonthClosed(organizationId, resource.data.month);
+        allow delete: if false;
+      }
+      /* ── 간부 인센 (2026-12-04 대표 결정, functions/shared/executive-pay.mjs) ──────────────────────
+           executivePay/{YYYY-MM}  지점마다 실매출 · 목표 · 그룹재등록 · 내부 PT · 점장 · 부원장 · 팀장 · 메인 보너스.
+         대표 · 총괄만 읽고 쓴다 (강사는 급여 확정 뒤 자기 명세로 본다). 확정된 달은 못 바꾼다. 지우지 않는다. */
+      match /executivePay/{month} {
+        allow get, list: if hasRole(organizationId, ownerLevel());
+        allow create, update: if hasRole(organizationId, ownerLevel())
+          && request.resource.data.keys().hasOnly(["organizationId", "month", "branches", "updatedBy", "updatedAt"])
+          && request.resource.data.keys().hasAll(["organizationId", "month", "branches", "updatedBy", "updatedAt"])
+          && request.resource.data.organizationId == organizationId
+          && request.resource.data.month == month && salesMonthString(month)
+          && request.resource.data.branches is map && request.resource.data.branches.size() <= 50
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time
+          && !payMonthClosed(organizationId, month);
         allow delete: if false;
       }
       match /payMonths/{payMonthId} {
@@ -2306,6 +2327,42 @@ service cloud.firestore {
               && request.resource.data.paidBy == request.auth.uid
               && request.resource.data.paidAt == request.time)
           );
+        allow delete: if false;
+      }
+      /* 강사별 정산 확인 (2026-12-02 대표 "확정된 강사는 확정 버튼, 보류 버튼도"). 달 전체 확정(서버) 전에 대표급이 한 명씩
+         확정 · 보류 · 되돌림(open) 을 남긴다. 금액에는 영향이 없다 -- 확정할 때의 실수령(net)을 같이 남겨, 그 뒤 숫자가 바뀌면 화면이 말한다.
+         id 는 {YYYY-MM}_{강사}. 확정 · 지급 완료된 달은 못 바꾼다. 강사는 읽지 않는다. */
+      match /payReviews/{reviewId} {
+        allow get, list: if hasRole(organizationId, ownerLevel());
+        allow create, update: if hasRole(organizationId, ownerLevel())
+          && request.resource.data.keys().hasOnly(["organizationId", "month", "instructorId", "status", "reason", "net", "updatedBy", "updatedAt"])
+          && request.resource.data.keys().hasAll(["organizationId", "month", "instructorId", "status", "updatedBy", "updatedAt"])
+          && request.resource.data.organizationId == organizationId
+          && salesMonthString(request.resource.data.month)
+          && request.resource.data.instructorId is string && request.resource.data.instructorId.size() > 0 && request.resource.data.instructorId.size() <= 128
+          && reviewId == request.resource.data.month + "_" + request.resource.data.instructorId
+          && request.resource.data.status in ["confirmed", "held", "open"]
+          && (!request.resource.data.keys().hasAny(["reason"]) || (request.resource.data.reason is string && request.resource.data.reason.size() <= 100))
+          && (!request.resource.data.keys().hasAny(["net"]) || request.resource.data.net is int)
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time
+          && !payMonthClosed(organizationId, request.resource.data.month);
+        allow delete: if false;
+      }
+      /* 강사 급여 계좌 (2026-12-02 대표 "어느 계좌에 이체해야 하는지 -- 은행명 · 계좌번호, 급여 집계에 보이게").
+         id 는 강사 uid. 대표 · 총괄만 읽고 쓴다 -- 강사 본인 · FC 는 못 본다. 지우지 않고 빈 칸으로 덮어쓴다. */
+      match /payAccounts/{accountInstructorId} {
+        allow get, list: if hasRole(organizationId, ownerLevel());
+        allow create, update: if hasRole(organizationId, ownerLevel())
+          && request.resource.data.keys().hasOnly(["organizationId", "instructorId", "bankName", "accountNumber", "holder", "updatedBy", "updatedAt"])
+          && request.resource.data.keys().hasAll(["organizationId", "instructorId", "bankName", "accountNumber", "holder", "updatedBy", "updatedAt"])
+          && request.resource.data.organizationId == organizationId
+          && request.resource.data.instructorId == accountInstructorId
+          && request.resource.data.bankName is string && request.resource.data.bankName.size() <= 30
+          && request.resource.data.accountNumber is string && request.resource.data.accountNumber.matches("^[0-9-]{0,40}$")
+          && request.resource.data.holder is string && request.resource.data.holder.size() <= 30
+          && request.resource.data.updatedBy == request.auth.uid
+          && request.resource.data.updatedAt == request.time;
         allow delete: if false;
       }
       match /payStatements/{statementId} {
@@ -2725,8 +2782,22 @@ service cloud.firestore {
         ) || (
           mayManageMembership(resource.data.organizationId, resource.data)
           && resource.data.userId != request.auth.uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["isDeputyDirector"])
-          && request.resource.data.isDeputyDirector is bool
+          // deputyDirectorFrom ("YYYY-MM", or "" for "always") is the month the
+          // deputy pay starts (2026-12-04): lessons before it are paid as an
+          // ordinary instructor's. It moves the same pay rule, so it uses the
+          // same door — owner only, never on themselves.
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["isDeputyDirector", "deputyDirectorFrom"])
+          && request.resource.data.get("isDeputyDirector", false) is bool
+          && (
+            !("deputyDirectorFrom" in request.resource.data)
+            || (
+              request.resource.data.deputyDirectorFrom is string
+              && (
+                request.resource.data.deputyDirectorFrom == ""
+                || request.resource.data.deputyDirectorFrom.matches("^[0-9]{4}-(0[1-9]|1[0-2])$")
+              )
+            )
+          )
         ) || (
           signedIn()
           && resource.data.userId == request.auth.uid
@@ -2836,10 +2907,21 @@ service cloud.firestore {
         allow create: if mayManageMembershipDocument(membershipDocumentId)
           && request.resource.data.organizationId == membershipOrganizationId(membershipDocumentId)
           && request.resource.data.keys().hasOnly([
-            "organizationId", "userId", "previousRate", "newRate",
+            "organizationId", "userId", "previousRate", "newRate", "effectiveMonth",
             "previousDeputyDirector", "newDeputyDirector",
             "effectiveFrom", "changedBy", "createdAt"
           ])
+          // effectiveMonth (2026-12-04): the month group payroll starts using
+          // this rate, chosen when last month's rate has to be corrected.
+          // Only on a rate entry; absent means the month it was recorded.
+          && (
+            !("effectiveMonth" in request.resource.data)
+            || (
+              "newRate" in request.resource.data
+              && request.resource.data.effectiveMonth is string
+              && request.resource.data.effectiveMonth.matches("^[0-9]{4}-(0[1-9]|1[0-2])$")
+            )
+          )
           && request.resource.data.keys().hasAll([
             "organizationId", "userId",
             "effectiveFrom", "changedBy", "createdAt"

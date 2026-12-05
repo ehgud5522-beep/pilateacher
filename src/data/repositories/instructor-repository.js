@@ -535,7 +535,10 @@ export function createFirestoreInstructorRateStore() {
  *
  * @param {string} organizationId
  * @param {string} userId 강사의 uid
- * @param {{ newRate: number | string, previousRate?: number | null, changedBy: string, actorRole?: string, entryId?: string }} input
+ * effectiveMonth ("YYYY-MM", 선택): 그룹 급여가 이 금액을 쓰기 시작하는 달 (2026-12-04, functions/shared/group-rate.mjs).
+ * 비우면 바꾼 날의 달 -- 전과 같다. 지난달 그룹 금액을 바로잡을 때 "지난달부터" 를 고른다 (박문형).
+ *
+ * @param {{ newRate: number | string, previousRate?: number | null, effectiveMonth?: string, changedBy: string, actorRole?: string, entryId?: string }} input
  * @param {{ store?: InstructorRateStore, newId?: () => string }} [options]
  */
 export async function setInstructorFullRoomRate(organizationId, userId, input, options = {}) {
@@ -564,11 +567,13 @@ export async function setInstructorFullRoomRate(organizationId, userId, input, o
   const stampedAt = await store.serverTimestamp();
   const entryId = String(input?.entryId || newId());
 
+  const effectiveMonth = deputyMonth(input?.effectiveMonth);
   const entry = {
     organizationId: organization,
     userId: instructorId,
     previousRate,
     newRate,
+    ...(effectiveMonth ? { effectiveMonth } : {}),
     effectiveFrom: stampedAt,
     changedBy,
     createdAt: stampedAt,
@@ -616,7 +621,10 @@ export async function setInstructorFullRoomRate(organizationId, userId, input, o
  *
  * @param {string} organizationId
  * @param {string} userId
- * @param {{ isDeputyDirector?: boolean, previousDeputyDirector?: boolean | null, changedBy?: string, actorRole?: string, entryId?: string }} input
+ * 부원장으로 지정할 때 적용 시작 달(deputyDirectorFrom, "YYYY-MM")을 같은 쓰기에 싣는다 (2026-12-04) --
+ * 그 달 전 수업은 일반 강사 단가, 그룹 풀방도 그 달부터 25,000원 고정 (functions/shared/deputy-director.mjs).
+ *
+ * @param {{ isDeputyDirector?: boolean, previousDeputyDirector?: boolean | null, deputyDirectorFrom?: string, changedBy?: string, actorRole?: string, entryId?: string }} input
  * @param {{ store?: InstructorRateStore, newId?: () => string }} [options]
  */
 export async function setInstructorDeputyDirector(organizationId, userId, input, options = {}) {
@@ -663,12 +671,44 @@ export async function setInstructorDeputyDirector(organizationId, userId, input,
     stampedAt,
   });
 
+  const from = newDeputyDirector ? deputyMonth(input?.deputyDirectorFrom) : "";
   await store.commit([
-    { path: membershipPath, data: { isDeputyDirector: newDeputyDirector }, operation: "update" },
+    { path: membershipPath, data: { isDeputyDirector: newDeputyDirector, ...(from ? { deputyDirectorFrom: from } : {}) }, operation: "update" },
     { path: `${membershipPath}/${COLLECTIONS.RATE_HISTORY}/${entryId}`, data: entry },
     { path: paths.auditLog(auditId), data: audit },
   ]);
   return { userId: instructorId, entryId, newDeputyDirector, previousDeputyDirector, entry, audit };
+}
+
+/* "YYYY-MM" 만 받는다 (부원장 시작 달 · 풀방금액 적용 달). 빈 칸은 "", 그 밖의 모양은 던진다 -- 엉뚱한 값이 박히면 달 비교가 틀어진다. */
+function deputyMonth(value) {
+  const text = String(value ?? "").trim();
+  if (!text) return "";
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(text)) throw new Error("Invalid month");
+  return text;
+}
+
+/**
+ * 이미 부원장인 강사의 **적용 시작 달**만 바꾼다 (2026-12-04 대표: "주은은 부원장인데 12월부터 부원장으로 적용, 11월까지는
+ * 일반강사처럼"). 빈 칸이면 처음부터 부원장. 규칙은 isDeputyDirector 와 같은 문 -- 대표만, 본인은 안 된다.
+ * 이미 원장에 박힌 차감 단가는 움직이지 않는다 -- 이 값은 이제부터 확정하는 수업과 그룹 급여 저장이 본다.
+ *
+ * @param {string} organizationId
+ * @param {string} userId
+ * @param {{ deputyDirectorFrom?: string, changedBy?: string }} input
+ * @param {{ store?: InstructorRateStore }} [options]
+ */
+export async function setInstructorDeputyDirectorFrom(organizationId, userId, input, options = {}) {
+  const { store = createFirestoreInstructorRateStore() } = options;
+  const organization = requiredText(organizationId, "organizationId");
+  const instructorId = requiredText(userId, "userId");
+  const changedBy = requiredText(input?.changedBy, "changedBy");
+  if (changedBy === instructorId) throw new Error("Invalid userId");
+  const deputyDirectorFrom = deputyMonth(input?.deputyDirectorFrom);
+  await store.commit([
+    { path: paths.orgMembership(organization, instructorId), data: { deputyDirectorFrom }, operation: "update" },
+  ]);
+  return { userId: instructorId, deputyDirectorFrom };
 }
 
 /**

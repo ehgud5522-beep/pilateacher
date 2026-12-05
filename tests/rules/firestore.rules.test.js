@@ -56,8 +56,10 @@ import { scheduleChanges } from "../../src/features/schedule/schedule-publish.js
 import {
   listBackups, preservePreviousBackup, pushBackup, uploadMigrationSnapshot,
 } from "../../src/data/repositories/backup-repository.js";
-import { buildMigrationSnapshot } from "../../src/features/backup/backup-safety.js";
-import { deleteObject, getBytes, getMetadata, ref, uploadBytes } from "firebase/storage";
+import { buildMigrationSnapshot, describeBackups } from "../../src/features/backup/backup-safety.js";
+import { deleteHandoff, getHandoff, handoffPath, putHandoff } from "../../src/data/repositories/handoff-repository.js";
+import { restorePreview } from "../../src/features/backup/restore-offer.js";
+import { deleteObject, getBytes, getMetadata, listAll, ref, uploadBytes } from "firebase/storage";
 import { createRequire } from "node:module";
 import { listNotices, visibleNotices } from "../../src/data/repositories/notice-repository.js";
 import { listTeacherInbox, markTeacherInboxRead } from "../../src/data/repositories/teacher-inbox-repository.js";
@@ -3254,6 +3256,18 @@ describe("who may name a deputy director", () => {
     }));
   });
 
+  test("the deputy start month goes through the same door (2026-12-04)", async () => {
+    /* "12월부터 부원장" -- 그 전 달 수업은 일반 강사 단가 (functions/shared/deputy-director.mjs). */
+    await assertSucceeds(updateDoc(membershipDocOf(users.owner, users.instructor), { isDeputyDirector: true, deputyDirectorFrom: "2026-12" }));
+    await assertSucceeds(updateDoc(membershipDocOf(users.owner, users.instructor), { deputyDirectorFrom: "2027-01" }));
+    await assertSucceeds(updateDoc(membershipDocOf(users.owner, users.instructor), { deputyDirectorFrom: "" }));
+    await assertFails(updateDoc(membershipDocOf(users.owner, users.instructor), { deputyDirectorFrom: "2026-13" }));
+    await assertFails(updateDoc(membershipDocOf(users.owner, users.instructor), { deputyDirectorFrom: 202612 }));
+    await assertFails(updateDoc(membershipDocOf(users.owner, users.instructor), { deputyDirectorFrom: "2026-12", fullRoomRate: 90000 }));
+    await assertFails(updateDoc(membershipDocOf(users.instructor, users.instructor), { deputyDirectorFrom: "2026-12" }));
+    await assertFails(updateDoc(membershipDocOf(users.manager, users.instructor), { deputyDirectorFrom: "2026-12" }));
+  });
+
   test("the change lands in the same history as a rate change", async () => {
     /* 별도 컬렉션을 만들지 않은 이유는 규칙 파일의 rateHistory 주석에 있다 --
        두 기록이 답하는 질문이 같고, 나누면 한쪽만 보고 "그때 단가가 안 바뀌었다"
@@ -3289,6 +3303,25 @@ describe("who may name a deputy director", () => {
     await assertFails(setDoc(historyDocOf(users.instructor, "deputy-self"), deputyEntry({
       changedBy: users.instructor,
     })));
+  });
+
+  test("a rate entry may say which month it applies from (2026-12-04)", async () => {
+    /* 박문형: 11월 안에 올린 금액을 "지난달부터" 3.0 으로 되돌린다 (functions/shared/group-rate.mjs). */
+    const historyDocOf = (userId, entryId) => doc(
+      dbFor(userId), COLLECTIONS.MEMBERSHIPS, `${ORG_A}_${users.instructor}`, "rateHistory", entryId,
+    );
+    const rateEntry = (overrides = {}) => ({
+      organizationId: ORG_A, userId: users.instructor, previousRate: 31000, newRate: 30000,
+      effectiveFrom: serverTimestamp(), changedBy: users.owner, createdAt: serverTimestamp(), ...overrides,
+    });
+    await assertSucceeds(setDoc(historyDocOf(users.owner, "rate-month"), rateEntry({ effectiveMonth: "2026-11" })));
+    await assertFails(setDoc(historyDocOf(users.owner, "rate-month-bad"), rateEntry({ effectiveMonth: "11월" })));
+    await assertFails(setDoc(historyDocOf(users.owner, "rate-month-num"), rateEntry({ effectiveMonth: 202611 })));
+    // 부원장 기록에는 붙지 않는다.
+    await assertFails(setDoc(historyDocOf(users.owner, "deputy-month"), {
+      organizationId: ORG_A, userId: users.instructor, previousDeputyDirector: null, newDeputyDirector: true,
+      effectiveMonth: "2026-11", effectiveFrom: serverTimestamp(), changedBy: users.owner, createdAt: serverTimestamp(),
+    }));
   });
 });
 
@@ -5281,6 +5314,28 @@ describe("cloud backup safety net — the app code through the rules", () => {
     await assertFails(preservePreviousBackup(dbFor(users.outsider), ME));
   });
 
+  test("A9 앱을 지우고 다시 깔아도 옛 폰 자리는 남아 [이전 폰 기록 불러오기] 로 되살린다 (2026-12-05 1.1.67 재설치)", async () => {
+    // 옛 아이폰: 11월 일정 60건을 쓰며 자동 백업. 그보다 전에 폰을 바꾼 적이 있어 이전 폰 보관본이 이미 있다(옛 것).
+    await pushBackup(dbFor(ME), ME, backupData(5), { deviceId: "firstphone1" });
+    await preservePreviousBackup(dbFor(ME), ME);
+    await pushBackup(dbFor(ME), ME, backupData(60), { deviceId: "oldiphone01", allowDestructiveOverwrite: true });
+    // 지우고 다시 깔면 기기 id 가 새로 생긴다. 빈 기기의 첫 백업은 막히고, 센터 소속 앱은 보관 뒤 밀어붙인다.
+    await assert.rejects(pushBackup(dbFor(ME), ME, backupData(2), { deviceId: "reinstall02" }), (error) => error.code === "backup/overwrite-blocked");
+    assert.equal(await preservePreviousBackup(dbFor(ME), ME), "exists", "보관본은 이미 있어 그대로 (옛 것)");
+    await assertSucceeds(pushBackup(dbFor(ME), ME, backupData(2), { deviceId: "reinstall02", allowDestructiveOverwrite: true }));
+    assert.equal((await read(ME, "latest")).counts.sessions, 2, "공용 latest 는 새 폰 것");
+    assert.equal((await read(ME, "previousPhone")).counts.sessions, 5, "보관본은 더 옛날 것");
+    // 그래도 옛 아이폰 자리는 그대로 -- 복원 목록에 일정 수와 함께 나온다.
+    const choices = describeBackups(await listBackups(dbFor(ME), ME), { deviceId: "reinstall02" }).filter((item) => !item.own);
+    const old = choices.find((item) => item.id === "device_oldiphone01");
+    assert.ok(old, "옛 아이폰 자리가 목록에 있다");
+    assert.equal(old.sessions, 60);
+    assert.ok(choices.length > 1, "둘 이상이라 고르는 창이 뜬다 (일정 수 · 시각이 보인다)");
+    const cloud = await read(ME, "device_oldiphone01");
+    const preview = restorePreview({ local: backupData(2), cloud: cloud.data });
+    assert.deepEqual(preview.sessions, { before: 2, after: 60 }, "불러오기 전 창: 일정 2건 → 60건");
+  });
+
   test("B1 스냅샷 — 본인이 올리고 읽는다, 사진 원본은 들어 있지 않다", async () => {
     const pixel = `data:image/jpeg;base64,${"A".repeat(4000)}`;
     const snapshot = buildMigrationSnapshot({
@@ -5322,6 +5377,37 @@ describe("cloud backup safety net — the app code through the rules", () => {
     await assertFails(uploadBytes(at("name_1/photo.jpg"), new Uint8Array([123, 125]), { contentType: "application/json" }));
     await assertFails(uploadBytes(at("bad.id/db.json"), new Uint8Array([123, 125]), { contentType: "application/json" }));
     await assertSucceeds(uploadBytes(at("ok_1/db.json"), new Uint8Array([123, 125]), { contentType: "application/json" }));
+  });
+});
+
+/* ── 회원 인계 번호 (2026-12-05 대표 "내 자료 넘기기 해 봤는데 안 됐음") ──
+   전에는 번호가 보낸 폰 안에만 있어 다른 폰에서 늘 "찾지 못했습니다" 였다. 이제 Storage 에 올리고 번호로 받는다. */
+describe("회원 인계 번호 -- 다른 폰이 번호로 받는다", () => {
+  const ME = users.instructor;
+  const pack = (n) => JSON.stringify({ app: "pilateacher", kind: "handoff", ver: 2, from: "보내는 강사", members: Array.from({ length: n }, (_, i) => ({ id: `m${i}`, name: `회원${i}` })), schedule: [] });
+
+  test("H1 보낸 계정과 다른 계정(다른 폰)이 번호로 받고, 적용한 뒤 지운다", async () => {
+    await assertSucceeds(putHandoff(storageFor(ME), ME, "ABCD2345", pack(3)));
+    const text = await assertSucceeds(getHandoff(storageFor(users.outsider), "ABCD2345"));
+    assert.equal(JSON.parse(text).members.length, 3, "다른 계정이 회원 3명을 받는다");
+    await assertSucceeds(deleteHandoff(storageFor(users.outsider), "ABCD2345"));
+    assert.equal(await getHandoff(storageFor(ME), "ABCD2345"), null, "지운 뒤에는 없다");
+  });
+
+  test("H2 비로그인은 받지도 올리지도 못하고, 목록은 아무도 못 본다", async () => {
+    await putHandoff(storageFor(ME), ME, "WXYZ6789", pack(1));
+    await assertFails(getBytes(ref(storageFor(null), handoffPath("WXYZ6789"))));
+    await assertFails(putHandoff(storageFor(null), "anon", "QRST2345", pack(1)));
+    await assertFails(listAll(ref(storageFor(ME), "handoffs")));
+    await assertFails(listAll(ref(storageFor(ME), "handoffs/WXYZ6789")));
+  });
+
+  test("H3 같은 번호는 덮지 못하고, 남의 이름 · 이상한 번호 · JSON 아닌 것은 거절", async () => {
+    await putHandoff(storageFor(ME), ME, "HJKL2345", pack(1));
+    await assertFails(putHandoff(storageFor(users.outsider), users.outsider, "HJKL2345", pack(9)));
+    await assertFails(putHandoff(storageFor(users.outsider), ME, "MNPQ2345", pack(1)), "올린 사람 칸을 남으로 못 적는다");
+    await assertFails(uploadBytes(ref(storageFor(ME), "handoffs/abcd0001/pack.json"), new TextEncoder().encode("{}"), { contentType: "application/json", customMetadata: { from: ME } }));
+    await assertFails(uploadBytes(ref(storageFor(ME), "handoffs/RSTU2345/pack.json"), new Uint8Array([1]), { contentType: "image/jpeg", customMetadata: { from: ME } }));
   });
 });
 
@@ -6786,6 +6872,15 @@ describe("강사 개인매출 인센 -- 두 장부 · 서버 확정 · 잠금", 
     await assertFails(addDoc(entries(users.outsider), row(users.outsider)));
   });
 
+  test("지점 칸 (2026-12-04 지점마다 인센): 있어도 · 없어도(옛 앱) 된다, 글자만 · 128자 · / 안 됨", async () => {
+    await assertSucceeds(addDoc(entries(users.instructor), row(users.instructor, { locationId: "towol" })));
+    await assertSucceeds(addDoc(entries(users.manager), row(users.manager, { locationId: "" })));
+    await assertSucceeds(addDoc(entries(users.instructor), row(users.instructor)));
+    await assertFails(addDoc(entries(users.instructor), row(users.instructor, { locationId: 3 })));
+    await assertFails(addDoc(entries(users.instructor), row(users.instructor, { locationId: "a/b" })));
+    await assertFails(addDoc(entries(users.instructor), row(users.instructor, { locationId: "x".repeat(129) })));
+  });
+
   test("대표가 강사로 수업해도 자기 매출의 사무실 장부는 못 채운다", async () => {
     await assertSucceeds(addDoc(entries(users.owner), row(users.owner, { instructorId: users.owner, side: "instructor" })));
     await assertFails(addDoc(entries(users.owner), row(users.owner, { instructorId: users.owner, side: "office" })));
@@ -6966,6 +7061,44 @@ describe("강사 FC 복지 수업료 -- 지점별 지정 · 횟수만 · 8회 ·
   });
 });
 
+/* ── 간부 인센 (2026-12-04 대표 결정) ── 대표 · 총괄만 읽고 쓴다, 확정된 달은 못 바꾼다, 지우지 않는다. */
+describe("간부 인센 -- 대표 · 총괄만 · 확정된 달 잠김", () => {
+  const MONTH = "2026-12";
+  const ref = (userId, month = MONTH) => doc(dbFor(userId), "organizations", ORG_A, "executivePay", month);
+  const data = (userId, extra = {}) => ({
+    organizationId: ORG_A, month: MONTH,
+    branches: { "location-a": { sales: 30000000, target: 40000000, groupRenewal: 5000000, internalPt: 2000000, managerId: users.instructor, deputyId: "", teamLeadIds: [], bonuses: [{ instructorId: users.instructor, amount: 100000, note: "메인" }] } },
+    updatedBy: userId, updatedAt: serverTimestamp(), ...extra,
+  });
+
+  test("대표 · 총괄만 쓰고 읽는다 -- FC · 강사 거부", async () => {
+    await assertSucceeds(setDoc(ref(users.owner), data(users.owner)));
+    await assertSucceeds(setDoc(ref(users.area_manager), data(users.area_manager)));
+    await assertSucceeds(getDoc(ref(users.area_manager)));
+    await assertFails(setDoc(ref(users.manager), data(users.manager)), "FC 는 못 씀");
+    await assertFails(setDoc(ref(users.instructor), data(users.instructor)), "강사는 못 씀");
+    await assertFails(getDoc(ref(users.instructor)), "강사는 못 읽음 (확정 뒤 자기 명세로)");
+    await assertFails(getDoc(ref(users.manager)), "FC 는 못 읽음");
+    await assertFails(deleteDoc(ref(users.owner)), "지우지 않는다");
+  });
+
+  test("모양 -- 문서 id 와 달 · 다른 칸 · 남의 이름 거부", async () => {
+    await assertFails(setDoc(ref(users.owner, "2026-11"), data(users.owner)), "문서 id 와 달이 다름");
+    await assertFails(setDoc(ref(users.owner), data(users.owner, { extra: 1 })), "모르는 칸");
+    await assertFails(setDoc(ref(users.owner), data(users.owner, { updatedBy: users.area_manager })), "남의 이름");
+    await assertFails(setDoc(ref(users.owner), data(users.owner, { branches: "x" })), "branches 는 map");
+  });
+
+  test("급여 확정된 달은 못 바꾼다", async () => {
+    await assertSucceeds(setDoc(ref(users.owner), data(users.owner)));
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "organizations", ORG_A, "payMonths", MONTH), { organizationId: ORG_A, month: MONTH, status: "closed", revision: 1 });
+    });
+    await assertFails(setDoc(ref(users.owner), data(users.owner)), "확정된 달");
+    await assertSucceeds(getDoc(ref(users.owner)), "읽기는 된다");
+  });
+});
+
 /* ── 강사 급여 명세 (2026-11-21 대표 승인 · 2026-11-22 외부 검토 2차) ── 조정은 대표급 · 취소 기록만, 확정은 서버만, 되돌림 · 지급 완료는 대표급. */
 describe("강사 급여 명세 -- 대표급 조정 · 취소 기록 · 서버 확정 · 지급 완료 · 세금 설정", () => {
   const MONTH = "2026-11";
@@ -7046,6 +7179,51 @@ describe("강사 급여 명세 -- 대표급 조정 · 취소 기록 · 서버 �
     await seedMonth("closed");
     await assertSucceeds(getDoc(payMonthRef(users.instructor)));
     await assertFails(getDoc(payMonthRef(users.outsider)));
+  });
+
+  test("지점 조정: 지점 탭에서 넣은 조정은 locationId 를 단다 -- 빈 값 · 숫자는 거절", async () => {
+    await assertSucceeds(setDoc(adjustRef(users.owner, "b1"), adjustment(users.owner, { locationId: "location-a" })));
+    await assertFails(setDoc(adjustRef(users.owner, "b2"), adjustment(users.owner, { locationId: "" })), "빈 지점");
+    await assertFails(setDoc(adjustRef(users.owner, "b3"), adjustment(users.owner, { locationId: 3 })), "지점이 문자가 아님");
+    await assertFails(setDoc(adjustRef(users.manager, "b4"), adjustment(users.manager, { locationId: "location-a" })), "FC 는 지점 조정도 못 넣는다");
+  });
+
+  test("강사별 확정 · 보류: 대표급만 · id 는 달_강사 · 확정된 달은 못 바꾼다 · 강사는 못 본다", async () => {
+    const reviewRef = (userId, id = `${MONTH}_${users.instructor}`) => doc(dbFor(userId), "organizations", ORG_A, "payReviews", id);
+    const review = (userId, extra = {}) => ({ organizationId: ORG_A, month: MONTH, instructorId: users.instructor, status: "confirmed", net: 1234567, updatedBy: userId, updatedAt: serverTimestamp(), ...extra });
+    await assertSucceeds(setDoc(reviewRef(users.owner), review(users.owner)));
+    await assertSucceeds(setDoc(reviewRef(users.area_manager), review(users.area_manager, { status: "held", reason: "대타 확인 중" })));
+    await assertSucceeds(setDoc(reviewRef(users.owner), review(users.owner, { status: "open" })), "확인 되돌리기");
+    await assertFails(setDoc(reviewRef(users.manager), review(users.manager)), "FC 는 못 함");
+    await assertFails(setDoc(reviewRef(users.instructor), review(users.instructor)), "강사는 못 함");
+    await assertFails(setDoc(reviewRef(users.owner), review(users.owner, { status: "paid" })), "없는 상태");
+    await assertFails(setDoc(reviewRef(users.owner, `${MONTH}_${OTHER}`), review(users.owner)), "id 와 강사가 다름");
+    await assertFails(setDoc(reviewRef(users.owner), review(users.owner, { net: "1000" })), "실수령이 숫자가 아님");
+    await assertFails(setDoc(reviewRef(users.owner), review(users.owner, { amount: 1 })), "모르는 칸");
+    await assertFails(deleteDoc(reviewRef(users.owner)));
+    await assertSucceeds(getDoc(reviewRef(users.owner)));
+    await assertFails(getDoc(reviewRef(users.instructor)));
+    await seedMonth("closed");
+    await assertFails(setDoc(reviewRef(users.owner), review(users.owner)), "확정된 달");
+  });
+
+  test("급여 계좌: 대표급만 읽고 쓴다 · id 는 강사 · 계좌번호는 숫자와 - 만 · 지우기 없음 · 확정된 달과 무관", async () => {
+    const accountRef = (userId, id = users.instructor) => doc(dbFor(userId), "organizations", ORG_A, "payAccounts", id);
+    const account = (userId, extra = {}) => ({ organizationId: ORG_A, instructorId: users.instructor, bankName: "국민", accountNumber: "123-456-7890", holder: "", updatedBy: userId, updatedAt: serverTimestamp(), ...extra });
+    await assertSucceeds(setDoc(accountRef(users.owner), account(users.owner)));
+    await assertSucceeds(setDoc(accountRef(users.area_manager), account(users.area_manager, { holder: "예금주" })));
+    await assertFails(setDoc(accountRef(users.manager), account(users.manager)), "FC 는 못 씀");
+    await assertFails(setDoc(accountRef(users.instructor), account(users.instructor)), "강사 본인도 못 씀");
+    await assertFails(setDoc(accountRef(users.owner, OTHER), account(users.owner)), "id 와 강사가 다름");
+    await assertFails(setDoc(accountRef(users.owner), account(users.owner, { accountNumber: "12 34" })), "숫자와 - 만");
+    await assertFails(setDoc(accountRef(users.owner), account(users.owner, { memo: "x" })), "모르는 칸");
+    await assertSucceeds(setDoc(accountRef(users.owner), account(users.owner, { bankName: "", accountNumber: "", holder: "" })), "비우기");
+    await assertFails(deleteDoc(accountRef(users.owner)));
+    await assertSucceeds(getDoc(accountRef(users.owner)));
+    await assertFails(getDoc(accountRef(users.instructor)), "강사는 못 본다");
+    await assertFails(getDoc(accountRef(users.manager)), "FC 는 못 본다");
+    await seedMonth("closed");
+    await assertSucceeds(setDoc(accountRef(users.owner), account(users.owner)), "확정된 달이 있어도 계좌는 고친다");
   });
 
   test("세금 설정: 대표급만 쓰고 직원은 모두 읽는다", async () => {

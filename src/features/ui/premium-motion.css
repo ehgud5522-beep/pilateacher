@@ -1,0 +1,81 @@
+/* 고급진 움직임 (2026-12-05 대표: "탭에서 다른 탭 갈 때, 새로 열 때, 회원 탭 · 일정 탭에서 활동하는 모든 동작
+   부드럽고 반응형 모션으로, 고급진 앱 느낌").
+   teacher-motion.css 위에 얹는다 (src/main.jsx 에서 그 뒤에 불러온다). 원칙:
+   - transform · opacity 만 움직인다 -- 칸 높이가 튀지 않고 폰에서 버벅이지 않는다
+   - 들어올 때는 빠르게 시작해 부드럽게 멈춘다(glide), 나갈 때는 짧게
+   - 전부 "움직임 줄이기" 기기에서는 꺼진다 (아래 한 블록 안에만 있다) */
+
+:root {
+  --pm-glide: cubic-bezier(.22, 1, .36, 1);
+  --pm-spring: cubic-bezier(.34, 1.36, .64, 1);
+}
+
+/* 탭 아래 알약: 움직임 설정과 무관하게 자리는 잡는다(줄이기면 순간이동). */
+.pt-tab-glider {
+  position: absolute; left: 0; top: 6px; bottom: 6px; pointer-events: none;
+  display: flex; justify-content: center;
+}
+.pt-tab-glider::before {
+  content: ""; width: 64px; max-width: 80%; border-radius: 14px; background: var(--tint);
+}
+
+@keyframes pm-tab-in-right { from { opacity: 0; transform: translate3d(22px, 0, 0); } }
+@keyframes pm-tab-in-left { from { opacity: 0; transform: translate3d(-22px, 0, 0); } }
+@keyframes pm-tab-in-none { from { opacity: 0; transform: translate3d(0, 8px, 0) scale(.995); } }
+@keyframes pm-icon-pop { 0% { transform: scale(.82); } 55% { transform: scale(1.14); } 100% { transform: scale(1); } }
+@keyframes pm-rise { from { opacity: 0; transform: translate3d(0, 10px, 0); } }
+@keyframes pm-detail-in { from { opacity: 0; transform: translate3d(28px, 0, 0); } }
+@keyframes pm-week-right { from { opacity: 0; transform: translate3d(36px, 0, 0); } }
+@keyframes pm-week-left { from { opacity: 0; transform: translate3d(-36px, 0, 0); } }
+@keyframes pm-reveal { from { opacity: 0; transform: translate3d(0, -4px, 0); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* ── 탭 전환: 옮긴 방향에서 미끄러져 들어온다 ── */
+  .app-root .app-motion-content[data-tab-dir="right"] { animation: pm-tab-in-right 340ms var(--pm-glide) backwards; }
+  .app-root .app-motion-content[data-tab-dir="left"] { animation: pm-tab-in-left 340ms var(--pm-glide) backwards; }
+  .app-root .app-motion-content[data-tab-dir="none"] { animation: pm-tab-in-none 300ms var(--pm-glide) backwards; }
+
+  /* ── 탭 막대: 알약이 따라 미끄러지고, 고른 아이콘이 톡 튄다 ── */
+  .pt-tab-glider { transition: transform 420ms var(--pm-spring); }
+  .pt-tab-icon-pop { animation: pm-icon-pop 420ms var(--pm-spring); }
+
+  /* ── 회원 목록: 카드가 차례로 떠오른다 (앞 12장만 -- 긴 목록은 기다리게 하지 않는다) ── */
+  .pt-stagger > * { animation: pm-rise 380ms var(--pm-glide) backwards; }
+  .pt-stagger > :nth-child(1) { animation-delay: 0ms; }
+  .pt-stagger > :nth-child(2) { animation-delay: 28ms; }
+  .pt-stagger > :nth-child(3) { animation-delay: 56ms; }
+  .pt-stagger > :nth-child(4) { animation-delay: 84ms; }
+  .pt-stagger > :nth-child(5) { animation-delay: 112ms; }
+  .pt-stagger > :nth-child(6) { animation-delay: 140ms; }
+  .pt-stagger > :nth-child(7) { animation-delay: 168ms; }
+  .pt-stagger > :nth-child(8) { animation-delay: 196ms; }
+  .pt-stagger > :nth-child(9) { animation-delay: 224ms; }
+  .pt-stagger > :nth-child(10) { animation-delay: 252ms; }
+  .pt-stagger > :nth-child(11) { animation-delay: 280ms; }
+  .pt-stagger > :nth-child(12) { animation-delay: 308ms; }
+  .pt-stagger > :nth-child(n+13) { animation: none; }
+
+  /* ── 회원 상세: 옆에서 들어오고, 안의 칸들이 차례로 떠오른다 ── */
+  .pt-detail-in { animation: pm-detail-in 360ms var(--pm-glide) backwards; }
+  .pt-detail-in [data-member-detail-content] > * { animation: pm-rise 420ms var(--pm-glide) backwards; }
+  .pt-detail-in [data-member-detail-content] > :nth-child(2) { animation-delay: 40ms; }
+  .pt-detail-in [data-member-detail-content] > :nth-child(3) { animation-delay: 80ms; }
+  .pt-detail-in [data-member-detail-content] > :nth-child(4) { animation-delay: 120ms; }
+  .pt-detail-in [data-member-detail-content] > :nth-child(n+5) { animation-delay: 160ms; }
+
+  /* ── 일정: 주를 넘기면 그쪽에서 미끄러져 들어온다 ── */
+  .pt-week-in[data-week-dir="right"] { animation: pm-week-right 360ms var(--pm-glide) backwards; }
+  .pt-week-in[data-week-dir="left"] { animation: pm-week-left 360ms var(--pm-glide) backwards; }
+
+  /* ── 접힌 안내 · 카드(details)를 펼치면 내용이 살짝 내려앉는다 ── */
+  .app-root details[open] > :not(summary) { animation: pm-reveal 260ms var(--pm-glide) backwards; }
+  .app-root details > summary svg { transition: transform 260ms var(--pm-glide); }
+  .app-root details[open] > summary svg[class*="chevron-down"] { transform: rotate(180deg); }
+
+  /* ── 카드 누름: 살짝 가라앉고 그림자가 줄어든다 ── */
+  .pt-member-card-grid > * { transition: scale 160ms var(--pm-glide), box-shadow 200ms ease; }
+  .pt-member-card-grid > *:active { scale: .985; }
+}
+
+/* 알약이 고른 탭을 말하므로 예전 밑줄 표시는 감춘다. */
+.pt-tab-glider ~ .app-motion-tab .app-motion-tab-mark { display: none; }

@@ -16,6 +16,10 @@
  *     그룹 회원은 필라티쳐 명부에 없다 (대표: "회원은 그룹이라서 필라티쳐에는 조회가 안됨") -- 이름을 글자로 넣고(memberLabel),
  *     앱 기록 대조는 없이 두 장부 대조로만 확인한다. 이름은 띄어쓰기 · "회원" · "님" 을 빼고 맞춘다.
  *
+ * 10. **지점마다 따로** (2026-12-04 대표: "지점마다 입금해 주는 대표자가 다름" → "매출 줄마다 지점 고르기", 구간제라 합쳤을 때와 금액이 달라질 수 있음 -- 승인).
+ *     줄마다 locationId. 비어 있으면(예전 줄 · 옛 앱) 강사의 홈 지점(강사 관리의 첫 지점). 구간 · OT 10% · 그룹 5% · 환수를 지점마다 따로 센다
+ *     (monthStatementByBranch). 지점이 하나뿐이면 예전과 같은 숫자다.
+ *
  * 금액은 모두 **현금가**(부가세 뺀 공급가액): 현금은 그대로, 카드 · 이체 · 기타결제는 ÷1.1 (deduction-pricing.mjs 와 같은 규칙).
  * 순수 함수다. 문구 · 기준 숫자 · 판정 코드는 여기서만 정한다.
  */
@@ -191,6 +195,54 @@ export function monthStatement({ entries, month }) {
   };
 }
 
+/** 줄의 지점. 비었으면 홈 지점 (예전 줄 · 옛 앱 -- 결정 10). */
+export const branchOfEntry = (entry, homeLocationId = "") => text(entry?.locationId) || text(homeLocationId);
+
+/**
+ * 지점마다 따로 센 한 달 명세 (결정 10). 돌려주는 모양은 monthStatement 와 같고(합계) branches 가 붙는다.
+ *   - 지점 = 이 달 줄의 지점들 (홈 지점 먼저). 지난 달 줄(환수 계산)도 같은 지점끼리만 본다.
+ *   - 합계의 bracket.amount = 지점 구간 금액의 합. next 는 매출이 가장 큰 지점의 다음 구간 (응원 문구).
+ *   - 지점이 하나면 monthStatement 그대로 + branches 한 줄 -- 예전과 같은 숫자.
+ * @param {{ entries: any[], month: string, homeLocationId?: string }} input
+ */
+export function monthStatementByBranch({ entries, month, homeLocationId = "" }) {
+  const key = text(month);
+  const home = text(homeLocationId);
+  const list = (Array.isArray(entries) ? entries : []).filter(Boolean);
+  const keys = [];
+  for (const entry of list) {
+    if (text(entry.month) !== key) continue;
+    const branch = branchOfEntry(entry, home);
+    if (!keys.includes(branch)) keys.push(branch);
+  }
+  keys.sort((left, right) => Number(right === home) - Number(left === home));
+  if (keys.length <= 1) {
+    /* 지난 달 줄(환수)도 이 지점 것만 -- 다른 지점의 지난 달 매출이 섞이면 환수가 커진다. */
+    const only = keys[0] ?? home;
+    const single = monthStatement({ entries: list.filter((entry) => text(entry.month) === key || branchOfEntry(entry, home) === only), month: key });
+    return { ...single, branches: [{ locationId: only, ...single }] };
+  }
+  const branches = keys.map((branch) => ({
+    locationId: branch,
+    ...monthStatement({ entries: list.filter((entry) => branchOfEntry(entry, home) === branch), month: key }),
+  }));
+  const sum = (pick) => branches.reduce((total, item) => total + pick(item), 0);
+  const lead = branches.slice().sort((left, right) => right.total - left.total)[0];
+  return {
+    month: key,
+    total: sum((item) => item.total), otBase: sum((item) => item.otBase), groupBase: sum((item) => item.groupBase),
+    bracket: { threshold: 0, amount: sum((item) => item.bracket.amount) },
+    otBonus: sum((item) => item.otBonus), groupBonus: sum((item) => item.groupBonus), incentive: sum((item) => item.incentive),
+    sales: sum((item) => item.sales), refunds: sum((item) => item.refunds), halfCount: sum((item) => item.halfCount),
+    clawbacks: branches.flatMap((item) => item.clawbacks.map((clawback) => ({ ...clawback, locationId: item.locationId }))),
+    clawbackTotal: sum((item) => item.clawbackTotal),
+    payout: sum((item) => item.payout),
+    next: lead.next,
+    nextLocationId: lead.locationId,
+    branches,
+  };
+}
+
 const manwon = (won) => {
   const value = Math.max(0, intOf(won));
   if (value >= 10000 && value % 10000 === 0) return `${(value / 10000).toLocaleString("ko-KR")}만 원`;
@@ -359,6 +411,8 @@ export function suggestionsFor({ instructorId, records, claims, canonicalInstruc
     .map((record) => ({
       recordId: record.recordId, passId: record.passId, clientId: record.clientId,
       kind: record.kind === "sessionup" ? SALES_KIND.SESSION_UP : "", amount: record.cashPrice, occurredAt: record.occurredAt,
+      /* 회원권을 발급한 지점 (결정 10) -- 강사가 지점을 따로 고르지 않아도 된다. */
+      locationId: text(record.pass?.locationId),
     }));
 }
 
@@ -377,6 +431,7 @@ export function entryProblems(entry) {
   if (isGroup(entry) && entry?.ot === true) problems.push("ot_not_for_group");
   /* 그룹은 FC 반반 매출이 없다 (2026-11-22 대표). 화면 · 규칙 · 서버 확정이 같이 막는다. */
   if (isGroup(entry) && Number(entry?.share) === HALF_SHARE) problems.push("share_not_for_group");
+  if (entry?.locationId !== undefined && (typeof entry.locationId !== "string" || entry.locationId.length > 128 || entry.locationId.includes("/"))) problems.push("location_invalid");
   return problems;
 }
 
@@ -385,7 +440,12 @@ export function entryProblems(entry) {
      1. 둘 다 같은 기록(recordId -- 앱이 채운 발급 · 세션업 후보)을 가리키면 짝
      2. 아니면 같은 회원 · 같은 구분 · 같은 환불 달 중 결제일 · 금액까지 같은 줄
      3. 그래도 없으면 같은 회원 · 같은 구분 · 같은 환불 달 (결제일 오타도 짝은 짓고 "다름" 으로 보인다)
-   짝이 된 두 줄은 금액 · 구분 · 반반 · OT · 결제일 · 환불 달이 모두 같아야 "같음". 짝 없는 줄이 하나라도 있으면 확정 못 한다. */
+     4. 그래도 없으면 **회원 이름이 같은** 줄 (2026-12-02 곽소형 · 김민정: 강사는 담당 목록에 없는 회원을 이름으로 쳐 넣었고
+        사무실은 명부에서 골라 넣어, 결제일 · 구분 · 금액이 다 같은데 "강사만 넣음" + "사무실만 넣음" 둘로 갈렸다).
+        이름은 nameOf(clientId) -- 넘기지 않으면 이 단계는 없다(예전과 같다).
+        한쪽은 이름만 · 다른 쪽은 명부의 그 이름이면 같은 회원으로 본다. 둘 다 명부에서 골랐는데 다른 기록이면 짝은 짓되 "회원" 이 다름 --
+        동명이인일 수 있어 저절로 같다고 하지 않는다 (2026-11-30 김민서 건).
+   짝이 된 두 줄은 금액 · 구분 · 반반 · OT · 결제일 · 환불 달(+ 위의 회원)이 모두 같아야 "같음". 짝 없는 줄이 하나라도 있으면 확정 못 한다. */
 
 export const PAIR = Object.freeze({
   AGREED: "agreed",
@@ -401,8 +461,11 @@ export const PAIR_VIEW = Object.freeze({
 });
 const COMPARED_FIELDS = Object.freeze([
   ["amount", "금액"], ["kind", "구분"], ["share", "반반"], ["ot", "OT 인센"], ["paidOn", "결제일"], ["refundOfMonth", "환불한 결제의 달"],
+  /* 지점 (2026-12-04, 결정 10). 빈 칸 = 홈 지점이라 옛 앱 줄과 홈 지점을 고른 줄은 같다. */
+  ["locationId", "지점"],
 ]);
-const normalized = (entry, field) => {
+const normalized = (entry, field, home = "") => {
+  if (field === "locationId") return branchOfEntry(entry, home);
   if (field === "amount") return intOf(entry?.amount);
   if (field === "share") return Number(entry?.share) === HALF_SHARE ? HALF_SHARE : 1;
   if (field === "ot") return entry?.ot === true;
@@ -413,27 +476,39 @@ export const normalizeMemberLabel = (value) => text(value).replace(/\s+/g, "").r
 const memberKey = (entry) => text(entry?.clientId) || `label:${normalizeMemberLabel(entry?.memberLabel)}`;
 const looseKey = (entry) => [memberKey(entry), text(entry?.kind), text(entry?.refundOfMonth)].join("|");
 const order = (left, right) => text(left.paidOn).localeCompare(text(right.paidOn)) || text(left.id).localeCompare(text(right.id));
+export const MEMBER_DIFF = Object.freeze({ field: "clientId", label: "회원 (같은 이름 · 다른 기록)" });
 
 /**
  * @param {any[]} entries  강사 한 명 · 한 달의 두 쪽 줄 전부
+ * @param {{ nameOf?: (clientId: string) => string, homeLocationId?: string }} [options]  명부 이름 -- 이름만 쓴 줄과 명부에서 고른 줄을 맞출 때 (위 4).
+ *   homeLocationId = 강사의 홈 지점 -- 지점 칸이 빈 줄을 그 지점으로 본다.
  * @returns {{ pairs: Array<{ code: string, instructor: any, office: any, diffs: Array<{ field: string, label: string }> }>,
  *             counts: Record<string, number>, canConfirm: boolean }}
  */
-export function pairSalesEntries(entries) {
+export function pairSalesEntries(entries, { nameOf = null, homeLocationId = "" } = {}) {
   const list = (Array.isArray(entries) ? entries : []).filter(Boolean);
   const mine = list.filter((entry) => text(entry.side) === SALES_SIDE.INSTRUCTOR).sort(order);
   const office = list.filter((entry) => text(entry.side) === SALES_SIDE.OFFICE).sort(order);
   const used = new Set();
   const free = (predicate) => office.find((row) => !used.has(row) && predicate(row));
+  const nameKey = (entry) => {
+    if (typeof nameOf !== "function") return "";
+    return normalizeMemberLabel(text(entry?.clientId) ? nameOf(text(entry.clientId)) : entry?.memberLabel);
+  };
   const pairs = [];
   for (const row of mine) {
+    const sameName = (other) => nameKey(other) && nameKey(other) === nameKey(row) && text(other.kind) === text(row.kind) && text(other.refundOfMonth) === text(row.refundOfMonth);
     const match = (text(row.recordId) && free((other) => text(other.recordId) === text(row.recordId)))
       || free((other) => looseKey(other) === looseKey(row) && text(other.paidOn) === text(row.paidOn) && intOf(other.amount) === intOf(row.amount))
       || free((other) => looseKey(other) === looseKey(row))
+      || free((other) => sameName(other) && text(other.paidOn) === text(row.paidOn) && intOf(other.amount) === intOf(row.amount))
+      || free(sameName)
       || null;
     if (!match) { pairs.push({ code: PAIR.INSTRUCTOR_ONLY, instructor: row, office: null, diffs: [] }); continue; }
     used.add(match);
-    const diffs = COMPARED_FIELDS.filter(([field]) => normalized(row, field) !== normalized(match, field)).map(([field, label]) => ({ field, label }));
+    const diffs = COMPARED_FIELDS.filter(([field]) => normalized(row, field, homeLocationId) !== normalized(match, field, homeLocationId)).map(([field, label]) => ({ field, label }));
+    /* 둘 다 명부에서 골랐는데 다른 기록 -- 이름이 같아도 같다고 하지 않는다. 한쪽이 이름만이면 그 이름이 곧 이 회원이다. */
+    if (text(row.clientId) && text(match.clientId) && text(row.clientId) !== text(match.clientId)) diffs.unshift({ ...MEMBER_DIFF });
     pairs.push({ code: diffs.length ? PAIR.DIFFERS : PAIR.AGREED, instructor: row, office: match, diffs });
   }
   for (const row of office) if (!used.has(row)) pairs.push({ code: PAIR.OFFICE_ONLY, instructor: null, office: row, diffs: [] });
@@ -447,6 +522,11 @@ export function confirmSnapshot(statement, entryCount) {
     total: intOf(statement.total), otBonus: intOf(statement.otBonus), groupBase: intOf(statement.groupBase), groupBonus: intOf(statement.groupBonus),
     bracketAmount: intOf(statement.bracket?.amount),
     incentive: intOf(statement.incentive), clawbackTotal: intOf(statement.clawbackTotal), payout: intOf(statement.payout), entryCount: intOf(entryCount),
+    /* 지점마다 (2026-12-04, 결정 10) -- 급여 명세가 지점마다 이 숫자를 쓴다 (extra-pay.mjs). monthStatement 만 넘기면 없다(예전 확정과 같다). */
+    ...(Array.isArray(statement.branches) ? { branches: statement.branches.map((branch) => ({
+      locationId: text(branch.locationId), total: intOf(branch.total), bracketAmount: intOf(branch.bracket?.amount), otBonus: intOf(branch.otBonus),
+      groupBase: intOf(branch.groupBase), groupBonus: intOf(branch.groupBonus), clawbackTotal: intOf(branch.clawbackTotal), payout: intOf(branch.payout),
+    })) } : {}),
   };
 }
 

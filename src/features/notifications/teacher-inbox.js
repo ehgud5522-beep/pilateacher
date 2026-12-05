@@ -17,6 +17,8 @@ export const INBOX_KIND = Object.freeze({
   MEMBER_REQUEST_BEFORE_AFTER: "member_request_before_after", MEMBER_REQUEST_FEEDBACK: "member_request_feedback",
   /* 수업 전 몸 상태 "불편한 곳" (2026-11-28) -- 수업이 있어 누르면 그 수업이 열린다. */
   MEMBER_CONDITION: "member_condition",
+  /* 금요일 "이번 주 확정 안 된 수업" (2026-12-05, functions/src/weekly-unsettled.js) -- 강사 것은 누르면 확정할 수업 목록, 대표 · 총괄 요약은 읽음만. */
+  WEEKLY_UNSETTLED: "weekly_unsettled", WEEKLY_UNSETTLED_SUMMARY: "weekly_unsettled_summary",
 });
 
 export const INBOX_COPY = Object.freeze({
@@ -42,6 +44,22 @@ export function unreadCount(items) {
 export function inboxStripLabel(items) {
   const count = unreadCount(items);
   return count > 0 ? `새 알림 ${count}건` : "";
+}
+
+/**
+ * 맨 위 알림 띠에서 돌아가며 보여 줄 줄 (2026-12-05 대표 "알림 표시 맨 위에 스크롤처럼, 밑에 있으니까 잘 안 누르게 됨,
+ * 실시간 알람 느낌으로"). 안 읽은 것만, 최근 것부터, 최대 max 줄. "제목 · 회원 · 내용" 한 줄.
+ */
+export function inboxTickerLines(items, members = [], max = 5) {
+  return (Array.isArray(items) ? items : [])
+    .filter((item) => !item?.readAt)
+    .map((item) => ({ item, at: toMillis(item?.createdAt) }))
+    .sort((left, right) => (Number.isFinite(right.at) ? right.at : 0) - (Number.isFinite(left.at) ? left.at : 0))
+    .slice(0, max)
+    .map(({ item }) => {
+      const row = inboxRow(item, members);
+      return { id: row.id, text: [row.title, row.who, row.body].filter(Boolean).join(" · "), received: row.received };
+    });
 }
 
 /** "방금" · "12분 전" · "3시간 전" · "11/6". */

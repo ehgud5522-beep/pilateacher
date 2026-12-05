@@ -1,3 +1,12 @@
+## 2026-12-05 — #365~#369 병합 · 웹 배포 · release/1-1-68 준비 완료
+
+- 대표 "다 해줘": #365(간부 인센 부원장) · #366(맨 위 알림 띠) · #367(회원 상세 이용권 · 만료 D-day · 글자) · #368(뒤로가기 두 번 종료) 병합 →
+  합친 main build(test:node 4206) 통과 → 웹 `mxa5g0ku-ee1d6b5`. 이어 #369(고급진 움직임) 병합 → 웹 **`mxa67z1v-9d3c03d`** (운영 CSS 에 pm-tab-in-right · pt-tab-glider 확인).
+- **release/1-1-68** (`213ce59`): release/1-1-67 + main 9d3c03d, 강사 1.1.68 · versionCode 91 · 허용 브랜치 추가, 보니따 1.1.11. Xcode 26.6 고정 그대로.
+  test:android-release · build · build:member · cap sync android/ios · validate_release_source.py · gradlew assembleDebug(app-debug.apk 19.8MB) 통과.
+  cap sync 가 바꾼 생성 파일(capacitor.settings.gradle 등)은 커밋하지 않음 -- Codemagic 이 직접 sync 한다.
+- 남은 일(대표): Codemagic 에서 release/1-1-68 로 강사 Android · iOS, 보니따 Android · iOS 빌드 → 스토어 업로드. 실기기에서 움직임 · 뒤로가기 · 알림 띠 확인.
+
 ## 2026-12-05 — 고급진 움직임: 탭 · 회원 · 일정 (1.1.68 에 포함)
 
 대표: "탭에서 다른 탭 갈 때, 새로 열 때, 회원 탭 · 일정 탭에서 활동하는 모든 동작 부드럽고 반응형 모션으로 68 브랜치에, 고급진 앱 느낌".

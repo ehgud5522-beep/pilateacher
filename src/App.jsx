@@ -2607,10 +2607,9 @@ function Splash() {
         <p className="splash-fade2 mt-2 text-center text-xs font-medium leading-relaxed" style={{ color: SPLASH_THEME.sub }}>수업 후 10초만 말하면,<br />다음 수업 전에 기억해드려요.</p>
       </div>
       <div className="absolute inset-x-0 bottom-16 flex flex-col items-center gap-3">
-        {/* 막대 대신 동그라미 게이지 (2026-12-05 대표) -- 로고 색 호가 둘레를 따라 차오르며 돈다. */}
-        <div className="splash-fade relative flex items-center justify-center" style={{ width: 54, height: 54 }} data-splash-gauge>
-          <LoadingRing size={54} stroke={3} gauge color={SPLASH_THEME.accent} track={SPLASH_THEME.track} label="로그인하는 중" />
-          <span className="absolute rounded-full" style={{ width: 6, height: 6, backgroundColor: SPLASH_THEME.accent, boxShadow: `0 0 12px ${SPLASH_THEME.accent}` }} aria-hidden="true" />
+        {/* 작은 도는 동그라미 (2026-12-06 대표 "동그라미 너무 크고 이질적, 더보기 동그라미처럼 작게") -- 54px 게이지였던 것. */}
+        <div className="splash-fade flex items-center justify-center" data-splash-ring>
+          <LoadingRing size={20} color={SPLASH_THEME.accent} track={SPLASH_THEME.track} label="로그인하는 중" />
         </div>
         <p className="splash-fade2 text-xs" style={{ color: SPLASH_THEME.faint, letterSpacing: "0.18em" }}>PILATEACHER</p>
       </div>
@@ -7857,10 +7856,8 @@ function PassUsageBar({ journey }) {
    1. 지금 회원권: "N회 남음" 을 크게, 그 아래 한 회 = 한 칸(40회 이하) 또는 막대 하나, "사용 · 전체".
       미리 끊은 다음 회원권은 합치지 않고 "다음 회원권 · N회 대기" 한 줄 (회원 카드의 PassUsageBar 와 같은 판정)
    2. 등록 이력(접힘): 회원권마다 한 줄 -- "3차 · 32회 (서비스 2) · 18회 남음", 최근 것이 위 (passHistoryRows) */
-/* 칸으로 통일 (2026-12-05 대표 "칸 수 나오는 사람도 있고 게이지 나오는 사람도 있고 왜 달라, 칸 수로 체크하게 통일").
-   한 줄 10칸 -- 70회권이면 7줄, 줄 수로 세기 쉽다. 아주 큰 회원권(200회 넘음)만 막대. */
-const PASS_CELL_LIMIT = 200;
-const PASS_CELLS_PER_ROW = 10;
+/* 칸 · 막대 없앰 (2026-12-06 대표 "남은 수강권 칸이 눈 아프다, 회원 탭에 이미 보이니 없애자"). 숫자만 남긴다:
+   크게 "N회 남음", 그 아래 "사용 · 전체" 한 줄. 12-05 에 칸으로 통일했던 것을 걷어냈다. */
 const PASS_HISTORY_TONE = Object.freeze({
   using: () => ({ color: BRAND_D, fontWeight: 800 }),
   waiting: () => ({ color: PRIMARY, fontWeight: 700 }),
@@ -7872,7 +7869,6 @@ function MemberPassProgress({ journey }) {
   if (!hasJourney(journey)) return null;
   const usage = currentPassUsage(journey);
   const history = passHistoryRows(journey);
-  const cells = usage && usage.total > 0 && usage.total <= PASS_CELL_LIMIT;
   return (
     <div className="min-w-0" data-pass-progress>
       {usage ? (
@@ -7884,20 +7880,7 @@ function MemberPassProgress({ journey }) {
               <span style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK2 }}>회 남음</span>
             </span>
           </div>
-          <div role="img" aria-label={`${usage.usage}, ${usage.remaining}회 남음`} className={`mt-2 w-full min-w-0 ${cells ? "grid" : "flex"}`}
-            style={cells ? { gridTemplateColumns: `repeat(${PASS_CELLS_PER_ROW}, minmax(0, 1fr))`, gap: 3 } : undefined} data-pass-cells={cells ? usage.total : undefined}>
-            {cells
-              ? Array.from({ length: usage.total }, (_, index) => (
-                <span key={index} aria-hidden="true" className="min-w-0"
-                  style={{ height: 14, borderRadius: 3, backgroundColor: index < usage.used ? BRAND : TINT, border: index < usage.used ? "none" : `1px solid ${RING}`, boxSizing: "border-box" }} />
-              ))
-              : (
-                <span aria-hidden="true" className="w-full overflow-hidden" style={{ height: 12, borderRadius: 6, backgroundColor: TINT }}>
-                  <span className="block h-full" style={{ width: `${usage.used > 0 ? Math.max(2, Math.round(usage.ratio * 100)) : 0}%`, borderRadius: 6, backgroundColor: BRAND }} />
-                </span>
-              )}
-          </div>
-          <div className="mt-1 flex justify-between tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>
+          <div className="mt-1 flex justify-between tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }} aria-label={`${usage.usage}, ${usage.remaining}회 남음`}>
             <span>사용 {usage.used}회</span>
             <span>전체 {usage.total}회</span>
           </div>

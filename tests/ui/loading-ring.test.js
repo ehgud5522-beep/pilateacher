@@ -7,7 +7,8 @@ test("시작 화면은 막대 대신 동그라미 게이지, 로딩 글자에는
   const app = await readFile(new URL("../../src/App.jsx", import.meta.url), "utf8");
   const css = await readFile(new URL("../../src/features/ui/loading-ring.css", import.meta.url), "utf8");
   const splash = app.slice(app.indexOf("function Splash()"), app.indexOf("function Splash()") + 3000);
-  assert.match(splash, /<LoadingRing size=\{54\} stroke=\{3\} gauge/);
+  assert.match(splash, /<LoadingRing size=\{20\} color=/, "시작 화면도 더보기처럼 작게 도는 동그라미 (2026-12-06)");
+  assert.doesNotMatch(splash, /<LoadingRing[^>]*gauge/);
   assert.doesNotMatch(splash, /loadbar/);
   assert.doesNotMatch(app, /<Loader2 /, "돌아가는 아이콘은 모두 동그라미로");
   assert.doesNotMatch(app, /[^/]>불러오는 중…<\/p>/, "불러오는 중 글자 앞에는 동그라미");

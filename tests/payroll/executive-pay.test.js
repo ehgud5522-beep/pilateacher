@@ -13,7 +13,7 @@ import { branchPayStatementsOf, branchStatementFromSnapshot, branchStatementSnap
 import { buildPayClose } from "../../functions/shared/pay-close.mjs";
 import { executiveBranchesForSave } from "../../src/data/repositories/executive-pay-repository.js";
 import {
-  amountOfInput, branchCandidates, carryDesignations, draftFromDoc, executiveCandidates, executiveDraftKey, executiveSummary, inputOfAmount,
+  amountOfInput, branchCandidates, carryDesignations, deputyCandidates, draftFromDoc, executiveCandidates, executiveDraftKey, executiveSummary, inputOfAmount,
   loadExecutiveDraft, storeExecutiveDraft,
 } from "../../src/features/payroll/executive-pay-view.js";
 
@@ -146,14 +146,17 @@ test("앱 연결: 메뉴 · 화면 · 급여 집계가 간부 인센 문서를 �
 test("고를 사람: 점장 · 팀장 · 메인 보너스는 그 지점 소속만, 부원장은 전 지점 (2026-12-05 대표)", () => {
   const people = executiveCandidates([
     { userId: "yeon", displayName: "강연이", role: "instructor", status: "active", locationIds: ["daebang"] },
-    { userId: "jueun", displayName: "주은", role: "area_manager", status: "active", locationIds: ["towol"] },
+    { userId: "jueun", displayName: "주은", role: "area_manager", status: "active", locationIds: ["towol"], isDeputyDirector: true },
+    { userId: "fcdep", displayName: "FC부원장", role: "manager", status: "active", locationIds: ["sinwol"], isDeputyDirector: true },
     { userId: "boss", displayName: "총괄", role: "area_manager", status: "active" },
     { userId: "old", displayName: "옛", role: "instructor", status: "active", locationId: "daebang" },
   ]);
   assert.deepEqual(branchCandidates(people, "daebang").map((person) => person.userId).sort(), ["boss", "old", "yeon"], "토월 소속 주은은 대방 점장 칸에 안 나옴 · 지점 없는 총괄은 나옴");
   assert.deepEqual(branchCandidates(people, "towol").map((person) => person.userId).sort(), ["boss", "jueun"]);
   const screen = readFileSync(new URL("../../src/features/payroll/ExecutivePayAdmin.jsx", import.meta.url), "utf8");
-  assert.match(screen, /value=\{branch\.deputyId\} people=\{allPeople\}/, "부원장은 전 지점 목록");
+  /* 부원장 칸은 부원장 표시가 붙은 사람만, 지점 · 권한 상관없이 (2026-12-05 대표 "왜 모든 강사가 다 나오는 거야"). */
+  assert.deepEqual(deputyCandidates(people).map((person) => person.userId).sort(), ["fcdep", "jueun"]);
+  assert.match(screen, /value=\{branch\.deputyId\} people=\{deputies\}/, "부원장은 부원장 표시 목록");
   assert.match(screen, /value=\{branch\.managerId\} people=\{people\}/, "점장은 그 지점 목록");
-  assert.match(screen, /people=\{branchCandidates\(people, location\.id\)\} allPeople=\{people\}/);
+  assert.match(screen, /people=\{branchCandidates\(people, location\.id\)\} deputies=\{deputyCandidates\(people\)\}/);
 });

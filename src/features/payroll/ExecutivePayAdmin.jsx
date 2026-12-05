@@ -17,7 +17,7 @@ import { initialPayMonth, rememberPayMonth } from "./pay-month.js";
 import { payPeriodLabel } from "./pay-statement.js";
 import { monthTitle, shiftMonthKey } from "../schedule/GroupPayrollAdmin.jsx";
 import {
-  amountOfInput, branchCandidates, carryDesignations, draftFromDoc, emptyExecutiveBranch, executiveCandidates, executiveSummary, inputOfAmount,
+  amountOfInput, branchCandidates, carryDesignations, deputyCandidates, draftFromDoc, emptyExecutiveBranch, executiveCandidates, executiveSummary, inputOfAmount,
   loadExecutiveDraft, storeExecutiveDraft,
 } from "./executive-pay-view.js";
 
@@ -36,17 +36,17 @@ function AmountField({ label, value, onChange, disabled, field }) {
   );
 }
 
-function PersonSelect({ value, people, onChange, disabled, empty = "없음", field, nameOf = (id) => id }) {
+function PersonSelect({ value, people, onChange, disabled, empty = "없음", field, nameOf = (id) => id, otherLabel = "다른 지점" }) {
   return (
     <select className={inputClass} value={value || ""} disabled={disabled} data-executive-field={field} onChange={(event) => onChange(event.target.value)}>
       <option value="">{empty}</option>
       {people.map((person) => <option key={person.userId} value={person.userId}>{person.displayName || person.userId}</option>)}
-      {value && !people.some((person) => person.userId === value) ? <option value={value}>{nameOf(value)} (다른 지점)</option> : null}
+      {value && !people.some((person) => person.userId === value) ? <option value={value}>{nameOf(value)} ({otherLabel})</option> : null}
     </select>
   );
 }
 
-function BranchCard({ location, branch, people, allPeople, nameOf, onChange, disabled }) {
+function BranchCard({ location, branch, people, deputies, nameOf, onChange, disabled }) {
   const set = (field) => (value) => onChange({ ...branch, [field]: value });
   const achievement = achievementOf(branch);
   const lines = executiveLinesOfBranch(location.id, branch);
@@ -73,7 +73,7 @@ function BranchCard({ location, branch, people, allPeople, nameOf, onChange, dis
           <div className="mt-1"><PersonSelect value={branch.managerId} people={people} nameOf={nameOf} onChange={set("managerId")} disabled={disabled} field="managerId" /></div>
         </label>
         <label className="block text-xs font-bold" style={{ color: "var(--ink2)" }}>부원장 <span style={{ fontWeight: 400 }}>실매출×1% · 전 지점</span>
-          <div className="mt-1"><PersonSelect value={branch.deputyId} people={allPeople} nameOf={nameOf} onChange={set("deputyId")} disabled={disabled} field="deputyId" /></div>
+          <div className="mt-1"><PersonSelect value={branch.deputyId} people={deputies} nameOf={nameOf} otherLabel="부원장 표시 없음" onChange={set("deputyId")} disabled={disabled} field="deputyId" /></div>
         </label>
       </div>
       <div className="space-y-1.5">
@@ -232,7 +232,7 @@ export default function ExecutivePayAdmin({ organization, locationStore, instruc
         {loadError ? <p role="alert" className="text-xs" style={{ color: "var(--warn)" }}>{loadError}</p> : null}
       </div>
       {locations.map((location) => (
-        <BranchCard key={location.id} location={location} branch={draft[location.id] || emptyExecutiveBranch()} people={branchCandidates(people, location.id)} allPeople={people} nameOf={nameOf}
+        <BranchCard key={location.id} location={location} branch={draft[location.id] || emptyExecutiveBranch()} people={branchCandidates(people, location.id)} deputies={deputyCandidates(people)} nameOf={nameOf}
           onChange={update(location.id)} disabled={disabled} />
       ))}
       <div className={`${panelClass} sticky bottom-2`} data-executive-summary>

@@ -219,6 +219,7 @@ test("all primary tabs and detail surfaces render without a ReferenceError", asy
   const { createAppScreenSmokeCases } = await screenModule();
   const cases = createAppScreenSmokeCases();
   assert.deepEqual(cases.map((item) => item.name), [
+    "일정 탭 · 처음 불러오는 중",
     "일정 탭",
     "일정 탭 · 하루 11건 혼합",
     "일정 탭 · 소속 · 확정 전",
@@ -393,6 +394,7 @@ test("all primary tabs and detail surfaces render without a ReferenceError", asy
     "회원 목록 · 소속 강사 · 명부 조회 실패",
     "회원 목록 · 소속 강사 · 명부 조회 실패 · 네트워크",
     "회원 목록 · 강사 · 비어 있음",
+    "회원 목록 · 소속 강사 · 처음 불러오는 중",
     "회원권 발급",
     "회원권 발급 · 같은 이름 여러 회차",
     "회원권 발급 · 같은 이름 여러 회차 · 펼침",

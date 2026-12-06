@@ -444,7 +444,7 @@ import {
 import { groupRowsByBranch, pickBranch } from "./features/records/branch-groups.js";
 import {
   CONFIRM_NOTICE_HINT, SALES_KIND_CHOICES_BY_SECTION, blankEntry, clientChoicesFor, resolveClientChoice, entryPreview, otBonusOf, confirmFailureText, entryErrors, entryFromSuggestion, entryLine, kstDate, monthStatusView, mySalesView, salesBoardRows,
-  submissionChangeText, submittedSummaryOf, kstDateTimeLabel, attachedMemberHint, detachToNameOnly, memberSidesOf, pairBrief, splitPairsForBoard,
+  submissionChangeText, submittedSummaryOf, kstDateTimeLabel, attachedMemberHint, detachToNameOnly, detachFromRecord, officeDraftWithInstructorMember, memberSidesOf, pairBrief, splitPairsForBoard,
 } from "./features/sales/sales-board.js";
 import { MATCH_VIEW, PAIR, PAIR_VIEW, SALES_KIND_LABELS, isGroup, matchEntry, refundRangeMonths, salesRecordsOf, suggestionsFor } from "../functions/shared/sales-incentive.mjs";
 import { FC_LESSON_MONTHLY_CAP, FC_LESSON_RATE, fcLessonTotals, isDesignated as isFcDesignated } from "../functions/shared/fc-lessons.mjs";
@@ -30076,7 +30076,12 @@ function SalesEntryEditor({ draft, onChange, onSave, onCancel, clients, busy, mo
         </div>
       ) : null}
       {fromRecord ? (
-        <p style={{ fontSize: TYPE.caption, color: SUB }}>회원 <b style={{ color: INK }}>{clientName || draft.clientId}</b> · 앱 발급 기록에서 가져옴</p>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <p style={{ fontSize: TYPE.caption, color: SUB }}>회원 <b style={{ color: INK }}>{clientName || draft.clientId}</b> · 앱 발급 기록에서 가져옴</p>
+          {/* 2026-12-06 곽소형 · 김민정: 앱 기록 줄은 [다른 회원이에요] 가 안 떠 고칠 길이 없었다. 강사 칸에서만. */}
+          {nameOfInstructor === undefined ? <button type="button" className="min-h-11 font-bold" style={{ fontSize: TYPE.caption, color: BRAND_D }} data-sales-detach-record
+            onClick={() => onChange(detachFromRecord(draft, (clients || []).find((item) => String(item.id) === String(draft.clientId))?.name || ""))}>다른 회원이에요 · 직접 쓰기</button> : null}
+        </div>
       ) : (
         <label className="block" style={{ fontSize: TYPE.caption, color: SUB }}>{group ? "그룹 회원 이름 (명부에 없어요)" : "회원 이름"}
           <input style={input} list={group ? undefined : "sales-client-names"} value={group ? draft.memberLabel : (clientName || draft.memberLabel)} maxLength={40}
@@ -30586,6 +30591,8 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
               const view = PAIR_VIEW[pair.code];
               const source = pair.office || pair.instructor;
               const evidence = pair.office ? MATCH_VIEW[matchEntry(pair.office, { records: data.records, claims: [] }).code] : null;
+              /* 회원이 다르면 강사 쪽 앱 기록도 따로 -- 어느 쪽 회원이 맞는지 FC 가 고를 근거 (2026-12-06). */
+              const instructorEvidence = pair.instructor && memberSidesOf(pair, nameOf) ? MATCH_VIEW[matchEntry(pair.instructor, { records: data.records, claims: [] }).code] : null;
               /* 회원이 다르면 두 쪽 회원을 다 적는다 -- 제목은 사무실 쪽 회원뿐이라 강사가 누구를 골랐는지 안 보였다 (2026-12-04). */
               const sides = memberSidesOf(pair, nameOf);
               const agreedPair = pair.code === PAIR.AGREED;
@@ -30605,11 +30612,13 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
                   <div className="pb-1.5">
                     {pair.instructor ? <p className="tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>강사: {branchTag(pair.instructor, row)}{pair.instructor.paidOn} · {entryLine(pair.instructor, SALES_KIND_LABELS)}</p> : null}
                     {pair.office ? <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>사무실: {branchTag(pair.office, row)}{pair.office.paidOn} · {entryLine(pair.office, SALES_KIND_LABELS)}</p> : null}
-                    {sides ? <MoreInfo label="어떻게 맞추나요?">강사가 다른 지점 회원을 친 줄이면 강사가 [다른 지점 · 명부에 없는 다른 회원] 으로 고쳐 다시 제출하면 같음이 돼요</MoreInfo> : null}
-                    {evidence ? <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: FAINT }}>앱 기록: {evidence.label}</p> : null}
+                    {sides ? <MoreInfo label="어떻게 맞추나요?">강사 쪽 회원이 맞으면 아래 [사무실 줄을 강사 쪽 회원으로] 를 눌러 저장하면 바로 같음이 돼요. 사무실 쪽 회원이 맞으면 강사가 그 줄을 열어 [다른 회원이에요] 로 고쳐 다시 제출해요</MoreInfo> : null}
+                    {instructorEvidence ? <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: FAINT }} data-sales-evidence="instructor">강사 쪽 앱 기록: {instructorEvidence.label}</p> : null}
+                    {evidence ? <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: FAINT }} data-sales-evidence="office">{instructorEvidence ? "사무실 쪽 앱 기록" : "앱 기록"}: {evidence.label}</p> : null}
                     {pair.office && !row.confirmed ? (
-                      <div className="mt-1 flex gap-3">
-                        <button type="button" onClick={() => setDraft({ ...pair.office })} className="h-9 font-bold" style={{ fontSize: TYPE.caption, color: BRAND_D }}>사무실 줄 고치기</button>
+                      <div className="mt-1 flex flex-wrap gap-x-3">
+                        {sides ? <button type="button" onClick={() => setDraft(officeDraftWithInstructorMember(pair))} className="h-9 font-bold" style={{ fontSize: TYPE.caption, color: BRAND_D }} data-sales-take-instructor-member>사무실 줄을 강사 쪽 회원으로</button> : null}
+                        <button type="button" onClick={() => setDraft({ ...pair.office })} className="h-9 font-bold" style={{ fontSize: TYPE.caption, color: sides ? SUB : BRAND_D }}>사무실 줄 고치기</button>
                         {askDelete === pair.office.id
                           ? <><button type="button" onClick={() => { setAskDelete(""); remove(pair.office); }} className="h-9 font-bold" style={{ fontSize: TYPE.caption, color: BAD }}>정말 지우기</button>
                             <button type="button" onClick={() => setAskDelete("")} className="h-9" style={{ fontSize: TYPE.caption, color: SUB }}>그만두기</button></>

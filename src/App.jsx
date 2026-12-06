@@ -3884,7 +3884,7 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
       weekSwipeRef.current = null;
       const touch = event.changedTouches?.[0];
       if (!begin || !touch) return;
-      const dir = weekSwipeStep({ dx: touch.clientX - begin.x, dy: touch.clientY - begin.y, ms: Date.now() - begin.at });
+      const dir = weekSwipeStep({ dx: touch.clientX - begin.x, dy: touch.clientY - begin.y, ms: Date.now() - begin.at, width: typeof window !== "undefined" ? window.innerWidth : 0 });
       if (dir) step(dir);
     },
     onTouchCancel: () => { weekSwipeRef.current = null; },

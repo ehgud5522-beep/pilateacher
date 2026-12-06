@@ -26,8 +26,9 @@ test('album renders compact filters, all same-day photos, and optional AI withou
     assert.ok(!empty.includes('촬영 방향 필터'));
     const failure = { photoIdPrefix: 'photo001', category: 'permission', errorCode: 'functions/permission-denied', reasonCode: 'photo/scope-required', stage: 'prepare_access' };
     const failed = renderToStaticMarkup(createElement(Album, { ...props, backupStatus: { state: 'backing_up', processedPhotos: 2, photoFailures: [failure] } }));
-    for (const text of ['성공 2장', '실패 1장', 'photo001', '권한', 'functions/permission-denied', 'photo/scope-required', 'prepare_access', '다시 시도']) assert.ok(failed.includes(text), text);
+    // 실패 안내 띠는 화면에서 뺐다 (2026-12-06 대표). 원인 코드는 백업 상태에 남는다.
+    for (const text of ['실패 1장', 'photo001', '다시 시도']) assert.ok(!failed.includes(text), text);
     const unknown = renderToStaticMarkup(createElement(Album, { ...props, backupStatus: { state: 'error' } }));
-    assert.ok(unknown.includes('(unknown)'));
+    assert.ok(!unknown.includes('ba-sync'));
   } finally { await vite.close(); }
 });

@@ -53,7 +53,7 @@ export function rateEntryMonth(entry) {
  * 그 달의 풀방금액을 기록으로 정한다. 그 달 뒤로 적용되는 기록이 없으면 null.
  * @param {Array<{ previousRate?: number | null, newRate?: number, effectiveFrom?: any, effectiveMonth?: string }>} history  그 강사의 rateHistory 전부 (부원장 기록 섞여도 된다)
  * @param {string} month
- * @returns {number | null}  0 = 그때는 풀방금액이 없었다
+ * @returns {number | null}  null = 기록으로 정할 수 없음 (처음 넣은 금액 포함)
  */
 export function rateBeforeChangeAfter(history, month) {
   const entries = (Array.isArray(history) ? history : [])
@@ -63,7 +63,12 @@ export function rateBeforeChangeAfter(history, month) {
   if (!entries.some(({ entry }) => rateEntryMonth(entry) > month)) return null;
   const applied = entries.filter(({ entry }) => rateEntryMonth(entry) <= month);
   if (applied.length) return rate(applied[applied.length - 1].entry.newRate);
-  return rate(entries[0].entry.previousRate);
+  /* 처음 넣은 풀방금액 (2026-12-06 대표 "일단 일치는 해야 하잖아"). 바뀌기 전 금액이 없으면 그 기록은 "바꿈" 이 아니라
+     앱에 처음 적은 것이다 -- 그 강사는 그 달에도 그 단가로 수업했다. 전에는 0 을 돌려줘 서버가 저장을 거절했고
+     (group_payroll_rate), 화면은 0 을 "모름" 으로 보고 지금 금액을 보여 줘 둘이 어긋났다 (지은 매니저 11월 대방점).
+     이제 처음 적은 금액을 그 전 달에도 쓴다. 처음 적은 뒤 다시 바꾼 것은 전처럼 말일 기준이다. */
+  const before = rate(entries[0].entry.previousRate);
+  return before || rate(entries[0].entry.newRate) || null;
 }
 
 /**

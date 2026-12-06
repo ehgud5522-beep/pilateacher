@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import LoadingWorm from "../ui/LoadingWorm.jsx";
 import { EMPTY_PENDING, hasUnsaved, loadPending, nextPending, pendingKey, storePending } from "./group-payroll-pending.js";
 import { currentMonth, GROUP_EMPTY_ROOM_RATE, groupPayrollAmount } from "../../data/repositories/payroll-repository.js";
 import { fullRoomRateOf, listMemberships } from "../../data/repositories/instructor-repository.js";
@@ -121,7 +122,7 @@ function GroupPayrollEditor({ organizationId, month, locationId, instructors, lo
       {(!record && error || error.startsWith("다른 곳")) && (
         <button type="button" onClick={reset} className={inputClass}>최신 내역 불러오기</button>
       )}
-      {!record && !error && <p className="text-sm">불러오는 중…</p>}
+      {!record && !error && <p className="text-sm"><LoadingWorm />불러오는 중…</p>}
       {record && rows.length === 0 && <p className="text-sm">이 지점에 등록된 강사가 없습니다. 아래 [다른 지점 강사 추가] 로 고를 수 있어요.</p>}
       {record && rows.map((row) => (
         /* PC(웹)에서는 한 강사가 한 줄 -- 이름 · 풀방 · 빈방 · 금액 (2026-12-02 대표 "웹에서 하는 게 편함"). 폰은 전처럼 쌓는다.
@@ -225,7 +226,7 @@ export default function GroupPayrollAdmin({ organization, locationStore, instruc
     <p role="alert">지점과 강사 목록을 불러오지 못했습니다.</p>
     <button type="button" className={inputClass} onClick={() => { setLoadError(false); setRetry((value) => value + 1); }}>다시 시도</button>
   </section>;
-  if (!directory) return <p className="text-sm">지점과 강사 목록을 불러오는 중…</p>;
+  if (!directory) return <p className="text-sm"><LoadingWorm />지점과 강사 목록을 불러오는 중…</p>;
   const scope = scopedLocationIds(organization);
   const locations = directory.locations.filter((location) => role !== "manager" || scope.includes(location.id));
   const selected = locations.find((location) => location.id === locationId) || locations[0];

@@ -1,3 +1,19 @@
+## 2026-12-06 — 그룹 급여: 처음 넣은 풀방금액은 그 전 달에도 (PR 대기, Functions 배포 필요)
+
+지은 매니저 11월 대방점 그룹 급여 저장이 "풀방 단가가 없는 강사가 있습니다" 로 거절됨 → 대표 "일단 일치는 해야 하잖아".
+- 원인: 12월에 풀방금액을 **처음** 넣은 강사는 기록(previousRate 없음)으로 11월이 0원 → 서버 group_payroll_rate 거절.
+  화면은 monthRates 0 을 "모름" 으로 보고 지금 금액(3만 원)을 보여 줘 둘이 어긋났다. 매니저 폰에 저장 안 한 입력 4명이 남았던 이유.
+- 고침(`functions/shared/group-rate.mjs` rateBeforeChangeAfter): 그 달 이하 기록이 없고 첫 기록의 바뀌기 전 금액이 없으면 **처음 적은 금액**을 그 달에도.
+  진짜 바뀐 금액(3.0→3.1)은 그대로 말일 기준. 매니저가 이미 한 우회("지난달부터 적용" 으로 다시 저장)와 부딪히지 않는다(그 기록은 11월 적용).
+- 확인: test:node 4232 · Functions 509 통과, 새 테스트(group-rate-by-month). 배포: Functions `manageGroupPayroll` 만 (`--config firebase.ai-gateway.json`). 화면 · 규칙 변경 없음.
+
+## 2026-12-06 — 핫핑크 지렁이 로딩 · 일정 옆으로 밀면 주 넘김
+
+- 대표: "앱에서 로딩창 안바뀜 지렁이가 옆으로 가는 로딩으로 핫핑크색으로", "일정탭에서 스케줄 옆으로 길게 드래그하면 그다음주 전주로".
+- `src/features/ui/LoadingWorm.jsx` + `loading-ring.css` 의 `pt-worm` — 핫핑크 토막이 늘었다 줄며 옆으로 기어간다. 시작 화면, "불러오는 · 읽는 중…" 글자 전부(App, 그룹 급여, 임원 급여, 차감 달력, 셸 일정), 사진 불러오기 창에 들어갔다. 글자 옆 작은 동그라미(LoadingRing mr-1.5)도 지렁이로 바뀜. LoadingRing 자체는 버튼 안 등에 남아 있다.
+- `src/features/schedule/week-swipe.js` `weekSwipeStep` — 가로 90px 이상, 세로보다 1.8배 이상 가로, 0.9초 안이면 왼쪽=다음 주 · 오른쪽=지난주. 시간표(`data-week-swipe`)의 터치로만 판정한다. 시간표는 가로 스크롤이 없어 겹치지 않는다.
+- 테스트: `tests/schedule/week-swipe.test.js`, `tests/ui/loading-ring.test.js` 갱신.
+
 ## 2026-12-06 — #375 · #376 병합 · release/1-1-69 준비 완료
 
 - 대표 "다 병합해 주고 빌드까지 준비, 69로": #375(로딩 동그라미 CSS 분리) → #376(회원 탭 정리 · 비포애프터 실패 안내 삭제) 병합, main `a1d7d28`.

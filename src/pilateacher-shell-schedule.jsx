@@ -82,6 +82,7 @@
 // ============================================================================
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import LoadingWorm from "./features/ui/LoadingWorm.jsx";
 import {
   CalendarDays, Users, Ruler, MoreHorizontal, ChevronLeft, ChevronRight,
   ChevronDown, ChevronUp, X, Mic, Pencil, Check, Play, Sparkles, List,
@@ -2704,7 +2705,8 @@ export default function App() {
                   onExpandFold={expandFold}
                 />
               ) : (
-                <div className="flex-1 flex items-center justify-center" style={{ color: T.ink2, fontSize: 13 }}>
+                <div className="flex-1 flex flex-col items-center justify-center" style={{ color: T.ink2, fontSize: 13 }}>
+                  <LoadingWorm width={120} />
                   일정을 불러오는 중…
                 </div>
               )}

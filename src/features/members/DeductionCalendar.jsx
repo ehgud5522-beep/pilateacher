@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import LoadingWorm from "../ui/LoadingWorm.jsx";
 import { WEEKDAYS, dayLabel, deductionsByMember, deductionsFrom, kstParts, monthCalendar, shiftMonth } from './deduction-calendar.js';
 import './deduction-calendar.css';
 
@@ -48,7 +49,7 @@ export default function DeductionCalendar({ load, loadKey = '', recordedDates = 
         </span> : null}
       </td>)}</tr>)}</tbody>
     </table>
-    {state.loading ? <p className="dcal-note" role="status">불러오는 중…</p>
+    {state.loading ? <p className="dcal-note" role="status"><LoadingWorm />불러오는 중…</p>
       : calendar.rows.length ? <ul className="dcal-list">{calendar.rows.map((row) => <li key={row.id}>
         <span>{dayLabel(row.date)} {row.time}</span>
         <span>{[who(row.instructorId), row.count > 1 ? `${row.count}회` : '-1'].filter(Boolean).join(' · ')}</span>
@@ -81,7 +82,7 @@ export function MemberDeductionBoard({ entries = [], month, nameOf = () => '', l
       <b className="dcal-total">{loading || error ? '' : `${board.members.length}명 · ${board.total}회`}</b>
     </div>
     {error ? <p className="dcal-note" role="alert">차감 기록을 읽지 못했어요 (코드 {error})</p>
-      : loading ? <p className="dcal-note" role="status">불러오는 중…</p>
+      : loading ? <p className="dcal-note" role="status"><LoadingWorm />불러오는 중…</p>
       : !board.members.length ? <p className="dcal-note">이 달에 차감된 수업이 없어요.</p>
       : <ul className="dcal-members">{board.members.map((member) => {
         const key = member.clientId || 'none';

@@ -483,6 +483,8 @@ import { selectLessonBriefing } from "./features/lesson-record/briefing-view.js"
 import { RENEWAL_ALERT, livePassesOf, renewalForecast, renewalLine, renewalRates } from "../functions/shared/renewal-forecast.mjs";
 import { listRecentDeductions, listRenewalCandidates } from "./data/repositories/renewal-repository.js";
 import LessonBriefing, { WordChips, Sentence } from "./features/schedule/LessonBriefing.jsx";
+import { weekSwipeStep } from "./features/schedule/week-swipe.js";
+import LoadingWorm from "./features/ui/LoadingWorm.jsx";
 import { AI_SUMMARY_STATE, memberAiSummaryView } from "./features/lesson-record/member-ai-summary-view.js";
 import { lastLessonTimeOf, recentMembers, registerSummaryLine, suggestLessonKind } from "./features/schedule/register-view.js";
 import { ATTENDANCE, LESSON_STAGE, confirmBarView, doneTitle, effectiveNoshowFee, effectiveStatus, expirySuffix, expiryView, initialStage, nextConfirmStep, nextWeekLabel, remainingIsLow } from "./features/schedule/lesson-manage-view.js";
@@ -2607,9 +2609,9 @@ function Splash() {
         <p className="splash-fade2 mt-2 text-center text-xs font-medium leading-relaxed" style={{ color: SPLASH_THEME.sub }}>수업 후 10초만 말하면,<br />다음 수업 전에 기억해드려요.</p>
       </div>
       <div className="absolute inset-x-0 bottom-16 flex flex-col items-center gap-3">
-        {/* 작은 도는 동그라미 (2026-12-06 대표 "동그라미 너무 크고 이질적, 더보기 동그라미처럼 작게") -- 54px 게이지였던 것. */}
+        {/* 지렁이 로딩 (2026-12-06 대표 "지렁이가 옆으로 가는 로딩, 핫핑크") -- 54px 게이지 → 작은 동그라미 → 이것. */}
         <div className="splash-fade flex items-center justify-center" data-splash-ring>
-          <LoadingRing size={20} color={SPLASH_THEME.accent} track={SPLASH_THEME.track} label="로그인하는 중" />
+          <LoadingWorm width={88} label="로그인하는 중" />
         </div>
         <p className="splash-fade2 text-xs" style={{ color: SPLASH_THEME.faint, letterSpacing: "0.18em" }}>PILATEACHER</p>
       </div>
@@ -3586,7 +3588,7 @@ function SchedMemberNote({ lessonId, clientId, settled, onRead, onSave, onToast,
   return (
     <div data-member-note data-member-note-view={view} className="space-y-1.5 rounded-xl p-3" style={{ backgroundColor: CANVAS }}>
       {view === MEMBER_NOTE_VIEW.LOADING && (
-        <p className="text-xs font-bold" style={{ color: SUB }}>회원 피드백 불러오는 중…</p>
+        <p className="text-xs font-bold" style={{ color: SUB }}><LoadingWorm />회원 피드백 불러오는 중…</p>
       )}
 
       {view === MEMBER_NOTE_VIEW.ERROR && (
@@ -3869,6 +3871,23 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
   /* 주 넘김 방향 -- 시간표가 그쪽에서 미끄러져 들어온다 (2026-12-05 대표 "일정 탭 모든 동작 부드럽게"). */
   const weekDirRef = useRef("none");
   const step = (dir) => { weekDirRef.current = dir > 0 ? "right" : "left"; setCursor(shift(cursor, 7 * dir)); };
+  /* 시간표를 옆으로 끌면 다음 주 · 지난주 (2026-12-06 대표). 판정은 week-swipe.js -- 일정 카드 · 빈 칸 누르기는 그대로. */
+  const weekSwipeRef = useRef(null);
+  const weekSwipe = {
+    onTouchStart: (event) => {
+      const touch = event.touches?.[0];
+      weekSwipeRef.current = touch && event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY, at: Date.now() } : null;
+    },
+    onTouchEnd: (event) => {
+      const begin = weekSwipeRef.current;
+      weekSwipeRef.current = null;
+      const touch = event.changedTouches?.[0];
+      if (!begin || !touch) return;
+      const dir = weekSwipeStep({ dx: touch.clientX - begin.x, dy: touch.clientY - begin.y, ms: Date.now() - begin.at });
+      if (dir) step(dir);
+    },
+    onTouchCancel: () => { weekSwipeRef.current = null; },
+  };
 
   const T0 = todayISO();
   const [parked, setParked] = useState({});
@@ -4194,7 +4213,7 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
             <button type="button" onClick={() => setFocusedMemberId(null)} className="flex h-7 shrink-0 items-center gap-1 px-2 text-xs font-semibold" style={{ borderRadius: 7, backgroundColor: CARD, color: SUB, border: `1px solid ${LINE}` }}><X size={12} />필터 해제</button>
           </div>
         )}
-        {db.members.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center"><Users size={28} style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>먼저 회원을 등록해 주세요</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>회원이 있어야 수업을 등록하고<br />수업 후 기록을 이어갈 수 있습니다</p><button type="button" onClick={onAddMember} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>회원 등록</button></div> : db.schedule.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center"><Calendar size={28} style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>등록된 수업이 없습니다</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>시간표 빈 칸을 눌러 수업을 넣어보세요<br />수업이 끝나면 여기서 출석과 기록을 처리합니다</p>{syncStatus ? <p role="status" data-sync-status={syncStatus.tone} className="mt-3 max-w-sm text-xs leading-relaxed" style={{ color: syncStatus.tone === SYNC_STATUS_TONE.BAD ? BAD : syncStatus.tone === SYNC_STATUS_TONE.WARN ? WARN : SUB }}>일정 동기화 · {syncStatus.label} — {syncStatus.detail}</p> : null}<button type="button" onClick={() => setEditing({ id: null, memberIds: [], date: todayISO(), start: "10:00", dur: DEFAULT_CLASS_DURATION, type: "개인레슨", instructor: db.settings.staff, room: "", memo: "" })} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>수업 등록</button></div> : <div key={visibleDays[0] || "week"} data-week-dir={weekDirRef.current} className="pt-week-in h-full min-h-0"><WeekGrid days={visibleDays} byDate={byDate} nameOf={nameOf} memberOf={(id) => db.members.find((m) => m.id === id)} briefingOf={briefingOf} cursor={cursor} foldEmpty={foldEmpty} focusedMemberId={focusedMemberId} scheduleColors={scheduleColors} confirmMarks={organizationMode}
+        {db.members.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center"><Users size={28} style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>먼저 회원을 등록해 주세요</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>회원이 있어야 수업을 등록하고<br />수업 후 기록을 이어갈 수 있습니다</p><button type="button" onClick={onAddMember} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>회원 등록</button></div> : db.schedule.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center"><Calendar size={28} style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>등록된 수업이 없습니다</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>시간표 빈 칸을 눌러 수업을 넣어보세요<br />수업이 끝나면 여기서 출석과 기록을 처리합니다</p>{syncStatus ? <p role="status" data-sync-status={syncStatus.tone} className="mt-3 max-w-sm text-xs leading-relaxed" style={{ color: syncStatus.tone === SYNC_STATUS_TONE.BAD ? BAD : syncStatus.tone === SYNC_STATUS_TONE.WARN ? WARN : SUB }}>일정 동기화 · {syncStatus.label} — {syncStatus.detail}</p> : null}<button type="button" onClick={() => setEditing({ id: null, memberIds: [], date: todayISO(), start: "10:00", dur: DEFAULT_CLASS_DURATION, type: "개인레슨", instructor: db.settings.staff, room: "", memo: "" })} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>수업 등록</button></div> : <div key={visibleDays[0] || "week"} data-week-dir={weekDirRef.current} data-week-swipe className="pt-week-in h-full min-h-0" {...weekSwipe}><WeekGrid days={visibleDays} byDate={byDate} nameOf={nameOf} memberOf={(id) => db.members.find((m) => m.id === id)} briefingOf={briefingOf} cursor={cursor} foldEmpty={foldEmpty} focusedMemberId={focusedMemberId} scheduleColors={scheduleColors} confirmMarks={organizationMode}
           onOpen={(s, trigger) => { scheduleTriggerRef.current = trigger; setEditing(s); }}
           onNew={(date, start, dur, trigger) => { scheduleTriggerRef.current = trigger; setEditing({ id: null, memberIds: [], date, start, dur: dur || DEFAULT_CLASS_DURATION, type: "개인레슨", instructor: db.settings.staff, room: "", memo: "" }); }} /></div>}
       </div>
@@ -8068,7 +8087,7 @@ function MemberAiSummaryCard({ member, sessions, onConsult = null, slot = "top" 
       </div>
       {/* 동의가 없으면 아래 동의 칸이 "왜 없는지 · 어떻게 받는지" 를 말한다 -- 같은 말을 위에서 또 하지 않는다. */}
       {!granted ? null : view.state === AI_SUMMARY_STATE.LOADING ? (
-        <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p>
+        <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p>
       ) : view.state === AI_SUMMARY_STATE.ERROR ? (
         <p role="status" className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: WARN }}>요약을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요 (코드 {view.statusCode})</p>
       ) : view.state === AI_SUMMARY_STATE.EMPTY ? (
@@ -9434,7 +9453,7 @@ function PhotoCompare({ member, photos, briefing, onSavePhoto, onRemove, onSaveM
       {loading && (
         <div className="safe-all fixed inset-0 z-50 flex items-center justify-center px-6" style={{ backgroundColor: "rgba(0,0,0,0.55)" }}>
           <div className="flex max-w-full flex-col items-center gap-3 rounded-3xl px-8 py-7" style={{ backgroundColor: CARD }}>
-            <LoadingRing size={26} color={PRIMARY} />
+            <LoadingWorm width={140} />
             <p className="text-sm font-extrabold" style={{ color: INK }}>사진을 불러오는 중…</p>
             <Sub>큰 사진은 몇 초 걸릴 수 있어요</Sub>
           </div>
@@ -10363,7 +10382,7 @@ function ResultCardMaker({ member, saved, centerName, onToast, onGoAnalyze, init
                     </button>
                   ) : keys.length ? (
                     <div className="flex items-center justify-center gap-2 rounded-2xl py-10" style={{ backgroundColor: CANVAS }}>
-                      <LoadingRing size={16} color={PRIMARY} /><Sub>미리보기 만드는 중…</Sub>
+                      <LoadingWorm width={80} className="!m-0" /><Sub>미리보기 만드는 중…</Sub>
                     </div>
                   ) : (
                     <Sub className="block rounded-2xl py-10 text-center" style={{ backgroundColor: CANVAS }}>아래에서 보여줄 항목을 1개 이상 고르세요</Sub>
@@ -13171,7 +13190,7 @@ function SequenceCard({ members, schedule, photos, onWriteNote, onToast, compact
               영상을 불러오지 못했습니다{String(err.reason) === "forbidden" || /referer|referrer|API key/i.test(String(err.message)) ? " · 유튜브 키의 리퍼러 제한에 이 주소를 추가해 주세요" : " · 네트워크를 확인해 주세요"}
             </Sub>
           )}
-          {!err && !pool && <div className="flex justify-center py-6"><LoadingRing size={18} color={PRIMARY} /></div>}
+          {!err && !pool && <div className="flex justify-center py-6"><LoadingWorm width={120} /></div>}
           {!err && pool && vids.length === 0 && !busy && <Sub className="block py-3 text-center">'{kw}' 영상이 아직 없습니다 · 다른 키워드를 눌러 보세요</Sub>}
           {busy && <Sub className="block text-center">'{kw}' 영상을 채널에서 찾는 중…</Sub>}
           <div className="grid grid-cols-2 gap-2">
@@ -18473,7 +18492,7 @@ function PayCorrectionsAdmin({ organizationId, onOpenMonth }) {
       <div className="flex flex-wrap gap-1.5">
         {salesPill("warn", `정정 요청 ${counts.correction || 0}`)}{salesPill("muted", `확인 대기 ${counts.sent || 0}`)}{salesPill("good", `확인 완료 ${counts.agreed || 0}`)}
       </div>
-      {state.loading ? <p style={{ fontSize: TYPE.body, color: SUB }}><LoadingRing size={16} className="mr-1.5" />불러오는 중…</p> : null}
+      {state.loading ? <p style={{ fontSize: TYPE.body, color: SUB }}><LoadingWorm />불러오는 중…</p> : null}
       {state.errorCode ? <p style={{ fontSize: TYPE.body, color: WARN }}>명세서를 읽지 못했어요 (코드 {state.errorCode}).</p> : null}
       {!state.loading && !state.errorCode && !sorted.length ? <p style={{ fontSize: TYPE.body, color: SUB }}>최근 3달 보낸 급여명세서가 없어요.</p> : null}
       {sorted.map((item) => {
@@ -18689,7 +18708,7 @@ function InstructorPayCard({ pay, loading, error, upcoming = null, extras = null
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
         <div className="min-w-0" style={{ flex: "1 1 10rem" }}>
           {loading ? (
-            <p style={{ fontSize: TYPE.body, fontWeight: 600, color: SUB }}><LoadingRing size={15} className="mr-1.5" />이번 달 급여 불러오는 중…</p>
+            <p style={{ fontSize: TYPE.body, fontWeight: 600, color: SUB }}><LoadingWorm />이번 달 급여 불러오는 중…</p>
           ) : error ? (
             // 0원으로 보이면 강사가 "이번 달 수업이 없었나" 하고 넘어간다.
             <p style={{ fontSize: TYPE.body, color: BAD }}>이번 달 급여를 불러오지 못했습니다 (코드 {error})</p>
@@ -18828,7 +18847,7 @@ function InstructorPayDetail({
       </header>
 
       <div className="pt-scroll min-h-0 flex-1 overflow-y-auto" style={{ padding: "12px 12px calc(env(safe-area-inset-bottom, 0px) + 24px)" }}>
-        {loading ? <p style={{ fontSize: TYPE.body, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
+        {loading ? <p style={{ fontSize: TYPE.body, color: SUB }}><LoadingWorm />불러오는 중…</p> : null}
         {!loading && error ? (
           <div style={{ padding: 14, borderRadius: 14, backgroundColor: CARD }}>
             <p style={{ fontSize: TYPE.body, color: BAD }}>급여를 불러오지 못했습니다 (코드 {error})</p>
@@ -19180,7 +19199,7 @@ function AttendanceCheck({
         ) : null}
       </div>
 
-      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
+      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p> : null}
       {!loading && loadError
         ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: BAD }}>회원권을 불러오지 못했습니다 (코드 {loadError}).</p>
         : null}
@@ -19991,7 +20010,7 @@ function PassIssue({
           </button>
         ) : null}
       </div>
-      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
+      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p> : null}
       {!loading && loadError
         ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: BAD }}>발급에 필요한 정보를 불러오지 못했습니다 (코드 {loadError}).</p>
         : null}
@@ -20754,7 +20773,7 @@ function InstructorHandoverScreen({
         <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>그만두는 강사</h2>
         <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>고르면 그 강사가 맡은 회원권이 모두 나옵니다.<MoreInfo>잔여가 남아 있고 만료되지 않은 것만입니다 — 끝난 회원권의 지난 수업료는 그대로 그 강사의 급여로 남습니다.</MoreInfo></div>
         {loading ? (
-          <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p>
+          <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p>
         ) : (
           <div className="mt-2 flex flex-wrap gap-1.5">
             {instructors.filter((item) => String(item?.status || "") === "active").map((item) => {
@@ -21654,7 +21673,7 @@ function InstructorAdmin({
       {locationDraft?.error ? <p className="mt-1.5" style={{ fontSize: TYPE.caption, color: BAD }}>{locationDraft.error}</p> : null}
       <LocationFilter locations={scopedLocations} counts={locationCounts} value={locationFilter} onChange={setLocationFilter} />
       <div className="mt-3">
-        {loading ? <p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
+        {loading ? <p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p> : null}
         {!loading && loadError
           ? <p style={{ fontSize: TYPE.caption, color: BAD }}>강사 목록을 불러오지 못했습니다 (코드 {loadError}).</p>
           : null}
@@ -22985,7 +23004,7 @@ function InstructorTotalSection({ organizationId, clientId, passes, nameOfInstru
         return (
           <div key={instructorId} className="mt-2" data-instructor-total={instructorId} style={{ padding: 10, borderRadius: 10, backgroundColor: CANVAS }}>
             <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK }}>{nameOfInstructor(instructorId)} 강사</p>
-            {!row ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
+            {!row ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p> : null}
             {row?.error ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: BAD }}>누적을 읽지 못했어요 (코드 {row.error})</p> : null}
             {row && !row.error ? row.found.map(({ id, sessions }) => {
               const editing = edit && edit.instructorId === instructorId && edit.clientId === id;
@@ -23488,7 +23507,7 @@ function ClientDetail({
         ) : null}
       </div>
 
-      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
+      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p> : null}
       {!loading && error ? (
         <div className="mt-3">
           <p style={{ fontSize: TYPE.caption, color: BAD }}>회원권을 불러오지 못했습니다 (코드 {error}).</p>
@@ -24056,7 +24075,7 @@ function ClientDirectory({
         </p>
       ) : null}
       <div className="mt-3">
-        {loading ? <p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
+        {loading ? <p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p> : null}
         {!loading && loadError ? <p style={{ fontSize: TYPE.caption, color: BAD }}>{loadError}</p> : null}
         {!loading && !loadError && clients.length === 0
           ? <p style={{ fontSize: TYPE.caption, color: SUB }}>등록된 회원이 없습니다. 등록을 눌러 첫 회원을 추가하세요.</p>
@@ -24493,7 +24512,7 @@ function ProductCatalog({ organization, currentUserId, store, onRetryOrganizatio
           style={{ borderRadius: 10, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }}>추가</button>
       </div>
       <div className="mt-3">
-        {loading ? <p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
+        {loading ? <p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p> : null}
         {!loading && loadError ? <p style={{ fontSize: TYPE.caption, color: BAD }}>{loadError}</p> : null}
         {!loading && !loadError && products.length === 0
           ? <p style={{ fontSize: TYPE.caption, color: SUB }}>등록된 상품이 없습니다. 추가를 눌러 첫 상품을 만드세요.</p>
@@ -25000,7 +25019,7 @@ function CenterMigration({
             : `양식의 "2. 회원권" 시트를 올립니다. 1차에서 만든 회원에 이름과 연락처로 붙습니다.`}
         </p>
 
-        {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
+        {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p> : null}
         {!loading && loadError ? (
           <div className="mt-3">
             <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: BAD }}>
@@ -25582,7 +25601,7 @@ function IssueReport({
       </section>
 
       {loading ? (
-        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p></section>
+        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p></section>
       ) : null}
 
       {!loading && loadError ? (
@@ -25775,7 +25794,7 @@ function TeacherPushSettingsView({ organizationId, call = fbTeacherPushSettings,
           </button>
         </div>
         <p className="mt-3 rounded-lg px-3 py-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: INK2, backgroundColor: CANVAS }}>
-          {state.loading ? <><LoadingRing size={14} className="mr-1.5" />설정을 불러오는 중…</>
+          {state.loading ? <><LoadingWorm />설정을 불러오는 중…</>
             : !state.enabled ? "꺼져 있어요. 알림은 앱 안 알림함에만 쌓여요."
             : !isNative ? "알림은 폰 앱에서 받아요. 이 설정은 폰에도 그대로 적용돼요."
             : state.devices > 0 ? "이 계정의 폰으로 알림이 가요."
@@ -25840,7 +25859,7 @@ function MemberNoticeAdmin({ organization, store = undefined, initialNotice = un
       setSaving(false);
     }
   };
-  if (loading) return <p className="text-xs" style={{ color: SUB }}><LoadingRing size={14} className="mr-1.5" />공지를 불러오는 중…</p>;
+  if (loading) return <p className="text-xs" style={{ color: SUB }}><LoadingWorm />공지를 불러오는 중…</p>;
   const refused = memberNoticeError(draft);
   return (
     <div className="space-y-3" data-member-notice-admin>
@@ -25986,7 +26005,7 @@ function MemberAppAdmin({
       </section>
 
       {loading ? (
-        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p></section>
+        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p></section>
       ) : null}
 
       {!loading && loadError ? (
@@ -26770,7 +26789,7 @@ function PayrollSummary({
       ) : null}
 
       {loading ? (
-        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p></section>
+        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p></section>
       ) : null}
 
       {!loading && loadError ? (
@@ -27207,7 +27226,7 @@ function ClientPhoneCheck({ organization, onList, onOpenClient, onRetryOrganizat
       </p>
 
       {state.stage === "loading" ? (
-        <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p>
+        <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p>
       ) : null}
 
       {state.stage === "failed" ? (
@@ -27412,7 +27431,7 @@ function ExpiryReportScreen({
         </div>
 
         {state.stage === "loading" ? (
-          <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p>
+          <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p>
         ) : null}
         {state.stage === "failed" ? (
           <p className="mt-3" style={{ fontSize: TYPE.caption, color: BAD }}>
@@ -27641,7 +27660,7 @@ function DuetUnmarkedReview({ organization, locationStore, instructorStore, onRe
       </h2>
       <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>최근 60일 확정된 듀엣 중 한 회원이 출석 · 노쇼 · 취소 없이 "예약" 으로 남은 수업입니다.<MoreInfo>차감은 맞게 나갔습니다. 여기서는 바꾸지 않습니다 — 담당 강사에게 확인해 주세요.</MoreInfo></div>
       {error ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: BAD }}>불러오지 못했어요 (코드 {error})</p> : null}
-      {!error && !rows ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
+      {!error && !rows ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p> : null}
       {!error && rows && rows.length === 0 ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>확인할 수업이 없습니다.</p> : null}
       {!error && rows && rows.length > 0 ? (
         <div className="mt-3">
@@ -27896,7 +27915,7 @@ export function OwnerMessageAdmin({ organization, noticeStore, onManage, onToast
     <section data-owner-message-admin style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }}>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>이사님 전달사항</h2>
       <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>강사 앱 · 웹 일정 탭 맨 위에 한 줄로 보입니다.<MoreInfo>비워 두면 아무것도 보이지 않습니다. 이사님(대표 계정)만 바꿀 수 있습니다.</MoreInfo></div>
-      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
+      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p> : null}
       {!loading && loadError ? (
         <div className="mt-3">
           <p role="alert" style={{ fontSize: TYPE.caption, color: BAD }}>불러오지 못했습니다 (코드 {loadError}).</p>
@@ -28139,7 +28158,7 @@ function NoticeCentre({
           : "다시 표시하지 않기를 누른 공지도 여기서 읽을 수 있습니다."}
       </p>
 
-      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
+      {loading ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p> : null}
       {!loading && loadError ? (
         <p role="alert" className="mt-3" style={{ fontSize: TYPE.caption, color: BAD }}>
           불러오지 못했습니다 (코드 {loadError}).
@@ -28380,7 +28399,7 @@ function LessonRecordParityAdmin({ organization, instructorStore, onLoad = listL
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>수업기록 서버 저장 · 비교</h2>
       <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>켜진 강사의 기기가 하루 한 번 “기기에 확정된 기록 수 · 서버에 올라간 수” 를 맞춰 남깁니다.<MoreInfo>차이는 보낼 줄이 다시 채웁니다.</MoreInfo></div>
       {state.error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{state.error}</p> : null}
-      {state.rows === null ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>읽는 중…</p> : null}
+      {state.rows === null ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />읽는 중…</p> : null}
       {state.rows && !state.rows.length && !state.error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>아직 비교한 기기가 없습니다.</p> : null}
       <div className="mt-2 space-y-1.5">
         {(state.rows || []).map((row) => {
@@ -28454,7 +28473,7 @@ function MemberSummaryAdmin({ organization, onLoad = listRecentMemberSummaries, 
       <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>기록이 서버에 쌓일 때마다 요약이 고쳐 쓰입니다.<MoreInfo>문장마다 근거 수업 날짜가 붙고, 근거가 맞지 않거나 진단 · 처방 말이 섞인 문장은 서버가 버립니다. 회원 AI 동의가 있는 회원만 만듭니다.</MoreInfo></div>
       {message ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }} data-member-summary-message>{message}</p> : null}
       {state.error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{state.error}</p> : null}
-      {state.rows === null ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>읽는 중…</p> : null}
+      {state.rows === null ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />읽는 중…</p> : null}
       {state.rows && !state.rows.length && !state.error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>아직 만든 요약이 없습니다.</p> : null}
       <div className="mt-2 space-y-1.5">
         {(state.rows || []).map((row) => {
@@ -28667,7 +28686,7 @@ function LessonRatingStatsAdmin({ organization, instructorStore, locationStore, 
       <BranchTabs groups={ratingGroups} selected={ratingBranch} onSelect={(id) => { setBranch(id); setOpen(""); }} countLabel={(group) => `${group.rows.length}명`} />
       {branches.errorCode && !branchOnly ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>강사 지점을 읽지 못해 지점별로 나누지 못했어요 (코드 {branches.errorCode})</p> : null}
       {state.error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{state.error}</p> : null}
-      {state.rows === null ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>읽는 중…</p> : null}
+      {state.rows === null ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />읽는 중…</p> : null}
       {state.rows && !state.rows.length && !state.error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>{month === "all" ? "아직 받은 평가가 없습니다." : "이 달에 받은 평가가 없습니다."}</p> : null}
       <div className="mt-3 space-y-2">
         {ratingShown.map((row) => {
@@ -28812,7 +28831,7 @@ function InstructorRecordBoard({ organization, instructorStore, clientStore, ini
       {state.error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{state.error}</p> : null}
       {state.notesError ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>회원에게 보낸 말을 읽지 못해 그 칸은 비어 있어요 (코드 {state.notesError})</p> : null}
       {state.namesError ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>강사 이름 · 회원 명부 일부를 읽지 못했어요 (코드 {state.namesError})</p> : null}
-      {state.rows === null ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>읽는 중…</p> : null}
+      {state.rows === null ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />읽는 중…</p> : null}
       {state.rows && !state.rows.length && !state.error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>이 달에 확정한 수업 · 보고가 없어요.</p> : null}
       {wide ? (
         <AggregateSplit wide detail={recordSelected ? <div className="space-y-2"><p className="font-bold" style={{ fontSize: TYPE.body, color: INK }}>{recordSelected.name || recordSelected.instructorId}</p>{recordCard(recordSelected)}</div> : null}>
@@ -28935,7 +28954,7 @@ function BeforeAfterShareBoard({ organization, instructorStore, clientStore, pas
       {state.error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{state.error}</p> : null}
       {state.namesError ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>회원 · 회원권 · 강사 명부 일부를 읽지 못해 숫자가 모자랄 수 있어요 (코드 {state.namesError})</p> : null}
       {state.truncated ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>카드가 너무 많아 일부만 셌어요 (코드 share_stats_truncated)</p> : null}
-      {state.rows === null ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>읽는 중…</p> : null}
+      {state.rows === null ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />읽는 중…</p> : null}
       {state.rows && !state.rows.length && !state.error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>담당 회원 · 보낸 카드가 없어요.</p> : null}
       <BranchTabs groups={shareGroups} selected={shareBranch} onSelect={(id) => { setBranch(id); setOpen(""); }} countLabel={(group) => `${group.rows.length}명`} />
       {state.rows && state.rows.length ? (
@@ -29546,7 +29565,7 @@ function FlowPtQueueScreen({
         <div style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>잔금을 받은 회원권을 고르고 받은 금액을 적어 주세요.<MoreInfo>회원권의 잔금이 그만큼 줄고, 이 잔금 글은 처리됨으로 넘어가요.</MoreInfo></div>
         <input value={balanceQuery} onChange={(event) => setBalanceQuery(event.target.value)} placeholder="회원 이름으로 찾기"
           className="h-10 w-full px-3" style={{ borderRadius: 8, border: `1px solid ${LINE}`, fontSize: TYPE.caption }} aria-label="잔금 회원권 찾기" />
-        {balancePasses === null ? <p style={{ fontSize: TYPE.caption, color: SUB }}>읽는 중…</p> : null}
+        {balancePasses === null ? <p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />읽는 중…</p> : null}
         {balancePasses && !candidates.length ? (
           <p style={{ fontSize: TYPE.caption, color: SUB }} data-flow-pt-balance-none>{query ? "그 이름으로 잔금이 남은 회원권이 없어요." : "이 글의 이름과 맞는 잔금 회원권이 없어요. 이름으로 찾아 주세요."}</p>
         ) : null}
@@ -29612,7 +29631,7 @@ function FlowPtQueueScreen({
         countLabel={(group) => `${group.rows.filter((row) => (row.state || "waiting") === "waiting" && !row.isBalance && !flowPtLeft(row)).length}건`} />
       {state.error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{state.error}</p> : null}
       {notice ? <p role="alert" className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{notice}</p> : null}
-      {state.rows === null ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>읽는 중…</p> : null}
+      {state.rows === null ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />읽는 중…</p> : null}
       {state.rows && !waiting.length && !balances.length && !state.error ? (
         <div className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }} data-flow-pt-empty>확인할 PT 등록이 없어요.<MoreInfo>처음이라면 대표 설정 → 앱 업데이트 · 운영 스위치 → "플로우 PT 발급 대기" 가 켜져 있는지 봐 주세요.</MoreInfo></div>
       ) : null}
@@ -29943,7 +29962,7 @@ function RenewalRadarScreen({ organization, instructorStore, clientStore, passSt
           강사 줄의 기록률({monthLabel})과 재등록률(최근 {RATE_WINDOW_DAYS}일)은 나란히 보는 참고 숫자예요. 대상이 적으면 크게 흔들리고, 같이 움직여도 그것이 원인이라고 단정할 수는 없어요.
         </p>
       ) : null}
-      {!view && !data.coreError ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>회원 · 회원권을 읽는 중…</p> : null}
+      {!view && !data.coreError ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />회원 · 회원권을 읽는 중…</p> : null}
       {view && !view.rows.length ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>곧 끝나는 회원권이 없어요.</p> : null}
       {view ? <BranchTabs groups={view.groups} selected={selectedBranch} onSelect={(id) => { setBranch(id); setOpen(""); }} countLabel={(group) => `${group.rows.reduce((sum, row) => sum + row.members.length, 0)}명`} /> : null}
       {wide ? (
@@ -30329,7 +30348,7 @@ function MySalesScreen({ organization, currentUserId, passStore, clientStore, in
         <b style={{ color: INK }}>내가 낸 매출만</b> 넣어요. FC · 대표도 같은 결제를 따로 넣고, 두 쪽이 같아야 확정돼요. 금액은 실제로 받은 현금가.
       </p>
       {error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{error}</p> : null}
-      {!view && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
+      {!view && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p> : null}
       {view ? (
         <>
           <SummaryTiles items={salesStatementTiles(view.statement)} />
@@ -30670,7 +30689,7 @@ function SalesBoardScreen({ organization, currentUserId, instructorStore, passSt
         </p>
       </details>
       {error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{error}</p> : null}
-      {!data && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
+      {!data && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p> : null}
       {data?.warning ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{data.warning}</p> : null}
       {notice ? <p className="mt-2 font-bold" style={{ fontSize: TYPE.caption, color: notice.tone === "good" ? GOOD : notice.tone === "bad" ? BAD : WARN }} data-sales-notice>{notice.text}</p> : null}
       {data ? (
@@ -30788,7 +30807,7 @@ function FcLessonSection({ organization, currentUserId, month, initialState = nu
       <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>이번 달 FC 수업 담당이에요</p>
       <MoreInfo>한 달 진행 + 캔슬 {FC_LESSON_MONTHLY_CAP}회까지 넣을 수 있어요. 매출 인센과 따로 정산돼요.</MoreInfo>
       {error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{error}</p> : null}
-      {!state && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
+      {!state && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p> : null}
       {view && fromSchedule.scheduled ? (
         <div className="mt-2 rounded-lg p-3" style={{ backgroundColor: fromSchedule.uncheckedPast ? WARN_S : CANVAS }} data-fc-from-schedule>
           <p className="font-bold tabular-nums" style={{ fontSize: TYPE.body, color: INK }}>
@@ -30869,7 +30888,7 @@ function FcLessonBoardSection({ organization, instructorId, month, currentUserId
     finally { setBusy(false); }
   };
   if (error) return <p className="mt-3" style={{ fontSize: TYPE.caption, color: WARN }}>{error}</p>;
-  if (!view) return <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}>FC 복지 수업 불러오는 중…</p>;
+  if (!view) return <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />FC 복지 수업 불러오는 중…</p>;
   if (!view.hasCounts) return view.designated ? <p className="mt-3" style={{ fontSize: TYPE.caption, color: FAINT }} data-fc-board-empty>FC 복지 수업 담당 · 아직 횟수 안 넣음</p> : null;
   const over = view.counts.done + view.counts.cancel > FC_LESSON_MONTHLY_CAP;
   return (
@@ -30937,7 +30956,7 @@ function FcDesignationEditor({ organization, month, teachers, locations, current
     <div className="mt-3 p-3" style={{ borderRadius: 10, backgroundColor: CANVAS }} data-fc-designation>
       <p className="font-bold" style={{ fontSize: TYPE.caption, color: INK }}>{ratingMonthLabel(month)} FC 복지 수업 담당 (지점마다 한 명)</p>
       <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB }}>정한 강사만 그 달 FC 수업 진행 · 캔슬 횟수를 넣을 수 있어요.</p>
-      {!loaded ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : (
+      {!loaded ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p> : (
         <div className="mt-2 space-y-1.5">
           {places.map((place) => (
             <label key={place.id} className="flex items-center gap-2" style={{ fontSize: TYPE.caption, color: INK2 }} data-fc-designate-branch={place.id}>
@@ -31030,7 +31049,7 @@ function FcLessonBoardScreen({ organization, currentUserId, instructorStore, ini
       <FcMonthNav month={month} setMonth={setMonth} />
       <MoreInfo>지점마다 담당 강사 한 명이 진행 · 캔슬 횟수를 넣고, 여기서 확정하면 급여의 "FC 복지 수업료" 로 들어가요.</MoreInfo>
       {error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: WARN }}>{error}</p> : null}
-      {!data && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p> : null}
+      {!data && !error ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p> : null}
       {data && ownerView ? <FcDesignationEditor key={month} organization={organization} month={month} teachers={data.teachers} locations={data.locations} currentUserId={currentUserId} initialState={initialState?.designation || null} /> : null}
       {data ? (
         <div className="mt-3 space-y-2">
@@ -31131,7 +31150,7 @@ function MemberCancelAdmin({ organization, instructorStore, onLoadConfig, onSave
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }} data-member-cancel-admin>
       <h2 style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>회원 앱 수업 취소</h2>
       <div className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>켜진 강사의 수업은 회원이 시작 24시간 전까지 앱에서 직접 취소합니다.<MoreInfo>회원권 횟수는 차감하지 않습니다. 강사 한 명씩 켜세요 — 그 강사의 일정 동기화가 켜져 있어야 적용됩니다.</MoreInfo></div>
-      {!draft ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>지금 값을 읽는 중…</p> : (
+      {!draft ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />지금 값을 읽는 중…</p> : (
         <>
           <div className="mt-3 flex gap-2">
             {[["off", "끔"], ["listed", "고른 강사만"], ["all", "전체"]].map(([value, label]) => (
@@ -31182,7 +31201,7 @@ function MemberCancelAdmin({ organization, instructorStore, onLoadConfig, onSave
           </div>
         </div>
         {grantError ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: BAD }}>{grantError}</p>
-          : grants === null ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>읽는 중…</p>
+          : grants === null ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />읽는 중…</p>
           : summary.length === 0 ? <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}>이 달에는 추가 부여가 없습니다.</p>
           : (
             <div className="mt-2 space-y-1">
@@ -31545,7 +31564,7 @@ function InstructorScopeAdmin({
         </p>
 
         {check.stage === "loading" ? (
-          <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p>
+          <p className="mt-3" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p>
         ) : null}
 
         {check.stage === "failed" ? (
@@ -32090,7 +32109,7 @@ function AuditLog({
       </section>
 
       {loading ? (
-        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p></section>
+        <section style={sectionStyle}><p style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p></section>
       ) : null}
 
       {!loading && loadError ? (
@@ -33146,7 +33165,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
                 <section style={sectionStyle}>
                   <p style={{ fontSize: TYPE.caption, color: SUB }}>{monthLabel(`${reportMonth}-01`)}</p>
                   {payLoading ? (
-                    <p className="mt-1" style={{ fontSize: TYPE.title, fontWeight: 600, color: SUB }}><LoadingRing size={15} className="mr-1.5" />불러오는 중…</p>
+                    <p className="mt-1" style={{ fontSize: TYPE.title, fontWeight: 600, color: SUB }}><LoadingWorm />불러오는 중…</p>
                   ) : payError ? (
                     /* 0건으로 보이면 "이번 달 수업이 없었나" 하고 넘어간다. */
                     <p className="mt-1" style={{ fontSize: TYPE.body, fontWeight: 600, color: BAD }}>불러오지 못했습니다 (코드 {payError})</p>

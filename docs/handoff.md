@@ -14,6 +14,14 @@
 - `src/features/schedule/week-swipe.js` `weekSwipeStep` — 가로 90px 이상, 세로보다 1.8배 이상 가로, 0.9초 안이면 왼쪽=다음 주 · 오른쪽=지난주. 시간표(`data-week-swipe`)의 터치로만 판정한다. 시간표는 가로 스크롤이 없어 겹치지 않는다.
 - 테스트: `tests/schedule/week-swipe.test.js`, `tests/ui/loading-ring.test.js` 갱신.
 
+## 2026-12-06 — #375 · #376 병합 · release/1-1-69 준비 완료
+
+- 대표 "다 병합해 주고 빌드까지 준비, 69로": #375(로딩 동그라미 CSS 분리) → #376(회원 탭 정리 · 비포애프터 실패 안내 삭제) 병합, main `a1d7d28`.
+- **release/1-1-69** (`e774241`): release/1-1-68 + main a1d7d28, 강사 1.1.69 · versionCode 92 · 허용 브랜치 추가. 보니따는 1.1.11 그대로(회원 앱 변경 없음).
+  test:android-release · build(test:node 4231) · build:member · cap sync android/ios · validate_release_source.py · gradlew assembleDebug(19.9MB) 통과.
+  cap sync 생성 파일은 커밋 안 함. release/1-1-68 은 손대지 않음(1.1.68 은 Codemagic 테스트 실패로 멈췄던 것 -- 그 고침이 #375).
+- **웹 배포는 안 함**(지시 없음). 남은 일(대표): Codemagic 에서 release/1-1-69 로 강사 Android · iOS 빌드 → 스토어 업로드, 웹 배포 여부.
+
 ## 2026-12-06 — 회원권 칸 없앰 · 시작 화면 동그라미 작게 · 비포애프터 storage/unauthorized 조사 (PR 대기, #375 위)
 
 대표: "남은 수강권 칸이 눈 아프다, 회원 탭에 이미 보이니 없애줘", "맨 앞 로딩 동그라미 너무 크고 이질적, 더보기 동그라미처럼 작게".

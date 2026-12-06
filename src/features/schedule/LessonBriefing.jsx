@@ -34,7 +34,14 @@ const TONE = {
   next: () => ({ color: BRAND_D, backgroundColor: TINT }),
   plain: () => ({ color: INK, backgroundColor: CANVAS }),
 };
+/* 빈 말은 칩으로 강조하지 않는다 (2026-12-06 대표 "회원 탭 직관성"): "다음 확인 없음" 이 진한 분홍 칩으로 서서
+   내용 없는 칸이 화면에서 가장 눈에 띄었다. 이런 말은 옅은 글자 한 줄로. */
+const EMPTY_PHRASE = /^(?:특이사항 없음|다음 확인 없음|기록 없음|없음|-)$/;
+export const isEmptyBriefingText = (text) => EMPTY_PHRASE.test(String(text || "").trim());
 export function WordChips({ text, tone = "plain", size = TYPE.title }) {
+  if (!String(text || "").trim() || isEmptyBriefingText(text)) {
+    return <span className="inline-block pt-1" data-briefing-words="empty" style={{ fontSize: TYPE.body, fontWeight: 600, color: SUB }}>{String(text || "").trim() || "없음"}</span>;
+  }
   const words = briefingWords(text);
   const style = (TONE[tone] || TONE.plain)();
   return (

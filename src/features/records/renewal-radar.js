@@ -198,7 +198,7 @@ export function recordRateLabel(activity, known = true) {
   const attended = Number(activity?.attended) || 0;
   const recorded = Number(activity?.recorded) || 0;
   if (!activity) return { label: "기록률 — 폰 앱 보고 없음", code: "no_device_report", rate: null };
-  if (!attended) return { label: "기록률 — 출석 처리한 수업 없음", code: "no_attended_lessons", rate: null };
+  if (!attended) return { label: "기록률 — 앱에서 출석 처리한 수업이 없어 셀 수 없음", code: "no_attended_lessons", rate: null };
   const rate = Math.min(1, recorded / attended);
   return { label: `기록 ${Math.round(rate * 100)}% (${recorded}/${attended})`, code: "record_rate", rate };
 }

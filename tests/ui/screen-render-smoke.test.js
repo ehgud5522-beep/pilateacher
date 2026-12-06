@@ -1895,7 +1895,7 @@ test("the member detail says how many sessions are left, and each pass in one li
   /* 1차 20 · 2차 30 다 씀, 3차 30+서비스 2 중 18 남음, 이관 기록 74 − 64 = 10 회. */
   assert.match(journey, /이번 회원권 · 3번째 등록/);
   assert.match(journey, /data-pass-remaining="[^"]*"><span[^>]*>18<\/span><span[^>]*>회 남음/, "남은 횟수가 크게");
-  assert.match(journey, /data-pass-cells="32"/, "40회 이하는 한 회 = 한 칸");
+  assert.doesNotMatch(journey, /data-pass-cells/, "칸 · 막대는 없다 -- 숫자만 (2026-12-06 대표)");
   assert.match(journey, /aria-label="32회 중 14회 사용, 18회 남음"/);
   assert.match(journey, /사용 14회/);
   assert.match(journey, /전체 32회/);

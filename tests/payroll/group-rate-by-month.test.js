@@ -55,3 +55,18 @@ test("the editor offers 'from last month' when the rate changes", async () => {
   assert.match(app, /data-rate-month/);
   assert.match(app, /effectiveMonth: draft\.rateMonth/);
 });
+
+/* 2026-12-06 지은 매니저 11월 대방점: 12월에 풀방금액을 처음 넣은 강사는 11월이 0원으로 잡혀 서버가 저장을 거절했고,
+   화면은 지금 금액(3만 원)을 보여 줬다. 처음 넣은 금액은 "바꿈" 이 아니다 -- 그 달에도 그 금액, 화면과 서버가 같은 값. */
+test("a rate entered for the first time after the month counts for that month too", () => {
+  const first = [raise(null, 30000, "2026-12-03T02:00:00Z")];
+  assert.equal(rateBeforeChangeAfter(first, "2026-11"), 30000);
+  assert.equal(groupFullRateForMonth({ month: "2026-11", history: first, currentRate: 30000 }), 30000);
+  assert.equal(groupFullRateForMonth({ month: "2026-11", history: [raise(0, 30000, "2026-12-03T02:00:00Z")], currentRate: 30000 }), 30000);
+  // 첫 입력 뒤 다시 바꾼 것은 그대로 말일 기준: 12월에 처음 3.0, 1월에 3.2 → 11월 · 12월 3.0.
+  const later = [raise(null, 30000, "2026-12-03T02:00:00Z"), raise(30000, 32000, "2027-01-02T00:00:00Z")];
+  assert.equal(groupFullRateForMonth({ month: "2026-11", history: later, currentRate: 32000 }), 30000);
+  assert.equal(groupFullRateForMonth({ month: "2026-12", history: later, currentRate: 32000 }), 30000);
+  // 진짜로 바뀐 것은 전처럼 바뀌기 전 금액.
+  assert.equal(groupFullRateForMonth({ month: "2026-11", history: [raise(30000, 33000, "2026-12-01T01:00:00Z")], currentRate: 33000 }), 30000);
+});

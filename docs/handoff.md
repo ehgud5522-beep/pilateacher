@@ -7,6 +7,13 @@
   진짜 바뀐 금액(3.0→3.1)은 그대로 말일 기준. 매니저가 이미 한 우회("지난달부터 적용" 으로 다시 저장)와 부딪히지 않는다(그 기록은 11월 적용).
 - 확인: test:node 4232 · Functions 509 통과, 새 테스트(group-rate-by-month). 배포: Functions `manageGroupPayroll` 만 (`--config firebase.ai-gateway.json`). 화면 · 규칙 변경 없음.
 
+## 2026-12-06 — 핫핑크 지렁이 로딩 · 일정 옆으로 밀면 주 넘김
+
+- 대표: "앱에서 로딩창 안바뀜 지렁이가 옆으로 가는 로딩으로 핫핑크색으로", "일정탭에서 스케줄 옆으로 길게 드래그하면 그다음주 전주로".
+- `src/features/ui/LoadingWorm.jsx` + `loading-ring.css` 의 `pt-worm` — 핫핑크 토막이 늘었다 줄며 옆으로 기어간다. 시작 화면, "불러오는 · 읽는 중…" 글자 전부(App, 그룹 급여, 임원 급여, 차감 달력, 셸 일정), 사진 불러오기 창에 들어갔다. 글자 옆 작은 동그라미(LoadingRing mr-1.5)도 지렁이로 바뀜. LoadingRing 자체는 버튼 안 등에 남아 있다.
+- `src/features/schedule/week-swipe.js` `weekSwipeStep` — 가로 90px 이상, 세로보다 1.8배 이상 가로, 0.9초 안이면 왼쪽=다음 주 · 오른쪽=지난주. 시간표(`data-week-swipe`)의 터치로만 판정한다. 시간표는 가로 스크롤이 없어 겹치지 않는다.
+- 테스트: `tests/schedule/week-swipe.test.js`, `tests/ui/loading-ring.test.js` 갱신.
+
 ## 2026-12-06 — 회원권 칸 없앰 · 시작 화면 동그라미 작게 · 비포애프터 storage/unauthorized 조사 (PR 대기, #375 위)
 
 대표: "남은 수강권 칸이 눈 아프다, 회원 탭에 이미 보이니 없애줘", "맨 앞 로딩 동그라미 너무 크고 이질적, 더보기 동그라미처럼 작게".

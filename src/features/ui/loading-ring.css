@@ -24,3 +24,18 @@
   .pt-ring-spin { animation-duration: 2.8s; }
   .pt-ring-arc, .pt-ring-gauge .pt-ring-arc { animation: none; stroke-dashoffset: 30; }
 }
+
+/* ── 지렁이 로딩 (2026-12-06 대표 "지렁이가 옆으로 가는 로딩, 핫핑크") ── LoadingWorm.jsx.
+   토막이 늘었다 줄며(scaleX) 옆으로 기어간다. transform 만 쓴다. */
+@keyframes pt-worm-crawl {
+  0% { transform: translateX(-100%) scaleX(0.5); }
+  45% { transform: translateX(60%) scaleX(1.35); }
+  100% { transform: translateX(270%) scaleX(0.5); }
+}
+.pt-worm { display: block; position: relative; height: 4px; max-width: 100%; margin: 4px 0 8px; border-radius: 999px; overflow: hidden; background: rgba(255, 31, 142, 0.14); }
+.pt-worm-bar { position: absolute; top: 0; bottom: 0; left: 0; width: 36%; border-radius: 999px; transform-origin: left center;
+  background: linear-gradient(90deg, #FF6BB5 0%, #FF1F8E 60%, #F0007A 100%); box-shadow: 0 0 6px rgba(255, 31, 142, 0.55);
+  animation: pt-worm-crawl 1.3s cubic-bezier(.45, 0, .35, 1) infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .pt-worm-bar { animation-duration: 2.6s; }
+}

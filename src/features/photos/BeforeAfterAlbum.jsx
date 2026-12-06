@@ -1,7 +1,6 @@
 import { captureShareCard } from './share-card-payload.js';
 import { sharingMessage, logSharingFailure } from './sharing-errors.js';
 import TeacherPhotoSharing from './TeacherPhotoSharing.jsx';
-import { photoFailureLabel } from '../backup/photo-errors.js';
 import { useEffect, useRef, useState } from 'react';
 import { ALBUM_PARTS, ALBUM_VIEWS, DEFAULT_EDIT, albumGroup, albumLabel as photoLabel, albumPhotos, chronologicalPair, exifDate, ghostCandidate, photoKey, suggestPair } from './album-model.js';
 import { memberAppName, shareBadge, shareBlocker, shareState as normalShareState } from './share-readiness.js';
@@ -202,7 +201,7 @@ function UnlinkedPhotos({ entries, ownerView, members, onAssign, onExclude, busy
     </li>)}</ul>}
   </section>;
 }
-export default function BeforeAfterAlbum({ accountId, members, photos, selectedId, onSelect, onImport, onPatch, onDelete, hub, onExport, backupStatus, onRetry, onAnalyze, sharingApi, organizationId, markup, drawMarks, detectPose, onAlignLog, capture, unlinked = [], unlinkedOwnerView = false, onAssignUnlinked, onExcludeUnlinked }) {
+export default function BeforeAfterAlbum({ accountId, members, photos, selectedId, onSelect, onImport, onPatch, onDelete, hub, onExport, backupStatus: _backupStatus, onRetry: _onRetry, onAnalyze, sharingApi, organizationId, markup, drawMarks, detectPose, onAlignLog, capture, unlinked = [], unlinkedOwnerView = false, onAssignUnlinked, onExcludeUnlinked }) {
   const [markupPhoto, setMarkupPhoto] = useState(null);
   const cancelEditRef = useRef(() => {});
   const [sharing, setSharing] = useState(null), [sharingEnabled, setSharingEnabled] = useState(false);
@@ -362,12 +361,8 @@ export default function BeforeAfterAlbum({ accountId, members, photos, selectedI
     <input ref={picker} hidden type="file" accept="image/*" multiple onChange={(e) => { const files = [...e.target.files]; e.target.value = ''; if (files.length) importFiles(files); }} />
     {!comparing && <header ref={headerRef} className="ba-header">{member && <Button className="ba-icon" aria-label="회원 목록으로" onClick={() => onSelect(null)}><ArrowLeft size={22} /></Button>}<div>{member && <span className="ba-eyebrow">비포애프터</span>}<h1>{member ? member.name : '비포애프터'}</h1><p>{member ? `최근 촬영 ${all[0]?.date || '없음'} · ${all.length}장` : '회원의 변화를 사진으로 기록하세요.'}{member && badge && <span className={`ba-ready is-${badge.tone}`}>{badge.label}</span>}</p></div><Button className="ba-icon ba-primary" aria-label="사진 추가" disabled={busy || !!draft} onClick={() => picker.current.click()}><ImagePlus size={16} aria-hidden="true" />사진 추가</Button></header>}
     {message && !comparing && <p role="status" className="ba-notice">{message}</p>}
-    {(backupStatus?.state === 'error' || backupStatus?.photoFailures?.length > 0) && <div className="ba-sync" role="status"><div>
-      <p>이번 처리 성공 {backupStatus.processedPhotos || 0}장 · 실패 {backupStatus.photoFailures?.length || 0}장 · 기기 사진은 유지됩니다.</p>
-      {(backupStatus.photoFailures || []).map((failure, index) => <p key={index}>사진 {failure.photoIdPrefix || '식별 불가'} · {photoFailureLabel(failure)} · {failure.stage}</p>)}
-      {backupStatus.batchFailure && <p>백업 기록 저장 · {photoFailureLabel(backupStatus.batchFailure)}</p>}
-      {!backupStatus.photoFailures?.length && !backupStatus.batchFailure && <p>실패 원인 확인 필요 (unknown)</p>}
-    </div><Button onClick={onRetry}>다시 시도</Button></div>}
+    {/* 사진 백업 실패 안내 띠는 뺐다 (2026-12-06 대표 "실패 안내만 없애 줘"). 원인 코드는 백업 상태(cloudBackupStatus.photoFailures)와
+       대기열에 그대로 남는다 -- 화면에서만 뺀 것. 다시 켜려면 이 자리에 ba-sync 띠를 되돌린다(git 이력). */}
     {draft?.kind === 'import' && <section className="ba-panel"><h2>사진 {draft.items.length}장 등록</h2><input aria-label="등록할 회원 검색" placeholder="회원 이름 검색" value={query} onChange={(e) => setQuery(e.target.value)} /><select aria-label="등록할 회원" value={draft.memberId} disabled={busy} onChange={(e) => persist({ ...draft, memberId: e.target.value }).catch(() => setMessage('임시 저장 실패'))}><option value="">회원을 선택하세요</option>{members.filter((m) => m.id === draft.memberId || m.name?.includes(query)).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select>
       {draft.items.map((item, i) => <div className="ba-toolbar ba-import-row" key={`${item.hash}_${i}`}><ImportPreview item={item} /><span>사진 {i + 1}{item.dateSource === 'fallback' ? ' · 촬영일 확인 필요' : ''}</span><input aria-label={`사진 ${i + 1} 촬영 날짜`} type="date" value={item.date} disabled={busy} onChange={(e) => persist({ ...draft, items: draft.items.map((x, n) => n === i ? { ...x, date: e.target.value } : x) }).catch(() => setMessage('임시 저장 실패'))} /><select aria-label={`사진 ${i + 1} 방향`} value={item.view} disabled={busy} onChange={(e) => persist({ ...draft, items: draft.items.map((x, n) => n === i ? { ...x, view: e.target.value } : x) }).catch(() => setMessage('임시 저장 실패'))}>{ALBUM_VIEWS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         {/* 방향이 "기타" 면 어느 부위인지 물어본다. 정하지 않아도 저장된다. */}

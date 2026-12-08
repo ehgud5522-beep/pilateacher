@@ -487,10 +487,10 @@ import { weekSwipeStep } from "./features/schedule/week-swipe.js";
 import { FIRST_LOAD_MAX_MS, rosterFirstLoading, scheduleFirstLoading } from "./features/schedule/first-load.js";
 import LoadingWorm from "./features/ui/LoadingWorm.jsx";
 import { AI_SUMMARY_STATE, memberAiSummaryView } from "./features/lesson-record/member-ai-summary-view.js";
-import { lastLessonTimeOf, recentMembers, registerSummaryLine, suggestLessonKind } from "./features/schedule/register-view.js";
+import { lastLessonTimeOf, recentMembers, registerClashState, registerSummaryLine, suggestLessonKind } from "./features/schedule/register-view.js";
 import { ATTENDANCE, LESSON_STAGE, confirmBarView, doneTitle, effectiveNoshowFee, effectiveStatus, expirySuffix, expiryView, initialStage, nextConfirmStep, nextWeekLabel, remainingIsLow } from "./features/schedule/lesson-manage-view.js";
 import { writeMemberCareNotes, writeMemberDataConsent } from "./data/repositories/member-consent-repository.js";
-import { MEMBER_AI_CONSENT_VERSION, MEMBER_DATA_CONSENT_CONFIRM, MEMBER_DATA_CONSENT_SECTIONS, MEMBER_DATA_CONSENT_TITLE, memberDataConsentGranted, memberDataConsentState } from "./features/consent/member-data-consent.js";
+import { MEMBER_AI_CONSENT_VERSION } from "./features/consent/member-data-consent.js";
 import { compareRecordSets, parityState } from "./features/lesson-record/record-parity.js";
 import { mergeServerNotes } from "./features/lesson-record/server-notes.js";
 import DeductionCalendar, { MemberDeductionBoard } from "./features/members/DeductionCalendar.jsx";
@@ -745,31 +745,12 @@ const duetPartnerOf = (member) => (member?.duetWith
   ? { id: String(member.duetWith), name: String(member.duetWithName || "듀엣 상대") }
   : null);
 
-async function ensureMemberAIConsent(memberId, operation, { prompt = true, forceRemote = false } = {}) {
+/* 회원 동의는 묻지 않는다 (2026-12-08 대표 "회원 동의받기 기능 아예 없애줘 -- 기록만으로 정리"). 서버(policy.js)도
+   같은 날 동의 문서를 보지 않게 바뀌었다. 부르는 쪽 모양은 그대로 둔다 -- 회원 · 로그인만 본다. */
+async function ensureMemberAIConsent(memberId, _operation, _options = {}) {
   if (!memberId) return { ok: false, message: "AI 처리를 적용할 회원을 먼저 선택해 주세요." };
-  const accountId = fbCurrentUserId();
-  if (!accountId) return { ok: false, message: "AI 기능을 사용하려면 다시 로그인해 주세요." };
-  const cacheKey = aiConsentCacheId(memberId, accountId);
-  const cached = readAIConsentCache()[cacheKey];
-  if (!forceRemote && AI_CONSENT_SESSION_CHECKS.has(cacheKey) && aiConsentAllows(cached, operation)) return { ok: true, cached: true };
-  try {
-    const current = await fbLoadAIConsent(memberId);
-    if (fbCurrentUserId() !== accountId) return { ok: false, message: "로그인 상태가 변경되었습니다. 다시 시도해 주세요." };
-    if (aiConsentAllows(current, operation)) { cacheMemberAIConsent(memberId, current, accountId); return { ok: true, newlyGranted: false }; }
-    invalidateMemberAIConsent(memberId, accountId);
-    if (!prompt) return { ok: false, code: "consent_required", message: "AI 수업기록 이용 동의가 필요합니다." };
-    const accepted = typeof window !== "undefined" && window.confirm(AI_CONSENT_PROMPT);
-    if (!accepted) return { ok: false, message: "회원의 AI 처리 동의를 확인한 뒤 다시 시도해 주세요." };
-    await grantMemberAIConsent(memberId, AI_CONSENT_SCOPES, accountId);
-    return { ok: true, newlyGranted: true };
-  } catch (error) {
-    return {
-      ok: false,
-      message: error?.code === "auth/unauthenticated"
-        ? "AI 기능을 사용하려면 다시 로그인해 주세요."
-        : "AI 처리 동의를 저장하지 못했습니다. 네트워크를 확인한 뒤 다시 시도해 주세요.",
-    };
-  }
+  if (!fbCurrentUserId()) return { ok: false, message: "AI 기능을 사용하려면 다시 로그인해 주세요." };
+  return { ok: true, newlyGranted: false };
 }
 
 const aiFailureMessage = (error, fallback = "AI 결과를 불러오지 못했습니다.") => {
@@ -4899,10 +4880,16 @@ function ScheduleForm({ fcManagerOn = false, onFcChecked = null, onRepeatNextWee
   const myStart = minOf(f.start), myEnd = myStart + (Number(f.dur) || 50);
   /* 출석이 전부 취소된 수업(회원 앱 취소 포함)은 그 시간을 막지 않는다 (2026-11-07) -- 빈 시간에 다른
      회원을 넣을 때 "겹쳐서 등록됩니다" 를 띄우지 않는다. */
-  const clashes = (schedule || []).filter((s) => s?.date === f.date && s.id !== draft.id && !freesSlot(s)).filter((s) => {
+  const clashes = (schedule || []).filter((s) => s?.date === f.date && s.id !== draft.id && !s.deletedAt && !freesSlot(s)).filter((s) => {
     const a = minOf(s.start), b = minOf(s.end) || a + 50;
     return myStart < b && a < myEnd;
   });
+  /* 겹침 (2026-12-08 대표 "회원 위에 수업이 겹쳐서 예약이 됨"): 같은 회원은 막고, 다른 일정과 겹치면 한 번 더 묻는다 (register-view.js). */
+  const timeChanged = !draft.id || f.date !== draft.date || f.start !== draft.start || (Number(f.dur) || 50) !== (minOf(draft.end) - minOf(draft.start) || 50);
+  const clashState = registerClashState({ clashes, memberIds: isMemberLesson ? chosenIds : [], isNew: !draft.id, timeChanged });
+  const clashKey = `${f.date}|${f.start}|${f.dur}|${chosenIds.join(",")}`;
+  const [clashConfirmedKey, setClashConfirmedKey] = useState("");
+  const clashNeedsPress = clashState.needsConfirm && clashConfirmedKey !== clashKey;
   /* 그룹 인원은 비워도 기본 8명으로 저장한다 — 빈 칸 때문에 등록 버튼이 막히면 안 된다 */
   const fcManagerPicked = kind === "solo" && memberIds[0] === FC_MANAGER_MEMBER_ID;
   /* 월 8회 (fc-lessons.mjs 상한과 같다) -- 날짜가 든 달, 지금 고치는 수업은 빼고 센다. */
@@ -4910,7 +4897,7 @@ function ScheduleForm({ fcManagerOn = false, onFcChecked = null, onRepeatNextWee
   /* FC매니저 수업은 개인 수업 한 칸에만 -- 듀엣 · 관리 수업으로 바꾸면 다시 고르게 한다. */
   const fcManagerMisplaced = !fcManagerPicked && isMemberLesson && chosenIds.includes(FC_MANAGER_MEMBER_ID);
   const ready = !!f.date && !!f.start && (!isMemberLesson || (chosenIds.length === neededSlots && !unresolved && !duplicateChoice))
-    && noRest.length === 0 && !fcManagerMisplaced && !(fcManagerPicked && fcMonth.full);
+    && noRest.length === 0 && !fcManagerMisplaced && !(fcManagerPicked && fcMonth.full) && !clashState.sameMember;
   const [repeatNotice, setRepeatNotice] = useState(null);
   const repeatDateLabel = draft?.date ? (() => { const next = addDaysISO(draft.date, 7); return `${next.slice(5).replace("-", ".")}(${dow(next)}) ${draft.start || ""}`.trim(); })() : "";
   const tryRepeatNextWeek = () => {
@@ -5138,6 +5125,12 @@ function ScheduleForm({ fcManagerOn = false, onFcChecked = null, onRepeatNextWee
     setMemberNames(names);
   };
   /* override: FC매니저 수업 [진행] · [캔슬] 을 누르면 그 값으로 바로 저장한다 (버튼 onClick 의 이벤트는 무시). */
+  /* 등록 버튼. 다른 일정과 겹치면 첫 누름은 묻기만 한다 -- 문구가 바뀌고, 한 번 더 누르면 저장. 같은 회원은 버튼이 꺼져 있다. */
+  const pressSubmit = () => {
+    if (clashState.sameMember) return;
+    if (clashNeedsPress) { setClashConfirmedKey(clashKey); return; }
+    submit();
+  };
   const submit = (override = null) => {
     const fcOverride = override && typeof override === "object" && Object.prototype.hasOwnProperty.call(override, "fcStatus") ? override : null;
     const previous = attendeesOf(draft);
@@ -5257,8 +5250,11 @@ function ScheduleForm({ fcManagerOn = false, onFcChecked = null, onRepeatNextWee
             : ambiguousName ? { tone: BAD, text: `‘${ambiguousName}’ 동명이인이 있습니다. 회원 상세에서 대상을 확인해 주세요.` }
               : duplicateChoice ? { tone: BAD, text: "듀엣 회원은 서로 달라야 합니다." }
                 : unresolved && memberNames.some((n) => n?.trim()) ? { tone: BAD, text: "등록된 회원 이름과 정확히 일치해야 합니다." }
-                  : clashes.length ? { tone: WARN, text: "같은 시간에 다른 일정이 있습니다. 겹쳐서 등록됩니다." }
-                    : null;
+                  : clashState.sameMember ? { tone: BAD, text: `이 회원은 ${clashState.sameMember.start || ""}~${clashState.sameMember.end || ""}에 이미 수업이 있어요. 시간을 바꿔 주세요.` }
+                    : clashState.needsConfirm ? { tone: WARN, text: clashNeedsPress
+                      ? `같은 시간에 다른 일정이 ${clashes.length}건 있어요. 그래도 겹쳐서 등록하려면 아래 버튼을 눌러 주세요.`
+                      : `같은 시간에 다른 일정이 ${clashes.length}건 있어요. 한 번 더 누르면 겹쳐서 등록합니다.` }
+                      : null;
           const summary = registerSummaryLine({
             date: f.date, start: f.start, end: addMin(f.start, Number(f.dur) || 50), dayOfWeek: dow,
             names: isMemberLesson ? memberNames.slice(0, neededSlots) : [], needsMember: isMemberLesson,
@@ -5453,10 +5449,10 @@ function ScheduleForm({ fcManagerOn = false, onFcChecked = null, onRepeatNextWee
               <div data-register-bar className={sticky ? "sticky bottom-0 z-10 -mx-4 px-4 pb-1 pt-3" : "pt-1"}
                 style={sticky ? { backgroundColor: CARD, borderTop: `1px solid ${LINE}`, boxShadow: "0 -12px 20px -16px rgba(28,36,51,.3)" } : undefined}>
                 {warning ? <p key={warning.text} role="status" className="lm-fade-up mb-2 rounded-xl px-3 py-2 text-xs font-bold leading-relaxed" style={{ color: warning.tone, backgroundColor: warning.tone === BAD ? BAD_S : WARN_S }}>{warning.text}</p> : null}
-                <button type="button" data-register-submit onClick={submit} disabled={!ready}
+                <button type="button" data-register-submit onClick={pressSubmit} disabled={!ready}
                   className="lm-cta flex min-h-14 w-full items-center justify-center rounded-2xl text-white disabled:opacity-40"
                   style={{ fontSize: TYPE.title, fontWeight: 700, backgroundColor: PRIMARY }}>
-                  {draft.id ? "수정 저장" : "등록하기"}
+                  {clashNeedsPress ? "겹치는 일정 확인" : clashState.needsConfirm ? (draft.id ? "겹쳐도 수정 저장" : "겹쳐도 등록하기") : draft.id ? "수정 저장" : "등록하기"}
                 </button>
                 <p key={summary} data-register-summary className="lm-fade-up mt-1.5 text-center tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>{summary}</p>
               </div>
@@ -8056,39 +8052,35 @@ function PassCard({ card, onEdit, sessionUpWindow = null }) {
    사진 · 분석 기록은 그대로이고, 비포애프터 탭과 "기록" 화면에서 계속 쓴다. */
 const MEMBER_DETAIL_BODY_CARD = false;
 
-/* 회원 단위 수업기록 서버 보관 · AI 처리 동의 (설계 결정 4). 서버 저장 · AI 요약 스위치가 켜진 계정에서만 보인다.
-   강사가 회원에게 문구를 보여 주고 동의를 받은 뒤 확인을 눌러 기록한다. 동의가 없으면 그 회원 기록은 기기에만 남는다. */
+/* 회원 단위 동의 카드는 2026-12-08 에 걷어냈다 (대표 "회원 동의받기 기능 아예 없애줘 -- 기록만으로 정리").
+   센터 회원 기록은 스위치가 켜진 계정이면 서버에 저장되고 요약된다. 예전에 저장된 aiConsent 칸은 지우지 않는다. */
 /* ── 회원 상세 AI 요약 (2026-11-17 대표 승인) ──────────────────────────────────────────
    서버 회원 요약(설계 2단계)을 회원 상세 위쪽에 크게. 세 칸은 수업 관리 브리핑과 같다 (member-ai-summary-view.js).
    보이는 조건은 동의 카드와 같다 (서버 저장 · AI 요약 스위치가 켜진 계정, 센터 회원). 동의 카드는 이 카드 안으로
    들어왔다 -- 따로 두면 같은 동의를 두 번 말한다. 동의가 없으면 그 자리에 동의 받기가 선다.
    문장마다 근거 날짜, 누르면 그날 기록이 그 자리에 열린다. 화면 이름에 "AI" 를 쓰는 것은 여기뿐이다 (대표 결정) --
    수업 관리 브리핑은 그대로 "AI" 를 쓰지 않는다. */
-/* 동의가 없을 때 (2026-12-06 대표 "회원 탭 직관성"): 큰 보라 카드가 회원권 위를 차지했다 -- 회원을 열면 회원 정보보다
-   "동의 없음" 이 먼저 보였다. 이제 동의 전에는 slot="bottom" 자리(다음 수업 준비 아래)에 한 줄만 서고, 맨 위(slot="top")에는
-   아무것도 없다. 동의하면 요약 카드가 원래 자리(top)로 간다. 독려 알림창이 이미 동의를 말한다. */
+/* 2026-12-08: 동의 단계가 없어져 요약 카드는 맨 위(top) 한 자리에만 선다. 아래쪽 한 줄 동의 자리는 걷어냈다. */
 function MemberAiSummaryCard({ member, sessions, onConsult = null, slot = "top" }) {
   const context = useContext(ServerNotesContext);
   const [open, setOpen] = useState("");
   const clientId = String(member?.orgClientId || "");
-  const granted = memberDataConsentGranted(member);
-  useEffect(() => { if (context.consentOn && clientId && granted) context.requestSummary(clientId); }, [context, clientId, granted]);
+  /* 회원 동의는 묻지 않는다 (2026-12-08 대표 "회원 동의받기 기능 아예 없애줘 -- 기록만으로 정리"). */
+  useEffect(() => { if (context.consentOn && clientId) context.requestSummary(clientId); }, [context, clientId]);
   useEffect(() => { setOpen(""); }, [clientId]);
   if (!context.consentOn || !clientId) return null;
-  if (!granted) return slot === "bottom" ? <MemberDataConsentCard member={member} compact /> : null;
   if (slot !== "top") return null;
   const status = context.summaryState(clientId);
   const view = memberAiSummaryView({ row: context.summaryFor(clientId), loaded: status.loaded, readError: status.error, focus: member?.focus });
   const toggle = (id) => setOpen((current) => (current === id ? "" : id));
   return (
-    <section data-member-section="ai-summary" data-ai-summary-state={granted ? view.state : "consent"} aria-label="AI 요약"
+    <section data-member-section="ai-summary" data-ai-summary-state={view.state} aria-label="AI 요약"
       className="min-w-0" style={{ borderRadius: 20, padding: 16, backgroundColor: AI_SURFACE, border: `1px solid ${AI_LINE}` }}>
       <div className="flex min-w-0 items-center gap-2">
         <span className="shrink-0 rounded-full px-2.5 py-0.5" style={{ fontSize: TYPE.caption, fontWeight: 700, color: CARD, backgroundColor: AI_INK }}>AI 요약</span>
         <h2 className="min-w-0 flex-1 truncate" style={{ fontSize: TYPE.title, fontWeight: 700, color: INK }}>이 회원 한눈에</h2>
       </div>
-      {/* 동의가 없으면 아래 동의 칸이 "왜 없는지 · 어떻게 받는지" 를 말한다 -- 같은 말을 위에서 또 하지 않는다. */}
-      {!granted ? null : view.state === AI_SUMMARY_STATE.LOADING ? (
+      {view.state === AI_SUMMARY_STATE.LOADING ? (
         <p className="mt-2" style={{ fontSize: TYPE.caption, color: SUB }}><LoadingWorm />불러오는 중…</p>
       ) : view.state === AI_SUMMARY_STATE.ERROR ? (
         <p role="status" className="mt-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: WARN }}>요약을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요 (코드 {view.statusCode})</p>
@@ -8117,111 +8109,17 @@ function MemberAiSummaryCard({ member, sessions, onConsult = null, slot = "top" 
           <p style={{ fontSize: TYPE.caption, color: SUB }}>날짜를 누르면 그날 기록이 열립니다.</p>
         </>
       )}
-      {granted && onConsult ? (
+      {onConsult ? (
         <button type="button" data-consult-points-open onClick={onConsult} className="lm-cta mt-3 flex min-h-11 w-full items-center justify-center rounded-xl"
           style={{ fontSize: TYPE.body, fontWeight: 700, color: CARD, backgroundColor: AI_INK }}>재등록 상담 소재 만들기</button>
       ) : null}
-      <MemberDataConsentCard member={member} embedded />
     </section>
   );
 }
 
-function MemberDataConsentCard({ member, sectionStyle, embedded = false, compact = false }) {
-  const context = useContext(ServerNotesContext);
-  const [open, setOpen] = useState(false);
-  const [checked, setChecked] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [override, setOverride] = useState(null);
-  const clientId = String(member?.orgClientId || "");
-  useEffect(() => { setOverride(null); setOpen(false); setChecked(false); setMessage(""); }, [clientId]);
-  if (!context.consentOn || !clientId) return null;
-  const state = memberDataConsentState(override ? { aiConsent: override } : member);
-  const save = async (granted) => {
-    if (granted && !checked) return;
-    if (!granted && typeof window !== "undefined" && !window.confirm("동의를 철회할까요? 그 뒤 기록은 서버로 보내지 않습니다. 이미 서버에 있는 기록은 남습니다.")) return;
-    setBusy(true);
-    setMessage("");
-    try {
-      await context.saveConsent(clientId, granted);
-      /* 동의하면 기기의 목표 · 주의사항도 서버로 한 번 (결정 2). */
-      if (granted && (String(member?.goal || "").trim() || (member?.focus || []).length)) {
-        context.saveCareNotes({ ...member, aiConsent: { status: "granted", version: MEMBER_AI_CONSENT_VERSION } }, { goal: member?.goal || "", focus: member?.focus || [] });
-      }
-      setOverride(granted ? { status: "granted", version: MEMBER_AI_CONSENT_VERSION, grantedAt: "now" } : { status: "revoked", version: MEMBER_AI_CONSENT_VERSION });
-      setOpen(false);
-      setChecked(false);
-      setMessage(granted ? "동의를 기록했어요." : "철회를 기록했어요.");
-    } catch (error) {
-      const code = String(error?.code || "unknown").replace("firestore/", "");
-      setMessage(code === "permission-denied" ? `이 계정은 동의를 기록할 수 없어요 (코드 ${code})` : `기록하지 못했어요. 연결을 확인하고 다시 눌러 주세요 (코드 ${code})`);
-    } finally {
-      setBusy(false);
-    }
-  };
-  /* 한 줄 (동의 전, 다음 수업 준비 아래). [동의 받기] 를 누르면 아래 원래 문구 · 확인란이 그대로 펼쳐진다. */
-  if (compact && !open) {
-    return (
-      <section data-member-section="data-consent" data-consent-state={state.key} data-consent-compact
-        className="flex min-w-0 items-center gap-2" style={{ borderRadius: 14, padding: "10px 12px", backgroundColor: CARD, border: `1px solid ${LINE}` }}>
-        <span className="min-w-0 flex-1 truncate" style={{ fontSize: TYPE.caption, color: SUB }}>
-          서버 보관 · AI 요약 <b style={{ color: state.key === "granted" ? GOOD : WARN }}>{state.label}</b>
-        </span>
-        {message ? <span className="shrink-0" style={{ fontSize: TYPE.caption, color: SUB }} data-consent-message>{message}</span> : null}
-        {state.key !== "granted" ? (
-          <button type="button" onClick={() => setOpen(true)} className="shrink-0 px-3 py-1.5 font-bold" style={{ borderRadius: 8, fontSize: TYPE.caption, color: PRIMARY, border: `1px solid ${LINE}` }}>동의 받기</button>
-        ) : null}
-      </section>
-    );
-  }
-  return (
-    <section data-member-section="data-consent" data-consent-state={state.key} style={embedded ? { marginTop: 12, paddingTop: 12, borderTop: `1px solid ${AI_LINE}` } : compact ? { borderRadius: 14, padding: 12, backgroundColor: CARD, border: `1px solid ${LINE}` } : sectionStyle}>
-      <div className="flex items-center gap-2">
-        <h2 className="min-w-0 flex-1" style={{ fontSize: embedded ? TYPE.caption : TYPE.body, fontWeight: 600, color: embedded ? SUB : INK }}>{MEMBER_DATA_CONSENT_TITLE}</h2>
-        <span className="font-bold" style={{ fontSize: TYPE.caption, color: state.key === "granted" ? GOOD : WARN }}>{state.label}</span>
-      </div>
-      {state.key !== "granted" ? (
-        <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>동의가 없으면 이 회원의 수업기록은 이 기기에만 남고, 서버 보관 · AI 요약을 쓰지 않습니다.</p>
-      ) : null}
-      {message ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }} data-consent-message>{message}</p> : null}
-      {open ? (
-        <div className="mt-2 space-y-2" data-consent-text>
-          {MEMBER_DATA_CONSENT_SECTIONS.map((section) => (
-            <div key={section.heading}>
-              <p className="font-bold" style={{ fontSize: TYPE.caption, color: INK }}>{section.heading}</p>
-              <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: INK }}>{section.body}</p>
-            </div>
-          ))}
-          <label className="flex items-start gap-2" style={{ fontSize: TYPE.caption, color: INK }}>
-            <input type="checkbox" checked={checked} onChange={(event) => setChecked(event.target.checked)} />
-            <span>{MEMBER_DATA_CONSENT_CONFIRM}</span>
-          </label>
-          <div className="flex gap-2">
-            <button type="button" disabled={!checked || busy} onClick={() => save(true)} className="flex-1 py-2 font-bold"
-              style={{ borderRadius: 10, fontSize: TYPE.caption, color: "#fff", backgroundColor: PRIMARY, opacity: !checked || busy ? 0.5 : 1 }}>
-              {busy ? "기록 중…" : "동의 기록"}
-            </button>
-            <button type="button" disabled={busy} onClick={() => { setOpen(false); setChecked(false); }} className="px-4 py-2 font-bold"
-              style={{ borderRadius: 10, fontSize: TYPE.caption, color: SUB, border: `1px solid ${LINE}` }}>닫기</button>
-          </div>
-        </div>
-      ) : (
-        <div className="mt-2 flex gap-2">
-          {state.key !== "granted" ? (
-            <button type="button" onClick={() => setOpen(true)} className="px-3 py-1.5 font-bold" style={{ borderRadius: 8, fontSize: TYPE.caption, color: PRIMARY, border: `1px solid ${LINE}` }}>동의 받기</button>
-          ) : (
-            <button type="button" disabled={busy} onClick={() => save(false)} className="px-3 py-1.5 font-bold" style={{ borderRadius: 8, fontSize: TYPE.caption, color: SUB, border: `1px solid ${LINE}` }}>동의 철회</button>
-          )}
-        </div>
-      )}
-    </section>
-  );
-}
-
-/* 회원을 열 때 독려 알림창 (2026-12-05). 할 일만 짧게, [확인] 하나 -- 동의가 빠졌으면 [동의 받으러 가기]. */
-function MemberNudgeDialog({ name, lines, onClose, onConsent }) {
+/* 회원을 열 때 독려 알림창 (2026-12-05). 할 일만 짧게, [확인] 하나. 동의 줄 · [동의 받으러 가기] 는 2026-12-08 에 뺐다. */
+function MemberNudgeDialog({ name, lines, onClose }) {
   useBackClose(true, onClose);
-  const hasConsent = lines.some((line) => line.code === MEMBER_NUDGE_CODE.CONSENT);
   return createPortal(
     <div className="fixed inset-0 flex items-center justify-center p-5" style={{ zIndex: 80, backgroundColor: "rgba(15, 23, 42, 0.45)" }}
       role="dialog" aria-modal="true" aria-label="회원 독려 알림" onClick={onClose} data-member-nudge-dialog>
@@ -8230,19 +8128,15 @@ function MemberNudgeDialog({ name, lines, onClose, onConsent }) {
         <p className="mt-1" style={{ fontSize: TYPE.title, fontWeight: 800, color: INK }}>잠깐, 챙겨 주세요</p>
         <div className="mt-3 space-y-2">
           {lines.map((line) => (
-            <div key={line.code} className="rounded-xl p-3" style={{ backgroundColor: line.code === MEMBER_NUDGE_CODE.CONSENT ? WARN_S : TINT }} data-member-nudge={line.code}>
-              <p style={{ fontSize: TYPE.body, fontWeight: 800, color: line.code === MEMBER_NUDGE_CODE.CONSENT ? WARN : INK }}>{line.title}</p>
+            <div key={line.code} className="rounded-xl p-3" style={{ backgroundColor: TINT }} data-member-nudge={line.code}>
+              <p style={{ fontSize: TYPE.body, fontWeight: 800, color: INK }}>{line.title}</p>
               <p className="mt-0.5" style={{ fontSize: TYPE.caption, lineHeight: 1.55, color: INK2 }}>{line.text}</p>
             </div>
           ))}
         </div>
-        <div className={`mt-4 grid gap-2 ${hasConsent ? "grid-cols-2" : "grid-cols-1"}`}>
+        <div className="mt-4 grid grid-cols-1 gap-2">
           <button type="button" onClick={onClose} className="h-12 font-extrabold" data-member-nudge-ok
-            style={{ borderRadius: 12, backgroundColor: hasConsent ? CANVAS : BRAND, color: hasConsent ? INK : "#fff", fontSize: TYPE.body }}>확인</button>
-          {hasConsent ? (
-            <button type="button" onClick={onConsent} className="h-12 font-extrabold" data-member-nudge-consent
-              style={{ borderRadius: 12, backgroundColor: BRAND, color: "#fff", fontSize: TYPE.body }}>동의 받으러 가기</button>
-          ) : null}
+            style={{ borderRadius: 12, backgroundColor: BRAND, color: "#fff", fontSize: TYPE.body }}>확인</button>
         </div>
         <p className="mt-2 text-center" style={{ fontSize: TYPE.caption, color: SUB }}>이 회원은 오늘 다시 뜨지 않아요</p>
       </div>
@@ -8420,8 +8314,8 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
   useEffect(() => { if (nudgeClientId) consultContext.requestBeforeAfter?.(nudgeClientId); }, [nudgeClientId, consultContext]);
   const nudgeShare = nudgeClientId ? consultContext.beforeAfterFor?.(nudgeClientId) || null : null;
   const openNudges = useMemo(() => (nudgeClientId ? memberOpenNudges({
-    member, schedule, consentOn: Boolean(consultContext.consentOn), consentGranted: memberDataConsentGranted(member), share: nudgeShare,
-  }) : []), [nudgeClientId, member, schedule, consultContext.consentOn, nudgeShare]);
+    member, schedule, share: nudgeShare,
+  }) : []), [nudgeClientId, member, schedule, nudgeShare]);
   const [nudgeOpen, setNudgeOpen] = useState(false);
   useEffect(() => {
     if (!nudgeClientId || nudgeOpen || !openNudges.length || memberNudgeSeenToday(member?.id)) return;
@@ -8443,7 +8337,6 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
     } catch (error) {
       const reason = String(error?.details?.reason || error?.message || error?.code || "unknown").replace("functions/", "");
       const messages = {
-        consent_missing: "이 회원의 수업기록 서버 보관 · AI 처리 동의가 없어요. 회원 상세 위쪽 동의 카드에서 먼저 받아 주세요.",
         not_assigned: "담당 회원만 만들 수 있어요.",
         feature_off: "이 계정은 아직 상담 소재가 켜져 있지 않아요.",
       };
@@ -8532,11 +8425,7 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
   return (
     <div ref={layoutRootRef} className="relative flex h-full min-h-0 flex-col" style={{ backgroundColor: PAGE }}>
       {nudgeOpen && openNudges.length ? (
-        <MemberNudgeDialog name={member.name || "이 회원"} lines={openNudges} onClose={() => setNudgeOpen(false)}
-          onConsent={() => {
-            setNudgeOpen(false);
-            setTimeout(() => document.querySelector('[data-member-section="data-consent"]')?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
-          }} />
+        <MemberNudgeDialog name={member.name || "이 회원"} lines={openNudges} onClose={() => setNudgeOpen(false)} />
       ) : null}
       <header className="flex shrink-0 items-center" style={{ height: 52, padding: "0 8px", backgroundColor: CARD, borderBottom: `1px solid ${LINE}` }}>
         <button type="button" onClick={onBack} aria-label="회원 목록" className="pt-member-back flex h-11 w-11 items-center justify-center" style={{ color: SUB }}><ChevronLeft size={19} /></button>
@@ -8664,7 +8553,6 @@ function ReferenceMemberDetail({ openConsultOnMount = false, onConsumeConsultInt
             <div className="grid min-w-0 grid-cols-[72px_minmax(0,1fr)] gap-x-2 gap-y-2"><span className="pt-1 text-body font-bold" style={{ color: SUB }}>지난 수업</span>{/* 날짜를 빼고 단어 칩으로 크게 (2026-12-05 대표 "앞에 날짜 빼고 단어에 집중, 색깔로 강조"). */}<span className="min-w-0" data-member-prep-last>{latestLessonSession ? <WordChips text={latestLessonRepresentative.display} size={TYPE.body} /> : <span className="text-sm font-bold" style={{ color: SUB }}>기록 없음</span>}</span><span className="pt-1 text-body font-bold" style={{ color: BRAND_D }}>다음 확인</span><span className="min-w-0" data-member-prep-next><WordChips text={preparation.next} tone="next" size={TYPE.title} /></span></div>
             {hasMemoryOverview && <details className="mt-2 min-w-0 border-t pt-2" style={{ borderColor: LINE }}><summary className="cursor-pointer list-none text-body font-bold" style={{ color: SUB }}>변화·회원 반응 자세히 보기</summary><div className="mt-2 grid min-w-0 grid-cols-[72px_minmax(0,1fr)] gap-2"><span className="text-body font-bold" style={{ color: SUB }}>변화</span><span className="break-words text-sm" style={{ color: INK2 }}>{preparation.change}</span><span className="text-body font-bold" style={{ color: SUB }}>회원 반응</span><span className="break-words text-sm" style={{ color: INK2 }}>{preparation.reaction}</span></div></details>}
           </section>
-          <MemberAiSummaryCard member={member} sessions={lessonSessions} slot="bottom" />
           {/* 차감 달력 (2026-11-30): 아래 "수업 기록" 은 이 기기에서 쓴 기록이라 기기마다 다르다 -- 달력은 센터 원장이라 어디서나 같다. */}
           {loadDeductions ? <DeductionCalendar load={() => loadDeductions(member)} loadKey={String(member?.orgClientId || member?.id || "")} viewerId={viewerId} recordedDates={historyRecordedDates} /> : null}
           <section data-member-section="lesson-history" style={sectionStyle}>
@@ -39374,10 +39262,10 @@ export default function App() {
   /* 5단계: 재등록 상담 소재 초안 (AI, 누를 때만). */
   const consultPointsOn = Boolean(organizationRoster) && scheduleSyncEnabledFor(scheduleSyncConfig?.consultPoints, account?.id);
   const serverNotesValue = useMemo(() => ({
-    /* 결정 2: 목표 · 주의사항 서버 사본. 서버 저장 스위치가 켜진 계정, 동의한 센터 회원만. 실패해도 기기 저장은 이미 끝났다. */
+    /* 결정 2: 목표 · 주의사항 서버 사본. 서버 저장 스위치가 켜진 계정의 센터 회원 (동의는 2026-12-08 부터 보지 않는다). 실패해도 기기 저장은 이미 끝났다. */
     saveCareNotes: async (member, { goal, focus }) => {
       const clientId = String(member?.orgClientId || "");
-      if (!lessonRecordServerOn || !clientId || !memberDataConsentGranted(member) || !organizationContext.organizationId) return false;
+      if (!lessonRecordServerOn || !clientId || !organizationContext.organizationId) return false;
       try {
         await writeMemberCareNotes(organizationContext.organizationId, clientId, { goal, focus, uid: account?.id || "" });
         return true;

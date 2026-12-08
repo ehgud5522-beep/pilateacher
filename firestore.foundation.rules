@@ -356,7 +356,7 @@ service cloud.firestore {
     function memberCareNotesWellFormed(organizationId) {
       let notes = request.resource.data.careNotes;
       return hasRole(organizationId, ["owner", "area_manager", "manager", "instructor"])
-        && request.resource.data.get("aiConsent", {}).get("status", "") == "granted"
+        // 회원 동의는 보지 않는다 (2026-12-08 대표 "회원 동의받기 기능 아예 없애줘").
         && notes is map
         && notes.keys().hasOnly(["goal", "focus", "updatedAt", "updatedBy"])
         && notes.goal is string && notes.goal.size() <= 500
@@ -805,7 +805,7 @@ service cloud.firestore {
           /* 회원 단위 수업기록 서버 보관 · AI 처리 동의 (설계 결정 4, 2026-11-16). 바뀔 때만 본다(affectedKeys) --
              직원은 못 바꾸고, 쓴 사람 · 서버 시각 · 모양이 맞아야 한다. 서버 저장 · AI 요약이 이 칸 하나를 믿는다. */
           && (immutable(["aiConsent"]) || memberDataConsentWellFormed(organizationId))
-          /* 회원 목표 · 통증 · 주의사항 (설계 결정 2). 동의한 회원만, 강사 이상이 자기 이름 · 서버 시각으로. */
+          /* 회원 목표 · 통증 · 주의사항 (설계 결정 2). 강사 이상이 자기 이름 · 서버 시각으로. */
           && (immutable(["careNotes"]) || memberCareNotesWellFormed(organizationId))
           && hasRole(organizationId, ["owner", "area_manager", "manager", "instructor", "staff"]);
         allow delete: if false;

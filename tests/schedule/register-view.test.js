@@ -80,12 +80,12 @@ test("AI 요약 카드 상태: 읽는 중 · 없음 · 이전 요약 · 못 읽�
   assert.deepEqual([failed.state, failed.statusCode], [AI_SUMMARY_STATE.ERROR, "permission-denied"]);
 });
 
-test("배선: 동의 카드는 AI 요약 카드 안에 한 번, 상담 소재 버튼도 한 곳", () => {
+test("배선: 동의 카드는 없고, 상담 소재 버튼은 한 곳", () => {
   const app = readFileSync(new URL("../../src/App.jsx", import.meta.url), "utf8");
   const detail = app.slice(app.indexOf("function ReferenceMemberDetail("));
   assert.doesNotMatch(detail.slice(0, detail.indexOf("\nfunction ")), /<MemberDataConsentCard member=\{member\} sectionStyle/);
   assert.match(app, /<MemberAiSummaryCard member=\{member\} sessions=\{lessonSessions\} onConsult=/);
-  assert.match(app, /<MemberDataConsentCard member=\{member\} embedded \/>/);
+  assert.doesNotMatch(app, /<MemberDataConsentCard/);
   assert.match(app, /consultClientId && !consultContext\.consentOn \? <button type="button" data-consult-points-open/);
   // 화면 이름에 "AI" 는 회원 상세 카드에만. 수업 관리 브리핑에는 없다.
   const briefing = readFileSync(new URL("../../src/features/schedule/LessonBriefing.jsx", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");

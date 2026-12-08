@@ -24,7 +24,7 @@ const seed = (consentValue = consent()) => ({
   "users/user-1/aiConsents/member-1": consentValue,
 });
 
-test("policy requires explicit mode, owned member and exact consent scope", async () => {
+test("policy requires explicit mode and an owned member -- member consent is no longer asked (2026-12-08)", async () => {
   const firestore = createFakeFirestore(seed());
   const disabled = createFirestorePolicyService({ firestore });
   assert.equal((await disabled.authorize({ uid: "user-1", memberId: "member-1", operation: "analyzeBody" })).allowed, false);
@@ -33,12 +33,11 @@ test("policy requires explicit mode, owned member and exact consent scope", asyn
   const result = await policy.authorize({ uid: "user-1", memberId: "member-1", operation: "analyzeBody" });
   assert.equal(result.allowed, true);
   assert.equal(result.memberName, "김지민");
-  assert.equal((await policy.authorize({ uid: "user-1", memberId: "unknown", operation: "analyzeBody" })).reason, "consent_missing");
+  assert.equal((await policy.authorize({ uid: "user-1", memberId: "unknown", operation: "analyzeBody" })).reason, "member_not_owned");
 
+  /* 예전 동의 문서가 범위가 달라도 · 아예 없어도 막지 않는다. */
   const wrongScope = createFirestorePolicyService({ firestore: createFakeFirestore(seed(consent({ scopes: ["generateReport"] }))), mode: "legacy_owner_backup" });
-  assert.equal((await wrongScope.authorize({ uid: "user-1", memberId: "member-1", operation: "analyzeBody" })).reason, "consent_not_granted");
-  const incomplete = createFirestorePolicyService({ firestore: createFakeFirestore(seed(consent({ grantedAt: "not-a-timestamp", revokedAt: undefined }))), mode: "legacy_owner_backup" });
-  assert.equal((await incomplete.authorize({ uid: "user-1", memberId: "member-1", operation: "analyzeBody" })).reason, "consent_not_granted");
+  assert.equal((await wrongScope.authorize({ uid: "user-1", memberId: "member-1", operation: "analyzeBody" })).allowed, true);
 });
 
 test("voice operation verifies that the lesson contains the owned member", async () => {
@@ -126,12 +125,12 @@ test("someone else's membership does not become mine", async () => {
   );
 });
 
-test("consent is still required for a centre member", async () => {
+test("a centre member with no consent document still gets through (2026-12-08)", async () => {
   const seedValue = orgSeed();
   delete seedValue["users/user-1/aiConsents/client-9"];
   assert.equal(
-    (await orgPolicy(seedValue).authorize({ uid: "user-1", memberId: "client-9", operation: "analyzeBody" })).reason,
-    "consent_missing",
+    (await orgPolicy(seedValue).authorize({ uid: "user-1", memberId: "client-9", operation: "analyzeBody" })).allowed,
+    true,
   );
 });
 

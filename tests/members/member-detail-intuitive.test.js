@@ -14,14 +14,11 @@ test("빈 말(다음 확인 없음 · 특이사항 없음)은 칩이 아니라 �
   assert.match(briefing, /data-briefing-words="empty"/);
 });
 
-test("동의 전에는 맨 위 큰 카드 없이, 다음 수업 준비 아래 한 줄", () => {
-  const card = app.slice(app.indexOf("function MemberAiSummaryCard("), app.indexOf("function MemberDataConsentCard("));
-  assert.match(card, /if \(!granted\) return slot === "bottom" \? <MemberDataConsentCard member=\{member\} compact \/> : null;/);
-  const detail = app.slice(app.indexOf("function ReferenceMemberDetail("), app.indexOf("\nfunction ChangeSummary("));
-  const prep = detail.indexOf('data-member-section="next-preparation"');
-  const bottom = detail.indexOf('<MemberAiSummaryCard member={member} sessions={lessonSessions} slot="bottom" />');
-  assert.ok(prep > 0 && bottom > prep, "한 줄 동의는 다음 수업 준비 아래");
-  assert.match(app, /data-consent-compact/);
+test("동의 줄은 없다 -- AI 요약은 맨 위 한 자리만 (2026-12-08)", () => {
+  const card = app.slice(app.indexOf("function MemberAiSummaryCard("), app.indexOf("function MemberNudgeDialog("));
+  assert.match(card, /if \(slot !== "top"\) return null;/);
+  assert.doesNotMatch(app, /slot="bottom"/);
+  assert.doesNotMatch(app, /data-consent-compact/);
 });
 
 test("머리줄은 상태 · 지점 · 담당 (센터 회원은 지점)", () => {

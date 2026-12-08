@@ -126,4 +126,7 @@ test("급여 집계: 특이사항은 이름 옆 · 계좌 칸 · 오른쪽 상�
   assert.match(app, /aria-label="특이사항"/);
   assert.doesNotMatch(app, /data-pay-account-note-preset/, "미리 정한 문구 버튼은 없다 (2026-12-08)");
   assert.match(app, /placeholder="특이사항 남기기"/);
+  /* 이름은 주황 굵은 글씨 -- 표 · 펼치는 줄 · 오른쪽 상세 모두. */
+  assert.match(app, /style=\{note \? \{ color: WARN, fontWeight: 800 \} : undefined\} data-pay-name-flagged/);
+  assert.equal((app.match(/flagged=\{Boolean\(payAccountNote\(accounts\.get\(/g) || []).length, 3);
 });

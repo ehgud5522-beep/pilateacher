@@ -25136,8 +25136,9 @@ function PayrollClientRow({ row, clientName, passName, progress = "", open, onTo
   );
 }
 
+/* flagged (2026-12-08 대표 "특이사항 있는 강사 이름엔 주황색"): 참이면 이름을 주황 굵은 글씨로. */
 function PayrollInstructorRow({
-  row, name, badge, open, onToggle, extras = null, statementSlot = null, review = null,
+  row, name, badge, flagged = false, open, onToggle, extras = null, statementSlot = null, review = null,
   nameOfClient = (id) => id, nameOfPass = (passId, category) => category || passId,
   onDownload, nameOfLocation = (id) => id, initialView = PAYROLL_VIEW.PRICE, initialOpenClient = "", progressOf = () => "",
   settleKey = "", initialSettle = false,
@@ -25173,7 +25174,7 @@ function PayrollInstructorRow({
         <ChevronRight size={14} style={{
           color: SUB, flexShrink: 0, transform: open ? "rotate(90deg)" : "none", transition: "transform .12s",
         }} />
-        <span className="min-w-0 flex-1 truncate" style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>
+        <span className="min-w-0 flex-1 truncate" style={{ fontSize: TYPE.body, fontWeight: flagged ? 800 : 600, color: flagged ? WARN : INK }} data-pay-name-flagged={flagged ? "true" : undefined}>
           {name}
         </span>
         {badge ? (
@@ -26573,7 +26574,7 @@ function PayrollSummary({
         <div data-payroll-detail={payRow.instructorId}>
           <PayrollInstructorRow key={`${payGroup.id}/${payRow.instructorId}`} row={payRow} extras={allGroup ? extras.get(payRow.instructorId) || null : null}
             statementSlot={statementSlotFor(payRow, allGroup ? "" : payGroup.locationId)} review={reviewOf(payRow.instructorId)}
-            name={nameOfInstructor(payRow.instructorId)} badge={badgeOfInstructor(payRow.instructorId)}
+            name={nameOfInstructor(payRow.instructorId)} badge={badgeOfInstructor(payRow.instructorId)} flagged={Boolean(payAccountNote(accounts.get(payRow.instructorId)))}
             nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation} progressOf={progressOf} settleKey={settleKeyOf(payRow.instructorId)} initialSettle={Boolean(initialState?.settle)}
             open onToggle={() => {}}
             initialView={initialState?.view || PAYROLL_VIEW.PRICE} initialOpenClient={initialState?.openClient || ""}
@@ -26598,7 +26599,7 @@ function PayrollSummary({
             const badge = badgeOfInstructor(row.instructorId);
             /* 특이사항 (2026-12-08, 예: 현금 지급) -- 이름 옆 주황 표시. 길면 줄이고, 전체는 계좌 칸 · 오른쪽 상세에. */
             const note = payAccountNote(accounts.get(row.instructorId));
-            return <span className="font-bold">{nameOfInstructor(row.instructorId)}{badge ? <span className="ml-1.5 rounded-full px-1.5 py-0.5" style={{ fontSize: TYPE.caption, backgroundColor: badge.bg, color: badge.color }}>{badge.label}</span> : null}{note ? <span className="ml-1.5 rounded-full px-1.5 py-0.5" title={note} style={{ fontSize: TYPE.caption, fontWeight: 800, backgroundColor: WARN_S, color: WARN, whiteSpace: "nowrap" }} data-pay-note-badge>{note.length > 10 ? `${note.slice(0, 10)}…` : note}</span> : null}</span>;
+            return <span className="font-bold"><span style={note ? { color: WARN, fontWeight: 800 } : undefined} data-pay-name-flagged={note ? "true" : undefined}>{nameOfInstructor(row.instructorId)}</span>{badge ? <span className="ml-1.5 rounded-full px-1.5 py-0.5" style={{ fontSize: TYPE.caption, backgroundColor: badge.bg, color: badge.color }}>{badge.label}</span> : null}{note ? <span className="ml-1.5 rounded-full px-1.5 py-0.5" title={note} style={{ fontSize: TYPE.caption, fontWeight: 800, backgroundColor: WARN_S, color: WARN, whiteSpace: "nowrap" }} data-pay-note-badge>{note.length > 10 ? `${note.slice(0, 10)}…` : note}</span> : null}</span>;
           } },
           { key: "review", label: "정산", sortValue: (row) => ["held", "changed", "open", "confirmed"].indexOf(reviewOf(row.instructorId).code), render: (row) => {
             const view = reviewOf(row.instructorId);
@@ -26771,7 +26772,7 @@ function PayrollSummary({
                 {location.byInstructor.map((row) => (
                   <PayrollInstructorRow key={row.instructorId} row={row}
                     statementSlot={statementSlotFor(row, location.locationId)} review={reviewOf(row.instructorId)}
-                    name={nameOfInstructor(row.instructorId)}
+                    name={nameOfInstructor(row.instructorId)} flagged={Boolean(payAccountNote(accounts.get(row.instructorId)))}
                     badge={badgeOfInstructor(row.instructorId)}
                     nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation} progressOf={progressOf} settleKey={settleKeyOf(row.instructorId)}
                     open={open === `${location.locationId}/${row.instructorId}`}
@@ -26805,7 +26806,7 @@ function PayrollSummary({
               <div className="mt-1">
                 {allInstructorRows.map((row) => (
                   <PayrollInstructorRow key={row.instructorId} row={row} extras={extras.get(row.instructorId) || null} statementSlot={statementSlotFor(row)} review={reviewOf(row.instructorId)}
-                    name={nameOfInstructor(row.instructorId)}
+                    name={nameOfInstructor(row.instructorId)} flagged={Boolean(payAccountNote(accounts.get(row.instructorId)))}
                     badge={badgeOfInstructor(row.instructorId)}
                     nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation} progressOf={progressOf} settleKey={settleKeyOf(row.instructorId)}
                     open={open === `all/${row.instructorId}`}

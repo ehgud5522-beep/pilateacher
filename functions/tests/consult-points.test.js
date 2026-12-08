@@ -75,16 +75,16 @@ test("담당 강사 · 동의 · 스위치가 맞으면 만든다, 이름은 지
   assert.doesNotMatch(JSON.stringify(calls[0].input), /김하늘/);
 });
 
-test("담당 아님 · 동의 없음 · 스위치 꺼짐은 부르지 않고 이유를 돌려준다", async () => {
+test("담당 아님 · 스위치 꺼짐은 부르지 않고, 동의 없음은 막지 않는다 -- 부르지 않고 이유를 돌려준다", async () => {
   const calls = [];
   const reasonOf = async (store, uid = "t1") => {
     try { await createConsultPointsService(deps(store, calls)).generate({ callerUid: uid, organizationId: "o1", clientId: "c1" }); return "ok"; }
     catch (error) { return error.reason; }
   };
   assert.equal(await reasonOf(fake(await seed()), "t2"), "not_assigned");
-  assert.equal(await reasonOf(fake(await seed({ "organizations/o1/clients/c1": { instructorIds: ["t1"] } }))), "consent_missing");
   assert.equal(await reasonOf(fake(await seed({ "runtimeConfig/scheduleSync": {} }))), "feature_off");
   assert.equal(calls.length, 0);
+  assert.equal(await reasonOf(fake(await seed({ "organizations/o1/clients/c1": { instructorIds: ["t1"] } }))), "ok");
 });
 
 test("AI 로 가는 기록 번호는 임시 번호 -- 강사 계정 번호가 든 기록ID 는 보내지 않고, 받은 근거는 진짜 ID 로 되돌린다", async () => {

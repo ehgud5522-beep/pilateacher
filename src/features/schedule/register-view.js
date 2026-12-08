@@ -86,3 +86,25 @@ export function registerSummaryLine({ date, start, end, dayOfWeek, names = [], n
   const who = names.filter(Boolean).join(" · ") || text(title);
   return who ? `${when} · ${who}` : when;
 }
+
+/**
+ * 겹치는 일정 판정 (2026-12-08 대표 "회원 위에 수업이 겹쳐서 예약이 됨").
+ * 전에는 노란 한 줄("겹쳐서 등록됩니다")만 띄우고 그대로 저장했다 -- 같은 회원이 같은 시간에 두 번, 세 번 들어갔다.
+ *  - 같은 회원이 그 시간에 이미 다른 수업에 있으면 막는다 (sameMember). 한 사람이 같은 시간에 두 수업을 들을 수 없다.
+ *  - 다른 회원 · 개인 일정과 겹치면 한 번 더 묻는다 (needsConfirm). 그룹 · 대타처럼 일부러 겹치는 경우가 있다.
+ * 이미 있는 일정을 고칠 때는 날짜 · 시간을 바꿨을 때만 묻는다 -- 메모만 고치는데 매번 묻지 않는다.
+ * @param {{ clashes: any[], memberIds: string[], isNew: boolean, timeChanged: boolean }} input
+ * @returns {{ sameMember: any|null, needsConfirm: boolean }}
+ */
+export function registerClashState({ clashes, memberIds, isNew, timeChanged }) {
+  const list = Array.isArray(clashes) ? clashes : [];
+  const mine = new Set((Array.isArray(memberIds) ? memberIds : []).map(text).filter(Boolean));
+  /* 그 수업에서 취소한 회원은 그 시간을 막지 않는다 (듀엣에서 한 사람만 빠진 경우). */
+  const activeIds = (lesson) => {
+    const attendees = Array.isArray(lesson?.attendees) ? lesson.attendees : [];
+    if (!attendees.length) return memberIdsOf(lesson);
+    return attendees.filter((attendee) => text(attendee?.status) !== "cancel").map((attendee) => text(attendee?.memberId)).filter(Boolean);
+  };
+  const sameMember = mine.size ? list.find((lesson) => activeIds(lesson).some((id) => mine.has(id))) || null : null;
+  return { sameMember, needsConfirm: !sameMember && list.length > 0 && (isNew || timeChanged) };
+}

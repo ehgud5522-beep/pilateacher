@@ -69,7 +69,7 @@ function asDate(value) {
 function createFirestorePolicyService({
   firestore,
   mode = "",
-  consentPolicyVersion = CONSENT_POLICY_VERSION,
+  consentPolicyVersion: _consentPolicyVersion = CONSENT_POLICY_VERSION,
   minuteLimit = 8,
   dailyLimit = 80,
   now = () => new Date(),
@@ -108,12 +108,12 @@ function createFirestorePolicyService({
       .map((membership) => membership.organizationId);
   }
 
-  async function authorize({ uid, memberId, lessonId = "", operation }) {
+  async function authorize({ uid, memberId, lessonId = "", operation: _operation }) {
     if (!enabled) return { allowed: false, reason: "policy_mode_disabled" };
     try {
       const backupRef = firestore.doc(`users/${uid}/backup/latest`);
-      const consentRef = firestore.doc(`users/${uid}/aiConsents/${memberId}`);
-      const [backupSnapshot, consentSnapshot] = await Promise.all([backupRef.get(), consentRef.get()]);
+      /* 회원 동의는 묻지 않는다 (2026-12-08 대표 "회원 동의받기 기능 아예 없애줘 -- 기록만으로 정리"). */
+      const backupSnapshot = await backupRef.get();
       const backup = exists(backupSnapshot) ? dataOf(backupSnapshot) || {} : null;
       const database = backup && backup.data && typeof backup.data === "object" ? backup.data : {};
       const member = Array.isArray(database.members) ? database.members.find((item) => item?.id === memberId) : null;
@@ -145,7 +145,6 @@ function createFirestorePolicyService({
       /* 백업이 없는 것과 회원이 없는 것은 다른 실패다. 둘 다 아니라고 뭉치면
          강사는 무엇을 해야 하는지 알 수 없다 (백업을 켜라 vs 회원을 확인하라). */
       if (!backup && !organizationClient) return { allowed: false, reason: "backup_missing" };
-      if (!exists(consentSnapshot)) return { allowed: false, reason: "consent_missing" };
       if (!member && !organizationClient) return { allowed: false, reason: "member_not_owned" };
 
       if (lessonId) {
@@ -165,9 +164,6 @@ function createFirestorePolicyService({
         if (!lessonProved) return { allowed: false, reason: "lesson_not_owned" };
       }
 
-      if (!consentAllows(dataOf(consentSnapshot), operation, consentPolicyVersion)) {
-        return { allowed: false, reason: "consent_not_granted" };
-      }
       const name = member ? member.name : organizationClient?.name;
       return { allowed: true, memberName: String(name || "").trim().slice(0, 160) };
     } catch (_error) {

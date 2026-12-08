@@ -69,10 +69,7 @@ function createMemberSummaryService({ firestore, getProvider, now = () => new Da
     const clientSnapshot = await firestore.doc(`organizations/${org}/clients/${client}`).get();
     if (!clientSnapshot.exists) return { outcome: "skipped", code: "client_missing" };
     const clientData = clientSnapshot.data() || {};
-    if (!shared.memberAiConsentGranted(clientData)) {
-      log("info", "member_summary_skipped", { ...fields, stage: "consent", errorCode: "consent_missing" });
-      return { outcome: "skipped", code: "consent_missing" };
-    }
+    /* 회원 동의는 보지 않는다 (2026-12-08 대표 -- 기록만으로 정리). aiConsent 칸은 지우지 않고 남겨 둔다. */
 
     const path = summaryPath(org, client);
     const { claimed, data: current } = await claim(path);

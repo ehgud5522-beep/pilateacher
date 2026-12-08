@@ -19,16 +19,14 @@ test("최근 출석부터 기록 없이 이어진 수업 수 -- 기록이 나오
   assert.equal(recentRecordGap({ member: { id: "m1", notes: [note("l4")] }, schedule, now: NOW }), 0);
 });
 
-test("동의 · 수업기록 · 비포애프터 -- 셋 다 빠지면 세 줄, 다 했으면 없음", () => {
+test("수업기록 · 비포애프터 -- 둘 다 빠지면 두 줄, 다 했으면 없음. 동의 줄은 없다 (2026-12-08)", () => {
   const share = { linked: true, lastSentAt: null };
   const all = memberOpenNudges({ member: { id: "m1", notes: [] }, schedule, consentOn: true, consentGranted: false, share, now: NOW });
-  assert.deepEqual(all.map((line) => line.code), [MEMBER_NUDGE_CODE.CONSENT, MEMBER_NUDGE_CODE.RECORD, MEMBER_NUDGE_CODE.BEFORE_AFTER_NEVER]);
-  assert.match(all[1].title, /최근 4번 수업에 일지가 없어요/);
-  const none = memberOpenNudges({ member: { id: "m1", notes: [note("l4")] }, schedule, consentOn: true, consentGranted: true, share: { linked: true, lastSentAt: NOW - 86400000 }, now: NOW });
+  assert.deepEqual(all.map((line) => line.code), [MEMBER_NUDGE_CODE.RECORD, MEMBER_NUDGE_CODE.BEFORE_AFTER_NEVER]);
+  assert.match(all[0].title, /최근 4번 수업에 일지가 없어요/);
+  const none = memberOpenNudges({ member: { id: "m1", notes: [note("l4")] }, schedule, share: { linked: true, lastSentAt: NOW - 86400000 }, now: NOW });
   assert.deepEqual(none, []);
-  /* 동의 기능이 꺼진 센터 · 예시 회원에게는 뜨지 않는다 */
-  assert.deepEqual(memberOpenNudges({ member: { id: "m1", notes: [note("l4")] }, schedule, consentOn: false, consentGranted: false, now: NOW }), []);
-  assert.deepEqual(memberOpenNudges({ member: { id: "m1", isSample: true, notes: [] }, schedule, consentOn: true, consentGranted: false, now: NOW }), []);
+  assert.deepEqual(memberOpenNudges({ member: { id: "m1", isSample: true, notes: [] }, schedule, now: NOW }), []);
 });
 
 test("같은 회원은 하루 한 번 -- 다음 날 다시", () => {
@@ -41,11 +39,11 @@ test("같은 회원은 하루 한 번 -- 다음 날 다시", () => {
   assert.equal(memberNudgeSeenToday("m1", { now: NOW + 86400000, store }), false);
 });
 
-test("화면: 회원 상세가 열릴 때 알림창, 동의가 빠졌으면 [동의 받으러 가기]", () => {
+test("화면: 회원 상세가 열릴 때 알림창, [동의 받으러 가기] 는 없다", () => {
   const app = readFileSync(new URL("../../src/App.jsx", import.meta.url), "utf8");
   assert.match(app, /function MemberNudgeDialog/);
-  assert.match(app, /memberOpenNudges\(\{\s*member, schedule, consentOn/);
-  assert.match(app, /data-member-nudge-consent/);
+  assert.match(app, /memberOpenNudges\(\{\s*member, schedule, share/);
+  assert.doesNotMatch(app, /data-member-nudge-consent/);
   assert.match(app, /markMemberNudgeSeen\(member\?\.id\)/);
 });
 

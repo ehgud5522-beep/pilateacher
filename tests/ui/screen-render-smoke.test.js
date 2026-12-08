@@ -4228,7 +4228,11 @@ test("급여 집계: 강사 계좌가 표와 상세에 (2026-12-02 대표)", asy
   const markupOf = await issueScreens(t);
   const pay = markupOf("급여 집계 · 계좌 · PC");
   assert.match(pay, /국민 123-4567-8901/, "표 · 상세에 계좌");
-  assert.match(pay, /data-pay-account-cell="none"/, "계좌 없는 강사는 계좌 없음");
+  /* 2026-12-08: u2 는 계좌 없이 특이사항(현금 지급)만 -- 계좌 칸 · 이름 옆 · 줄 바탕 · 표 위 모음에. */
+  assert.match(pay, /data-pay-account-cell="note"/, "계좌 없는 강사는 특이사항");
+  assert.match(pay, /data-pay-note-badge[^>]*>현금 지급</);
+  assert.match(pay, /data-row-flagged="true"/);
+  assert.match(pay, /특이사항 있는 강사 1명/);
   assert.match(pay, /data-pay-account="set"/);
   assert.match(pay, /data-pay-month-period/, "어느 달 급여인지 한 줄 더");
 });

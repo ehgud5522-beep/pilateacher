@@ -1,3 +1,18 @@
+## 2026-12-08 — 강사 화면 글자 크기 · 오류 점검 (PR 대기, 웹만)
+
+- 작은 글자 바닥을 13px 로 맞춤: `text-xs`(Tailwind 기본 12px)가 살아 있는 화면에
+  655곳 남아 있어서, 이름 자체를 `var(--t-caption)`(13px)·줄간격 18px 로 덮었다
+  (`tailwind.config.js`). `tests/ui/type-scale.test.js` 가 되돌아가지 않게 막는다.
+  하나씩 `text-caption` 으로 옮기는 일은 그대로 남아 있다.
+- 11px 이하가 남은 곳은 꺼져 있는 `BodyViewSheet.jsx` 뿐. `App-backup*.jsx`·
+  `pilateacher-shell-schedule.jsx` 는 아무 데서도 불리지 않는다.
+- 점검 결과 이상 없음: eslint · typecheck · node 테스트 4251 · 화면 스모크 517.
+- 본 번들 3.2MB(gzip 930KB) 한 덩어리 — 쪼개려면 App.jsx 를 갈라야 해서 보류.
+- 작은 버튼(알약 버튼 py-1.5, 뒤로 "목록" py-1 등)은 화면을 보며 키워야 해서 보류.
+- **콘솔 확인 필요:** `notifyPayslip` 의 강사 푸시가 `messaging/third-party-auth-error`
+  (fcm) 로 실패 — 아이폰 APNs 인증 키가 Firebase 콘솔(Cloud Messaging → Apple 앱
+  구성)에 없거나 만료된 것. 명세서 자체는 보내지고 푸시만 안 간다.
+
 ## 2026-12-08 — 급여 집계 강사 특이사항 (예: 현금 지급) (PR #383 에 추가, 규칙 배포 필요)
 
 - 대표: "급여집계 현금으로 받는 강사들이 있는데 헷갈리지 않게 특이사항 표시로 하고 적을 수 있게", "특이사항 있는 강사는 따로 눈에 띄는 표시".

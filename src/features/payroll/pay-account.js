@@ -11,7 +11,6 @@ export const PAY_ACCOUNT_LIMITS = Object.freeze({ bankName: 30, accountNumber: 4
  * 계좌와 같은 문서의 note 한 칸. 계좌 없이 특이사항만 적어도 된다 -- 현금으로 받는 강사는 계좌가 없다.
  * 급여 집계 강사 이름 옆 · 계좌 칸에 주황 표시로 보인다. 금액은 바뀌지 않는다.
  */
-export const PAY_ACCOUNT_NOTE_PRESETS = Object.freeze(["현금 지급"]);
 
 const text = (value) => String(value ?? "").trim();
 

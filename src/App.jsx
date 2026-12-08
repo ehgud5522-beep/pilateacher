@@ -471,7 +471,7 @@ import {
   listPayslips, listPayslipsForMonths, readMyPayslip, sendPayslip, respondPayslip,
 } from "./data/repositories/pay-statement-repository.js";
 import { payslipOf, payslipView, payslipOutdated, PAYSLIP_STATUS, PAYSLIP_REASON_MAX } from "./features/payroll/payslip.js";
-import { PAY_ACCOUNT_NOTE_PRESETS, payAccountErrors, payAccountLine, payAccountNote, payAccountsByInstructor } from "./features/payroll/pay-account.js";
+import { payAccountErrors, payAccountLine, payAccountNote, payAccountsByInstructor } from "./features/payroll/pay-account.js";
 import { initialPayMonth, rememberPayMonth } from "./features/payroll/pay-month.js";
 import { payCardPreviousLine, payCardPreviousMonth } from "./features/payroll/pay-card.js";
 import { laterDeltaByPass, monthSessionsByPass, passProgressAtMonthEnd, passProgressLine } from "./features/payroll/pass-progress.js";
@@ -18156,20 +18156,15 @@ function PayAccountEditor({ account, busy = false, errorCode = "", onSave }) {
             <input style={input} inputMode="numeric" placeholder="계좌번호" maxLength={40} value={draft.accountNumber} aria-label="계좌번호" onChange={(event) => setDraft({ ...draft, accountNumber: event.target.value })} />
           </div>
           <input style={input} placeholder="예금주 (강사 이름과 다를 때)" maxLength={30} value={draft.holder} aria-label="예금주" onChange={(event) => setDraft({ ...draft, holder: event.target.value })} />
-          <div className="flex items-center gap-1.5" data-pay-account-note-form>
-            <input style={input} placeholder="특이사항 (예: 현금 지급)" maxLength={100} value={draft.note} aria-label="특이사항" onChange={(event) => setDraft({ ...draft, note: event.target.value })} />
-            {PAY_ACCOUNT_NOTE_PRESETS.map((preset) => (
-              <button type="button" key={preset} onClick={() => setDraft({ ...draft, note: draft.note.includes(preset) ? draft.note : [preset, draft.note.trim()].filter(Boolean).join(" · ") })}
-                className="h-10 shrink-0 px-3 font-bold" style={{ borderRadius: 8, backgroundColor: WARN_S, color: WARN, fontSize: TYPE.caption }} data-pay-account-note-preset>{preset}</button>
-            ))}
-          </div>
+          {/* 특이사항 (2026-12-08 대표 "현금 지급 단어는 빼고 특이사항 남기기로, 안의 내용은 우리가 적게"). 미리 정한 문구 없이 직접 적는다. */}
+          <input style={input} placeholder="특이사항 남기기" maxLength={100} value={draft.note} aria-label="특이사항" data-pay-account-note-form onChange={(event) => setDraft({ ...draft, note: event.target.value })} />
           {tried && errors.length ? <p style={{ fontSize: TYPE.caption, color: WARN }}>{errors.map((item) => `${item.text} (${item.code})`).join(" · ")}</p> : null}
           <div className="grid grid-cols-2 gap-1.5">
             <button type="button" disabled={busy} onClick={submit} className="h-10 font-bold disabled:opacity-40" style={{ borderRadius: 8, backgroundColor: BRAND_D, color: "#fff", fontSize: TYPE.caption }} data-pay-account-save>저장</button>
             <button type="button" onClick={() => { setEditing(false); setTried(false); setDraft(blank()); }}
               className="h-10 font-bold" style={{ borderRadius: 8, backgroundColor: CARD, color: SUB, fontSize: TYPE.caption }}>그만두기</button>
           </div>
-          <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>대표 · 총괄만 봐요. 현금으로 받는 강사는 계좌를 비우고 특이사항만 적어도 돼요. 칸을 다 비우고 저장하면 지워져요.</p>
+          <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>대표 · 총괄만 봐요. 계좌 없이 특이사항만 적어도 돼요. 칸을 다 비우고 저장하면 지워져요.</p>
         </div>
       ) : null}
     </div>

@@ -398,6 +398,7 @@ test("all primary tabs and detail surfaces render without a ReferenceError", asy
     "회원권 발급",
     "회원권 발급 · 같은 이름 여러 회차",
     "회원권 발급 · 같은 이름 여러 회차 · 펼침",
+  "회원권 발급 · 바로 적기",
     "회원권 발급 · 상품 검색",
     "회원권 발급 · 상품 관리",
     /* 복합결제 (2026-10-27). 금액 칸 넷 · 결제 합계 · 잔금이 한 화면에 선다. */
@@ -1439,6 +1440,25 @@ test("상품 고르기는 종류 → 구분 → 상품, 단계마다 버튼 몇 
   assert.match(search, /10회 · 100만원/);
 });
 
+test("회원권은 상품 없이 횟수 · 금액을 바로 적어 발급한다 (2026-12-08 대표)", async (t) => {
+  const markupOf = await issueScreens(t);
+  const direct = markupOf("회원권 발급 · 바로 적기");
+  assert.match(direct, /data-product-step="direct"/);
+  assert.doesNotMatch(direct, /data-product-step="product"/, "상품 카드를 늘어놓지 않는다");
+  for (const kind of ["일반", "깍두기", "공동구매", "이벤트", "전환", "세션업"]) assert.match(direct, new RegExp(`>${kind}<`));
+  assert.match(direct, /등록된 상품에서 고르기/);
+  /* 이름은 구분 · 횟수 · 종류로 짓는다 -- 깍두기라는 단어가 서비스 수업료를 가른다. */
+  assert.match(direct, /data-issue-name[^>]*>1:1 신규 20회 깍두기</);
+  assert.match(direct, /data-service-guide[^>]*>깍두기 회원권은 등록 횟수별 서비스 기준이 적용되지 않아요/);
+  /* 계약 내용 한 카드: 수업 · 서비스 · 금액 · 만료일. */
+  assert.match(direct, /data-issue-terms/);
+  for (const term of ["sessions", "service", "price", "expires"]) assert.match(direct, new RegExp(`data-issue-term="${term}"`));
+  assert.match(direct, /1,300,000원 · 회당 65,000원/);
+  assert.match(direct, />오늘부터<[\s\S]*>3개월</);
+  /* 상품 목록을 펼친 화면에서는 바로 적기로 돌아가는 길이 있다. */
+  assert.match(markupOf("회원권 발급 · 같은 이름 여러 회차 · 펼침"), /횟수 · 금액 바로 적기/);
+});
+
 test("발급 화면의 [상품 관리]는 넘겨준 화면에만 선다", async (t) => {
   /* 대표·총괄만 (2026-10-27 대표 결정). 권한은 한 곳에서만 판단한다 --
      부르는 쪽이 넘겨주지 않으면 그려지지 않는다. */
@@ -1489,7 +1509,7 @@ test("payment method sits outside the fold and has no default", async (t) => {
   assert.match(blank, /현금/);
   assert.doesNotMatch(blank, /· 서비스 · 차수</, "접는 글자 버튼은 없다");
   assert.match(blank, /data-issue-service-round/);
-  assert.match(blank, />서비스 세션</, "서비스 칸이 처음부터 보인다");
+  assert.match(blank, /aria-label="서비스"/, "서비스 칸이 처음부터 보인다");
   /* 차수 입력 칸은 없앴다 (2026-11-28 대표: "차수 칸 빼 줘") -- 번호는 저절로, 차감은 만료일 순. */
   assert.doesNotMatch(blank, /<input[^>]*placeholder="1"/, "차수 입력 칸이 없다");
   assert.match(blank, /data-issue-round[^>]*>이 회원의 \d+번째 회원권으로 저장돼요\. 회원권이 여럿이면 만료일이 이른 것부터 차감돼요\./);
@@ -1823,7 +1843,7 @@ test("the issue form asks for the expiry from the contract", async (t) => {
   const markupOf = await issueScreens(t);
   const add = markupOf("회원권 발급 · 기준값과 다름");
   assert.match(add, /만료일/);
-  assert.match(add, /계약서에 적힌 날짜입니다/);
+  assert.match(add, /계약서에 적힌 날짜예요/);
   assert.match(add, /type="date"/);
 });
 
@@ -4228,7 +4248,11 @@ test("급여 집계: 강사 계좌가 표와 상세에 (2026-12-02 대표)", asy
   const markupOf = await issueScreens(t);
   const pay = markupOf("급여 집계 · 계좌 · PC");
   assert.match(pay, /국민 123-4567-8901/, "표 · 상세에 계좌");
-  assert.match(pay, /data-pay-account-cell="none"/, "계좌 없는 강사는 계좌 없음");
+  /* 2026-12-08 대표 "깔끔하게 -- 이름만 주황, 행 색칠 · 내용 늘어놓기 없음, 내용은 눌렀을 때". u2 는 계좌 없이 특이사항만. */
+  assert.match(pay, /data-pay-account-cell="note"/);
+  assert.match(pay, /data-pay-name-flagged="true"/, "이름 주황");
+  assert.doesNotMatch(pay, /data-row-flagged|data-pay-note-badge|data-pay-note-summary|특이사항 있는 강사/);
+  assert.doesNotMatch(pay, /data-table-row="u2"[^]*?현금 지급[^]*?data-table-row/, "표 안에 내용을 늘어놓지 않는다");
   assert.match(pay, /data-pay-account="set"/);
   assert.match(pay, /data-pay-month-period/, "어느 달 급여인지 한 줄 더");
 });

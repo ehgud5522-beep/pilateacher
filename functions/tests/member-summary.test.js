@@ -170,15 +170,15 @@ test("새 기록 → 요약 저장, 이름은 지워서 보낸다, 버린 문장
   assert.doesNotMatch(JSON.stringify(calls[0].input), /김하늘/);
 });
 
-test("스위치 꺼짐 · 동의 없음이면 부르지 않는다", async () => {
+test("스위치 꺼짐이면 부르지 않고, 동의 없음은 막지 않는다 (2026-12-08)", async () => {
   const calls = [];
   const off = fakeStore(await seedWith({ "runtimeConfig/scheduleSync": {} }));
   const service = createMemberSummaryService({ firestore: off, getProvider: () => okProvider(calls) });
   assert.equal((await service.refresh({ organizationId: ORG, clientId: "c1", triggerUid: "t1", reason: "record" })).code, "feature_off");
   const noConsent = fakeStore(await seedWith({ [`organizations/${ORG}/clients/c1`]: { name: "x" } }));
   const service2 = createMemberSummaryService({ firestore: noConsent, getProvider: () => okProvider(calls) });
-  assert.equal((await service2.refresh({ organizationId: ORG, clientId: "c1", triggerUid: "t1", reason: "record" })).code, "consent_missing");
   assert.equal(calls.length, 0);
+  assert.equal((await service2.refresh({ organizationId: ORG, clientId: "c1", triggerUid: "t1", reason: "record" })).outcome, "ready");
 });
 
 test("실패해도 앞 요약을 지우지 않는다. 일시 오류만 다시 시도 표시", async () => {

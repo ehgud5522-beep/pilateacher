@@ -1782,7 +1782,7 @@ exports.eraseDeletedMemberShares = onDocumentWritten({ document: "memberLinks/{u
 /* ── AI 회원 요약 (설계 문서 2단계, 2026-11-16) ─────────────────────────────
    서버 기록(lessonRecords)이 새로 생기면 그 회원 요약을 고쳐 쓴다. 화면은 저장된 요약만 읽는다 --
    화면을 열 때 AI 를 부르지 않는다. 스위치 runtimeConfig/scheduleSync.memberSummary (처음에는 꺼짐),
-   회원 단위 AI 동의(clients.aiConsent)가 없으면 부르지 않는다. 근거는 member-summary.js 머리말. */
+   회원 동의는 보지 않는다(2026-12-08 대표). 근거는 member-summary.js 머리말. */
 const { onDocumentCreated } = require("firebase-functions/v2/firestore");
 const { createMemberSummaryService } = require("./member-summary");
 const memberSummaryLog = (level, event, fields) => logger[level](event, fields);

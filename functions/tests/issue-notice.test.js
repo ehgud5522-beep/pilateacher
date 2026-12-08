@@ -59,6 +59,15 @@ test("서비스 회차 · 단가 직접 입력 · 잔금은 제목 앞에 '확�
   assert.deepEqual(notice.watch, ["서비스 3회", "단가 직접 입력", "잔금 200,000원"]);
 });
 
+test("바로 적기로 지은 이름은 회원권의 이름 그대로, 횟수는 두 번 쓰지 않는다 (2026-12-08)", async () => {
+  const store = fake(seed);
+  await run(store, "p5", pass({ productName: "1:1 신규 20회 깍두기", serviceSessions: 2 }));
+  assert.match(store.writes[0].data.body, /김하나 님께 1:1 신규 20회 깍두기 \+ 서비스 2회 · 1,320,000원 \(카드\)/);
+  const plain = fake(seed);
+  await run(plain, "p6", pass({ productName: "1:1 신규 20회" }));
+  assert.match(plain.writes[0].data.body, /김하나 님께 1:1 신규 20회 · 1,320,000원/);
+});
+
 test("대표 · 총괄이 발급한 것 · 이관 회원권 · 만든 사람 없음은 보내지 않는다", async () => {
   const store = fake(seed);
   assert.deepEqual(await run(store, "p3", pass({ createdBy: "owner" })), { sent: 0, skipped: "not_fc" });

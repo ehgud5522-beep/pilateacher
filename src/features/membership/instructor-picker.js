@@ -17,6 +17,7 @@
  * 아무도 그 사실을 모른다 -- itemsVisibleTo 와 같은 판단이다.
  */
 
+import { nameMatchesSearch } from "../members/name-search.js";
 import {
   ALL_LOCATIONS, BRANCH_LIST_SCOPED_ROLES, BRANCH_SCOPED_ROLES, scopedLocationIds,
 } from "../../data/repositories/location-repository.js";
@@ -66,7 +67,7 @@ export function pickerInstructors(instructors, filter = {}) {
       const theirs = instructorLocationIds(item);
       return theirs.length === 0 || theirs.includes(locationId);
     })
-    .filter((item) => !query || folded(item.displayName).includes(query));
+    .filter((item) => !query || folded(item.displayName).includes(query) || nameMatchesSearch(item.displayName, filter.query));
 }
 
 /**

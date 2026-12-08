@@ -10,7 +10,7 @@ const load = () => import("firebase/firestore");
  * @param {string} organizationId @param {string} clientId @param {{ granted: boolean, uid: string, version: string }} input
  */
 /**
- * 회원 목표 · 통증 · 주의사항을 센터 회원 문서에 (설계 결정 2). 동의한 회원만 -- 규칙이 aiConsent 를 본다.
+ * 회원 목표 · 통증 · 주의사항을 센터 회원 문서에 (설계 결정 2). 동의는 보지 않는다 (2026-12-08 대표).
  * 기기의 값이 기준이다: 강사가 고칠 때마다 덮어쓴다. 대타 강사 · 새 폰의 브리핑이 이것을 읽는다.
  */
 export async function writeMemberCareNotes(organizationId, clientId, { goal, focus, uid }) {

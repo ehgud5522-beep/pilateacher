@@ -12,6 +12,10 @@ export default {
          임의 크기(text-[10px])에는 줄간격이 붙지 않으므로 여기에 넣으면
          화면이 조용히 달라진다. 줄간격은 화면을 보면서 3단계에서 정한다. */
       fontSize: {
+        /* text-xs 는 기본 12px 이라 바닥(13px) 아래였다. 655곳을 하나씩
+           옮기기 전에 그 이름부터 바닥에 맞춘다 -- 강사가 폰에서 읽는
+           작은 글자는 거의 전부 이 클래스다. 줄간격은 13px 에 맞는 18px. */
+        xs: ["var(--t-caption)", { lineHeight: "1.125rem" }],
         caption: "var(--t-caption)",
         body: "var(--t-body)",
         title: "var(--t-title)",

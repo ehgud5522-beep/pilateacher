@@ -4,7 +4,7 @@
  * 재등록 상담 소재 초안 통로 (설계 문서 5단계). 규칙 · 검사는 shared/consult-points.mjs.
  *
  * 누가: 대표 · 총괄, 또는 그 회원의 담당(clients.instructorIds) FC · 강사. 스위치(scheduleSync.consultPoints)가
- * 켜진 계정, 회원 단위 AI 동의(clients.aiConsent)가 있는 회원만. 결과는 저장하지 않는다 -- 강사가 고쳐 상담 메모로
+ * 켜진 계정. 회원 동의는 2026-12-08 대표 결정으로 보지 않는다. 결과는 저장하지 않는다 -- 강사가 고쳐 상담 메모로
  * 기기에 남긴다.
  */
 
@@ -46,7 +46,6 @@ function createConsultPointsService({ firestore, getProvider, membershipId, isOw
     const clientData = clientSnapshot.data() || {};
     const assigned = Array.isArray(clientData.instructorIds) && clientData.instructorIds.includes(callerUid);
     if (!isOwnerLevel(membership) && !(["manager", "instructor"].includes(membership.role) && assigned)) throw new ConsultPointsError("permission-denied", "not_assigned");
-    if (!summaryModule.memberAiConsentGranted(clientData)) throw new ConsultPointsError("failed-precondition", "consent_missing");
 
     const [recordsSnapshot, summarySnapshot] = await Promise.all([
       firestore.collection(`organizations/${org}/lessonRecords`).where("clientId", "==", client).get(),

@@ -128,15 +128,13 @@ export function recentRecordGap({ member, schedule, now = Date.now() }) {
 }
 
 /**
- * @param {{ member: any, schedule: any[], consentOn?: boolean, consentGranted?: boolean, share?: any, now?: number }} input
+ * @param {{ member: any, schedule: any[], share?: any, now?: number }} input
  * @returns {Array<{ code: string, title: string, text: string }>}
  */
-export function memberOpenNudges({ member, schedule, consentOn = false, consentGranted = true, share = null, now = Date.now() }) {
+export function memberOpenNudges({ member, schedule, share = null, now = Date.now() }) {
   if (!member || member.isSample === true) return [];
   const lines = [];
-  if (consentOn && !consentGranted) {
-    lines.push({ code: MEMBER_NUDGE_CODE.CONSENT, title: "회원 동의를 아직 안 받았어요", text: "수업기록 서버 보관 · AI 처리 동의를 받아야 기록이 안전하게 남아요. 오늘 수업 때 회원님께 안내하고 [동의]를 눌러 주세요." });
-  }
+  /* 회원 동의 독려는 2026-12-08 에 뺐다 (대표 "회원 동의받기 기능 아예 없애줘"). consentOn · consentGranted 는 받아도 보지 않는다. */
   const gap = recentRecordGap({ member, schedule, now });
   if (gap >= RECORD_EVERY_LESSONS - 1) {
     lines.push({ code: MEMBER_NUDGE_CODE.RECORD, title: `최근 ${gap}번 수업에 일지가 없어요`, text: `${RECORD_EVERY_LESSONS}번에 한 번은 수업기록을 남겨 주세요. 회원님 변화가 기록으로 남아야 재등록 상담이 쉬워요.` });

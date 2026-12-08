@@ -55,11 +55,15 @@ test("명부가 회원 문서의 동의 칸을 싣는다", () => {
   assert.match(bridge, /orgAiConsent: client\.aiConsent/);
 });
 
-test("동의 카드는 서버 저장 · AI 요약 스위치가 켜진 계정에서만, 실패는 코드와 함께", () => {
+/* 2026-12-08 대표: "회원 동의받기 기능 아예 없애줘 -- 바로 동의받을 필요 없이 기록만으로 정리". AI 요약 · 상담 소재 ·
+   음성 기록 AI 도 동의를 보지 않는다. 동의 카드 · 동의 독려 · 동의 확인 창이 모두 없다. 요약 카드는 스위치만 본다. */
+test("회원 동의 화면이 없다 -- AI 요약은 스위치가 켜진 계정의 센터 회원이면 바로", () => {
   const app = readFileSync(new URL("../../src/App.jsx", import.meta.url), "utf8");
   assert.match(app, /const memberConsentOn = Boolean\(organizationRoster\) && \(lessonRecordServerOn \|\| scheduleSyncEnabledFor\(scheduleSyncConfig\?\.memberSummary, account\?\.id\)\);/);
   assert.match(app, /if \(!context\.consentOn \|\| !clientId\) return null;/);
-  assert.match(app, /기록하지 못했어요\. 연결을 확인하고 다시 눌러 주세요 \(코드 /);
+  assert.doesNotMatch(app, /function MemberDataConsentCard/);
+  assert.doesNotMatch(app, /memberDataConsentGranted\(/);
+  assert.doesNotMatch(app, /window\.confirm\(AI_CONSENT_PROMPT\)/, "음성 기록 · 리포트 AI 도 동의 창을 띄우지 않는다");
 });
 
 /* 2026-11-30 대표: "회원동의는 필요없이 그냥 진행" -- 양산 신수진 강사의 폰 · PC 수업 기록이 갈렸다. 수업기록 서버 저장 ·
@@ -80,7 +84,7 @@ test("결정 2: 목표 · 주의사항 서버 사본 -- 동의 문구에 적고,
   assert.match(MEMBER_DATA_CONSENT_SECTIONS[0].body, /운동 목표 · 통증 · 주의사항/);
   assert.match(bridge, /orgCareNotes: client\.careNotes/);
   assert.match(app, /if \(key === "preparation"\) consultContext\.saveCareNotes\(member, change\);/);
-  assert.match(app, /if \(!lessonRecordServerOn \|\| !clientId \|\| !memberDataConsentGranted\(member\)/);
+  assert.match(app, /if \(!lessonRecordServerOn \|\| !clientId \|\| !organizationContext\.organizationId\) return false;/);
 });
 
 test("재등록 알림 줄의 상담 소재 -> 회원 상세를 열고 바로 만든다", () => {

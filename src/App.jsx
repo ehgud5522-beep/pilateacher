@@ -471,6 +471,7 @@ import {
   listPayslips, listPayslipsForMonths, readMyPayslip, sendPayslip, respondPayslip,
 } from "./data/repositories/pay-statement-repository.js";
 import { payslipOf, payslipView, payslipOutdated, PAYSLIP_STATUS, PAYSLIP_REASON_MAX } from "./features/payroll/payslip.js";
+import { payslipBulkCandidates } from "./features/payroll/payslip-bulk.js";
 import { payAccountErrors, payAccountLine, payAccountNote, payAccountsByInstructor } from "./features/payroll/pay-account.js";
 import { nameMatchesSearch } from "./features/members/name-search.js";
 import { initialPayMonth, rememberPayMonth } from "./features/payroll/pay-month.js";
@@ -18264,6 +18265,75 @@ function PayslipSheet({ slip, title = "급여명세서" }) {
 }
 
 /** 대표 · 총괄: 강사별 [확정] 아래 -- 보내기 / 다시 보내기 · 강사 답 · 정정 사유. */
+/* 급여명세서 한 번에 보내기 (2026-12-08 대표 "한번에 전체 체크해서 보내기"). 보낼 필요가 있는 강사만 목록에 -- 처음엔 전부 체크.
+   [N명 보내기] 한 번이면 차례로 보내고, 실패한 사람은 이름 · 코드로 남는다. 판정은 payslip-bulk.js. */
+function PayslipBulkSend({ candidates, busy = false, onSend }) {
+  const { items, alreadySent, notConfirmed } = candidates;
+  const [open, setOpen] = useState(false);
+  const [unchecked, setUnchecked] = useState(() => new Set());
+  const [progress, setProgress] = useState(null);
+  const [result, setResult] = useState(null);
+  const chosen = items.filter((item) => !unchecked.has(item.instructorId));
+  const allOn = chosen.length === items.length;
+  if (!items.length && !result) {
+    return alreadySent ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }} data-payslip-bulk="none">확정한 강사 급여명세서는 다 보냈어요 ({alreadySent}명){notConfirmed ? ` · 미확인 · 보류 ${notConfirmed}명은 확정하면 보낼 수 있어요` : ""}</p> : null;
+  }
+  const send = async () => {
+    setResult(null);
+    setProgress(0);
+    const outcome = await onSend(chosen.map((item) => item.instructorId), setProgress);
+    setProgress(null);
+    setResult(outcome);
+    setUnchecked(new Set());
+    setOpen(false);
+  };
+  return (
+    <div className="mt-2 rounded-lg p-3" style={{ backgroundColor: CANVAS }} data-payslip-bulk={items.length}>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="min-w-0 flex-1 font-bold" style={{ fontSize: TYPE.caption, color: INK }}>
+          급여명세서 보낼 강사 {items.length}명
+          <span className="font-normal" style={{ color: SUB }}>{alreadySent ? ` · 이미 보낸 ${alreadySent}명 빼고` : ""}{notConfirmed ? ` · 미확인 · 보류 ${notConfirmed}명 빼고` : ""}</span>
+        </p>
+        {items.length ? (
+          <button type="button" onClick={() => setOpen((value) => !value)} className="h-9 px-3 font-bold"
+            style={{ borderRadius: 8, backgroundColor: CARD, color: SUB, border: `1px solid ${LINE}`, fontSize: TYPE.caption }} data-payslip-bulk-toggle>
+            {open ? "목록 닫기" : "골라 보기"}
+          </button>
+        ) : null}
+        {items.length ? (
+          <button type="button" disabled={busy || !chosen.length} onClick={send} className="h-9 px-3 font-extrabold disabled:opacity-40"
+            style={{ borderRadius: 8, backgroundColor: BRAND, color: "#fff", fontSize: TYPE.caption }} data-payslip-bulk-send>
+            {progress !== null ? `보내는 중 ${progress}/${chosen.length}` : `${chosen.length}명 한 번에 보내기`}
+          </button>
+        ) : null}
+      </div>
+      {open ? (
+        <div className="mt-2 space-y-1" data-payslip-bulk-list>
+          <label className="flex min-h-9 items-center gap-2 font-bold" style={{ fontSize: TYPE.caption, color: INK }}>
+            <input type="checkbox" checked={allOn} onChange={() => setUnchecked(allOn ? new Set(items.map((item) => item.instructorId)) : new Set())} data-payslip-bulk-all />
+            전체 선택
+          </label>
+          {items.map((item) => (
+            <label key={item.instructorId} className="flex min-h-9 items-center gap-2 tabular-nums" style={{ fontSize: TYPE.caption, color: INK }}>
+              <input type="checkbox" checked={!unchecked.has(item.instructorId)} data-payslip-bulk-item={item.instructorId}
+                onChange={() => setUnchecked((current) => { const next = new Set(current); if (next.has(item.instructorId)) next.delete(item.instructorId); else next.add(item.instructorId); return next; })} />
+              <span className="min-w-0 flex-1 truncate font-bold">{item.name}</span>
+              <span style={{ color: item.reason === "new" ? SUB : WARN }}>{item.label}</span>
+              <span>₩{won(item.net)}</span>
+            </label>
+          ))}
+          <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>다시 보내면 그 강사의 답(확인 · 정정 요청)은 지워지고 새로 받아요.</p>
+        </div>
+      ) : null}
+      {result ? (
+        <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: result.failed.length ? WARN : GOOD }} data-payslip-bulk-result>
+          {result.sent}명에게 보냈어요.{result.failed.length ? ` 못 보낸 강사: ${result.failed.map((item) => `${item.name} (코드 ${item.code})`).join(", ")} -- 한 명씩 다시 보내 주세요.` : ""}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function PayslipSendBar({ doc, net = 0, confirmed = false, busy = false, errorCode = "", onSend, preview = null }) {
   const [open, setOpen] = useState(false);
   const view = payslipView(doc);
@@ -26109,10 +26179,12 @@ function PayrollSummary({
   const thisMonth = `${now().getFullYear()}-${String(now().getMonth() + 1).padStart(2, "0")}`;
 
   const requestVersion = useRef(0);
-  const reload = useCallback(async () => {
+  /* quiet (2026-12-08 대표 "보낼 때마다 화면이 계속 움직여서 스크롤해야 함"): 저장 뒤 다시 읽을 때는 "불러오는 중" 으로
+     화면을 갈아 끼우지 않는다 -- 그러면 내용이 통째로 사라졌다 다시 서서 스크롤이 맨 위로 튄다. 숫자만 제자리에서 바뀐다. */
+  const reload = useCallback(async ({ quiet = false } = {}) => {
     if (!organizationId) return;
     const version = ++requestVersion.current;
-    setLoading(true);
+    if (!quiet) setLoading(true);
     setLoadError("");
     try {
       /* 이름은 숫자를 바꾸지 않는다. 못 읽어도 집계는 보여주고 그 사실만
@@ -26201,6 +26273,7 @@ function PayrollSummary({
     else setLoading(false);
     return () => { requestVersion.current += 1; };
   }, [locked, reload]);
+  const refresh = useCallback(() => reload({ quiet: true }), [reload]);
 
   const nameOfInstructor = useCallback((id) => {
     const found = instructors.find((item) => item.userId === id);
@@ -26324,7 +26397,7 @@ function PayrollSummary({
   };
   const payWrite = async (stage, work) => {
     setPayBusy(true); setPayMessage("");
-    try { await work(); await reload(); } catch (error) { payFail(stage)(error); } finally { setPayBusy(false); }
+    try { await work(); await refresh(); } catch (error) { payFail(stage)(error); } finally { setPayBusy(false); }
   };
   const currentUid = currentUserId;
   /* 지점 탭에서 넣으면 그 지점이 붙는다 (2026-12-02). 전 지점 합계에서 넣으면 지점 없음 -- 예전 조정과 같다. */
@@ -26341,19 +26414,19 @@ function PayrollSummary({
     setPayBusy(true); setPayMessage("");
     try {
       await onClosePay({ organizationId, month, expectedNet: statementTotals.net });
-      await reload();
+      await refresh();
     } catch (error) {
       const failure = payCloseFailureText(error);
       setPayMessage(failure.text);
       deviceLog("pay_close_failed", { feature: "pay_statement", stage: "close", errorDomain: "functions_callable", errorCode: String(error?.code || "unknown"), serverCode: failure.code, appBuild: APP_BUILD_LABEL });
-      if (failure.code === "totals_changed") await reload();
+      if (failure.code === "totals_changed") await refresh();
     } finally { setPayBusy(false); }
   };
   const markPaid = () => payWrite("paid", () => markPayMonthPaid(organizationId, month, { uid: currentUid }));
   /* 정산 점검: [다시 점검] 은 서버가 지금 다시 돌린다, 확인함은 대표가 사유와 함께. */
   const rerunCheck = async () => {
     setPayBusy(true); setPayMessage("");
-    try { await onRunCheck({ organizationId, month }); await reload(); }
+    try { await onRunCheck({ organizationId, month }); await refresh(); }
     catch (error) {
       const code = String(error?.details?.reason || error?.code || "unknown");
       setPayMessage(`점검을 다시 돌리지 못했어요 (코드 ${code})`);
@@ -26384,7 +26457,7 @@ function PayrollSummary({
   const saveAccount = (instructorId) => (draft) => {
     setPayBusy(true); setPayMessage("");
     return savePayAccount(organizationId, instructorId, draft, { uid: currentUid })
-      .then(reload)
+      .then(refresh)
       .catch((error) => {
         const code = String(error?.code || "unknown");
         setPayMessage(`계좌를 저장하지 못했어요 (코드 ${code})`);
@@ -26400,7 +26473,7 @@ function PayrollSummary({
   const saveReview = (instructorId) => (status, reason) => {
     setPayBusy(true); setPayMessage("");
     return savePayReview(organizationId, { month, instructorId, status, reason, net: statements.get(instructorId)?.net ?? null }, { uid: currentUid })
-      .then(reload)
+      .then(refresh)
       .catch((error) => {
         const code = String(error?.code || "unknown");
         setPayMessage(`확정 · 보류를 저장하지 못했어요 (코드 ${code})`);
@@ -26410,18 +26483,43 @@ function PayrollSummary({
   };
   /* 급여명세서 (2026-12-05): 강사별 [확정] 뒤 보내기. 보낼 때의 명세를 깔끔한 줄로 굳혀 보낸다 -- 다시 보내면 회차 +1, 강사 답은 지워진다. */
   const slipOf = (instructorId) => (payDocs.slips || []).find((item) => canonicalInstructorId(String(item.instructorId || "")) === String(instructorId)) || null;
-  const sendSlip = (instructorId) => () => {
+  /* 한 명 보내기 -- 숫자는 지금 명세에서 굳힌다. 한 명씩 · 한 번에 보내기가 같은 길을 쓴다. 실패는 던진다. */
+  const sendSlipOnly = (instructorId) => {
     const slip = payslipOf({ statement: statements.get(instructorId), month, nameOfLocation });
-    if (!slip) return Promise.resolve();
-    setPayBusy(true); setPayMessage("");
+    if (!slip) return Promise.resolve(false);
     return sendPayslip(organizationId, { month, instructorId, instructorName: nameOfInstructor(instructorId), slip, revision: (Number(slipOf(instructorId)?.revision) || 0) + 1 }, { uid: currentUid })
-      .then(reload)
+      .then(() => true)
       .catch((error) => {
         const code = String(error?.code || error?.message || "unknown");
-        setPayMessage(`급여명세서를 보내지 못했어요 (코드 ${code})`);
         deviceLog("payslip_send_failed", { feature: "payslip", stage: "send", errorDomain: "firestore", errorCode: code, message: String(error?.message || "").slice(0, 200), appBuild: APP_BUILD_LABEL });
-      })
+        throw Object.assign(new Error(code), { code });
+      });
+  };
+  const sendSlip = (instructorId) => () => {
+    setPayBusy(true); setPayMessage("");
+    return sendSlipOnly(instructorId)
+      .then(refresh)
+      .catch((error) => setPayMessage(`급여명세서를 보내지 못했어요 (코드 ${error.code})`))
       .finally(() => setPayBusy(false));
+  };
+  /* 한 번에 보내기 (2026-12-08). 한 명씩 차례로 -- 하나가 실패해도 나머지는 보낸다. 끝나면 한 번만 조용히 다시 읽는다. */
+  const bulkSlip = payslipBulkCandidates(allInstructorRows.map((row) => ({
+    instructorId: row.instructorId, name: nameOfInstructor(row.instructorId), confirmed: reviewOf(row.instructorId).code === "confirmed",
+    net: statements.get(row.instructorId)?.net ?? null, doc: slipOf(row.instructorId),
+    sendable: Boolean(payslipOf({ statement: statements.get(row.instructorId), month, nameOfLocation })),
+  })));
+  const sendSlipsBulk = async (ids, onProgress) => {
+    setPayBusy(true); setPayMessage("");
+    const failed = [];
+    let done = 0;
+    for (const id of ids) {
+      try { await sendSlipOnly(id); } catch (error) { failed.push({ id, code: error.code }); }
+      done += 1;
+      onProgress?.(done);
+    }
+    await refresh();
+    setPayBusy(false);
+    return { sent: ids.length - failed.length, failed: failed.map((item) => ({ name: nameOfInstructor(item.id), code: item.code })) };
   };
   /* locationId: 지점 탭 · 지점 묶음에서 열면 그 지점. 명세는 지점마다 한 장 (2026-12-04) -- 지점 탭은 그 지점 것만 보이고, 조정도 그 지점에 붙는다. */
   const statementSlotFor = (row, locationId = "") => (statements.get(row.instructorId) ? (
@@ -26457,6 +26555,7 @@ function PayrollSummary({
         강사 {allInstructorRows.length}명 · 확정 {reviewCounts.confirmed} · 보류 {reviewCounts.held}{reviewCounts.changed ? ` · 확정 뒤 바뀜 ${reviewCounts.changed}` : ""} · 미확인 {reviewCounts.open}
       </p>
       {payMessage ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: WARN }}>{payMessage}</p> : null}
+      <PayslipBulkSend key={month} candidates={bulkSlip} busy={payBusy} onSend={sendSlipsBulk} />
       {closeBlockers.length ? (
         <div className="mt-2 rounded-lg px-3 py-2" style={{ backgroundColor: WARN_S }} data-pay-close-blocked>
           <p className="font-bold" style={{ fontSize: TYPE.caption, color: WARN }}>자료를 다 읽지 못해 {payStatus.locked ? "숫자를 믿을 수 없어요" : "급여를 확정할 수 없어요"}</p>

@@ -1,3 +1,20 @@
+## 2026-12-08 — 강사 화면 글자 크기 · 오류 점검 (PR 대기, 웹만)
+
+- 작은 글자 바닥을 13px 로 맞춤: `text-xs`(Tailwind 기본 12px)가 살아 있는 화면에
+  655곳 남아 있어서, 이름 자체를 `var(--t-caption)`(13px)·줄간격 18px 로 덮었다
+  (`tailwind.config.js`). `tests/ui/type-scale.test.js` 가 되돌아가지 않게 막는다.
+  하나씩 `text-caption` 으로 옮기는 일은 그대로 남아 있다.
+- 11px 이하가 남은 곳은 꺼져 있는 `BodyViewSheet.jsx` 뿐. `App-backup*.jsx`·
+  `pilateacher-shell-schedule.jsx` 는 아무 데서도 불리지 않는다.
+- 점검 결과 이상 없음: eslint · typecheck · node 테스트 4251 · 화면 스모크 517.
+- 본 번들 3.2MB(gzip 930KB) 한 덩어리 — 쪼개려면 App.jsx 를 갈라야 해서 보류.
+- 작은 버튼(알약 버튼 py-1.5, 뒤로 "목록" py-1 등)은 화면을 보며 키워야 해서 보류.
+- **아이폰 푸시 실패 원인 · 고침 (2026-12-08, 콘솔):** `notifyPayslip` 강사 푸시가
+  `messaging/third-party-auth-error` 로 실패. Firebase 에 올라가 있던 키 `Q57DQF8W85` 는
+  Sign In with Apple 전용이라 APNs 가 없었다 -- 아이폰 푸시가 전부 거절됐을 것.
+  대표가 APNs 전용 새 키 `823YY8VF9Z`(팀 `7ADRYNV3B4`) 를 만들어 필라티쳐 iOS · 회원 앱
+  둘 다 개발·프로덕션에 올림. `Q57DQF8W85` 는 애플 로그인이 쓰니 **Revoke 금지**.
+  다음 푸시 때 `firebase functions:log` 에서 성공을 확인할 것 (아직 미확인).
 ## 2026-12-08 — 일정 옆으로 넘기기: 손가락을 따라오게 (PR 대기, 웹 · 다음 앱 버전)
 
 - 대표: "스케줄 옆으로 넘길 때 바로 안 넘어감, 끈적하게 넘어가게, 몇 번 손으로 해야 넘어감". 12-06 에 덜 예민하게 한 것(폭 40% · 0.8초 안 ·

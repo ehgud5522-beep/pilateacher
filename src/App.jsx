@@ -473,6 +473,7 @@ import {
 import { payslipOf, payslipView, payslipOutdated, PAYSLIP_STATUS, PAYSLIP_REASON_MAX } from "./features/payroll/payslip.js";
 import { payslipBulkCandidates } from "./features/payroll/payslip-bulk.js";
 import { payAccountErrors, payAccountLine, payAccountNote, payAccountsByInstructor } from "./features/payroll/pay-account.js";
+import { nameMatchesSearch } from "./features/members/name-search.js";
 import { initialPayMonth, rememberPayMonth } from "./features/payroll/pay-month.js";
 import { payCardPreviousLine, payCardPreviousMonth } from "./features/payroll/pay-card.js";
 import { laterDeltaByPass, monthSessionsByPass, passProgressAtMonthEnd, passProgressLine } from "./features/payroll/pass-progress.js";
@@ -7177,7 +7178,7 @@ function MemberList({ members, selectedId, onSelect, onAdd, onOpenFav, favCount,
       return true;
     })
     .filter((m) => (todayOnly ? !!todayMap[m.id] : true))
-    .filter((m) => (m.name || "").includes(q) || (m.goal || "").includes(q) || (m.instructor || "").includes(q))
+    .filter((m) => nameMatchesSearch(m.name, q) || (m.goal || "").includes(q) || (m.instructor || "").includes(q))
     .sort((a, b) => {
       if (sortBy === "leftDesc") return left(b) - left(a);
       if (sortBy === "leftAsc") return left(a) - left(b);
@@ -7486,7 +7487,7 @@ function ReferenceMemberList({
     .filter((m) => (canBrowseAll
       ? (mineOnly && !q.trim() ? isMyRosterMember(m, currentUserId) : true)
       : isMyRosterMember(m, currentUserId) || String(m.name || "").trim() === q.trim()))
-    .filter((m) => !q.trim() || (m.name || "").includes(q.trim())
+    .filter((m) => !q.trim() || nameMatchesSearch(m.name, q)
       || (canBrowseAll && (m.phone || "").includes(q.trim())))
     .sort((a, b) => {
       if (sort === "remaining") return left(a) - left(b);
@@ -7716,7 +7717,7 @@ function UnlinkedMembersSheet({ members, candidates, locations = [], onUpload, o
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const shown = candidates.filter((item) => !query.trim() || String(item.name || "").includes(query.trim()) || String(item.phone || "").includes(query.trim()));
+  const shown = candidates.filter((item) => !query.trim() || nameMatchesSearch(item.name, query) || String(item.phone || "").includes(query.trim()));
   const run = async (task) => {
     setBusy(true); setError("");
     try {
@@ -13152,7 +13153,7 @@ function AnalysisTab({ members, photos, selectedId, onSelect, onOpen, onToast, h
         const poses = (photos[m.id]?.poses || []).filter((p) => p && p.metrics);
         return { m, last: poses[0] || null, count: poses.length };
       })
-      .filter((r) => !q.trim() || (r.m.name || "").includes(q.trim()))
+      .filter((r) => !q.trim() || nameMatchesSearch(r.m.name, q))
       .sort((a, b) => {
         if (!!b.last - !!a.last) return !!b.last - !!a.last;
         return (b.last?.date || "").localeCompare(a.last?.date || "");
@@ -14051,7 +14052,7 @@ function ReferenceAnalysisTab({ members, photos, selectedId, selectedPoseId, onS
     const status = assessmentSets.some((set) => set.poses.some((pose) => pose.reviewRequired)) ? "review" : last?.status === "completed" ? "done" : last || draftCount ? "draft" : "none";
     return { m, assessmentSets, last, draftCount, comparable, status };
   });
-  const rows = allRows.filter((x) => (!q.trim() || (x.m.name || "").includes(q.trim()))
+  const rows = allRows.filter((x) => (!q.trim() || nameMatchesSearch(x.m.name, q))
     && (filter === "all" || filter === "comparable" ? (filter === "all" || x.comparable) : x.status === filter))
     .sort((a, b) => String(b.last?.completedAt || b.last?.at || "").localeCompare(String(a.last?.completedAt || a.last?.at || "")) || String(a.m.name).localeCompare(String(b.m.name), "ko"));
   const member = members.find((m) => m.id === selectedId) || null;
@@ -29562,7 +29563,7 @@ function FlowPtQueueScreen({
     const query = balanceQuery.trim();
     const candidates = (balancePasses || [])
       .filter((item) => item.balance > 0)
-      .filter((item) => (query ? String(item.clientName || "").includes(query) : Boolean(item.clientName) && title.includes(item.clientName)))
+      .filter((item) => (query ? nameMatchesSearch(item.clientName, query) : Boolean(item.clientName) && title.includes(item.clientName)))
       .slice(0, 8);
     return (
       <div className="mt-2 space-y-2" style={{ borderRadius: 10, border: `1px solid ${LINE}`, padding: 10, backgroundColor: CARD }} data-flow-pt-balance-panel>

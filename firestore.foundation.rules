@@ -2388,13 +2388,15 @@ service cloud.firestore {
       match /payAccounts/{accountInstructorId} {
         allow get, list: if hasRole(organizationId, ownerLevel());
         allow create, update: if hasRole(organizationId, ownerLevel())
-          && request.resource.data.keys().hasOnly(["organizationId", "instructorId", "bankName", "accountNumber", "holder", "updatedBy", "updatedAt"])
+          && request.resource.data.keys().hasOnly(["organizationId", "instructorId", "bankName", "accountNumber", "holder", "note", "updatedBy", "updatedAt"])
           && request.resource.data.keys().hasAll(["organizationId", "instructorId", "bankName", "accountNumber", "holder", "updatedBy", "updatedAt"])
           && request.resource.data.organizationId == organizationId
           && request.resource.data.instructorId == accountInstructorId
           && request.resource.data.bankName is string && request.resource.data.bankName.size() <= 30
           && request.resource.data.accountNumber is string && request.resource.data.accountNumber.matches("^[0-9-]{0,40}$")
           && request.resource.data.holder is string && request.resource.data.holder.size() <= 30
+          /* 특이사항 (2026-12-08, 예: 현금 지급). 옛 앱은 보내지 않는다 -- 없어도 된다. */
+          && (!("note" in request.resource.data) || (request.resource.data.note is string && request.resource.data.note.size() <= 100))
           && request.resource.data.updatedBy == request.auth.uid
           && request.resource.data.updatedAt == request.time;
         allow delete: if false;

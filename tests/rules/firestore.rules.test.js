@@ -7228,6 +7228,10 @@ describe("강사 급여 명세 -- 대표급 조정 · 취소 기록 · 서버 �
     await assertFails(setDoc(accountRef(users.owner), account(users.owner, { accountNumber: "12 34" })), "숫자와 - 만");
     await assertFails(setDoc(accountRef(users.owner), account(users.owner, { memo: "x" })), "모르는 칸");
     await assertSucceeds(setDoc(accountRef(users.owner), account(users.owner, { bankName: "", accountNumber: "", holder: "" })), "비우기");
+    /* 특이사항 (2026-12-08, 예: 현금 지급) -- 계좌 없이도, 100자까지. */
+    await assertSucceeds(setDoc(accountRef(users.owner), account(users.owner, { bankName: "", accountNumber: "", holder: "", note: "현금 지급" })), "특이사항만");
+    await assertFails(setDoc(accountRef(users.owner), account(users.owner, { note: "가".repeat(101) })), "특이사항 100자");
+    await assertFails(setDoc(accountRef(users.owner), account(users.owner, { note: 1 })), "특이사항은 글자");
     await assertFails(deleteDoc(accountRef(users.owner)));
     await assertSucceeds(getDoc(accountRef(users.owner)));
     await assertFails(getDoc(accountRef(users.instructor)), "강사는 못 본다");

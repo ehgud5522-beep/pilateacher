@@ -471,7 +471,7 @@ import {
   listPayslips, listPayslipsForMonths, readMyPayslip, sendPayslip, respondPayslip,
 } from "./data/repositories/pay-statement-repository.js";
 import { payslipOf, payslipView, payslipOutdated, PAYSLIP_STATUS, PAYSLIP_REASON_MAX } from "./features/payroll/payslip.js";
-import { payAccountErrors, payAccountLine, payAccountsByInstructor } from "./features/payroll/pay-account.js";
+import { PAY_ACCOUNT_NOTE_PRESETS, payAccountErrors, payAccountLine, payAccountNote, payAccountsByInstructor } from "./features/payroll/pay-account.js";
 import { initialPayMonth, rememberPayMonth } from "./features/payroll/pay-month.js";
 import { payCardPreviousLine, payCardPreviousMonth } from "./features/payroll/pay-card.js";
 import { laterDeltaByPass, monthSessionsByPass, passProgressAtMonthEnd, passProgressLine } from "./features/payroll/pass-progress.js";
@@ -18110,10 +18110,12 @@ function payCloseFailureText(error) {
    강사 한 명에 한 계좌, 달과 상관없이 남는다. 대표 · 총괄만 보고 고친다. 확정된 달이어도 고칠 수 있다(금액과 무관). */
 function PayAccountEditor({ account, busy = false, errorCode = "", onSave }) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState({ bankName: account?.bankName || "", accountNumber: account?.accountNumber || "", holder: account?.holder || "" });
+  const blank = () => ({ bankName: account?.bankName || "", accountNumber: account?.accountNumber || "", holder: account?.holder || "", note: account?.note || "" });
+  const [draft, setDraft] = useState(blank);
   const [tried, setTried] = useState(false);
   const [copied, setCopied] = useState("");
   const line = payAccountLine(account);
+  const note = payAccountNote(account);
   const errors = payAccountErrors(draft);
   const input = { height: 40, borderRadius: 8, border: `1px solid ${LINE}`, padding: "0 10px", fontSize: TYPE.caption, color: INK, backgroundColor: CARD, width: "100%", minWidth: 0 };
   const submit = () => {
@@ -18124,9 +18126,13 @@ function PayAccountEditor({ account, busy = false, errorCode = "", onSave }) {
   };
   return (
     <div className="mt-3 rounded-lg p-3" style={{ backgroundColor: CANVAS }} data-pay-account={line ? "set" : "none"}>
+      {/* 특이사항 (2026-12-08 대표 "현금으로 받는 강사 -- 헷갈리지 않게 특이사항 표시"). 계좌보다 먼저, 주황으로. */}
+      {note && !editing ? (
+        <p className="mb-2 rounded-lg px-2.5 py-1.5" style={{ fontSize: TYPE.body, fontWeight: 800, color: WARN, backgroundColor: WARN_S, overflowWrap: "anywhere" }} data-pay-account-note>특이사항 · {note}</p>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <p className="shrink-0 font-bold" style={{ fontSize: TYPE.caption, color: INK }}>이체 계좌</p>
-        <p className="min-w-0 flex-1 tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 700, color: line ? INK : FAINT, overflowWrap: "anywhere" }} data-pay-account-line>{line || "아직 없어요"}</p>
+        <p className="min-w-0 flex-1 tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 700, color: line ? INK : FAINT, overflowWrap: "anywhere" }} data-pay-account-line>{line || (note ? "계좌 없음" : "아직 없어요")}</p>
         {/* PC 웹 뱅킹에 붙여 넣기 (2026-12-02 대표 "웹에서 하는 게 편함"). 복사가 막힌 브라우저면 그 사실을 말한다. */}
         {line && !editing ? <button type="button" onClick={() => {
           const number = String(account?.accountNumber || "");
@@ -18139,7 +18145,7 @@ function PayAccountEditor({ account, busy = false, errorCode = "", onSave }) {
           {copied === "copied" ? "복사됨" : "번호 복사"}
         </button> : null}
         {editing ? null : <button type="button" disabled={busy} onClick={() => setEditing(true)} className="h-9 shrink-0 px-3 font-bold disabled:opacity-40"
-          style={{ borderRadius: 8, backgroundColor: CARD, color: BRAND_D, fontSize: TYPE.caption, border: `1px solid ${LINE}` }} data-pay-account-edit>{line ? "고치기" : "계좌 적기"}</button>}
+          style={{ borderRadius: 8, backgroundColor: CARD, color: BRAND_D, fontSize: TYPE.caption, border: `1px solid ${LINE}` }} data-pay-account-edit>{line || note ? "고치기" : "계좌 · 특이사항 적기"}</button>}
       </div>
       {errorCode ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: WARN }}>계좌를 읽지 못했어요 (코드 {errorCode}). 금액은 그대로예요.</p> : null}
       {copied === "blocked" ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: WARN }}>이 브라우저가 복사를 막았어요 (코드 clipboard_blocked). 번호를 직접 선택해 복사해 주세요.</p> : null}
@@ -18150,13 +18156,20 @@ function PayAccountEditor({ account, busy = false, errorCode = "", onSave }) {
             <input style={input} inputMode="numeric" placeholder="계좌번호" maxLength={40} value={draft.accountNumber} aria-label="계좌번호" onChange={(event) => setDraft({ ...draft, accountNumber: event.target.value })} />
           </div>
           <input style={input} placeholder="예금주 (강사 이름과 다를 때)" maxLength={30} value={draft.holder} aria-label="예금주" onChange={(event) => setDraft({ ...draft, holder: event.target.value })} />
+          <div className="flex items-center gap-1.5" data-pay-account-note-form>
+            <input style={input} placeholder="특이사항 (예: 현금 지급)" maxLength={100} value={draft.note} aria-label="특이사항" onChange={(event) => setDraft({ ...draft, note: event.target.value })} />
+            {PAY_ACCOUNT_NOTE_PRESETS.map((preset) => (
+              <button type="button" key={preset} onClick={() => setDraft({ ...draft, note: draft.note.includes(preset) ? draft.note : [preset, draft.note.trim()].filter(Boolean).join(" · ") })}
+                className="h-10 shrink-0 px-3 font-bold" style={{ borderRadius: 8, backgroundColor: WARN_S, color: WARN, fontSize: TYPE.caption }} data-pay-account-note-preset>{preset}</button>
+            ))}
+          </div>
           {tried && errors.length ? <p style={{ fontSize: TYPE.caption, color: WARN }}>{errors.map((item) => `${item.text} (${item.code})`).join(" · ")}</p> : null}
           <div className="grid grid-cols-2 gap-1.5">
             <button type="button" disabled={busy} onClick={submit} className="h-10 font-bold disabled:opacity-40" style={{ borderRadius: 8, backgroundColor: BRAND_D, color: "#fff", fontSize: TYPE.caption }} data-pay-account-save>저장</button>
-            <button type="button" onClick={() => { setEditing(false); setTried(false); setDraft({ bankName: account?.bankName || "", accountNumber: account?.accountNumber || "", holder: account?.holder || "" }); }}
+            <button type="button" onClick={() => { setEditing(false); setTried(false); setDraft(blank()); }}
               className="h-10 font-bold" style={{ borderRadius: 8, backgroundColor: CARD, color: SUB, fontSize: TYPE.caption }}>그만두기</button>
           </div>
-          <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>대표 · 총괄만 봐요. 세 칸을 다 비우고 저장하면 지워져요.</p>
+          <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>대표 · 총괄만 봐요. 현금으로 받는 강사는 계좌를 비우고 특이사항만 적어도 돼요. 칸을 다 비우고 저장하면 지워져요.</p>
         </div>
       ) : null}
     </div>
@@ -26416,7 +26429,7 @@ function PayrollSummary({
   /* locationId: 지점 탭 · 지점 묶음에서 열면 그 지점. 명세는 지점마다 한 장 (2026-12-04) -- 지점 탭은 그 지점 것만 보이고, 조정도 그 지점에 붙는다. */
   const statementSlotFor = (row, locationId = "") => (statements.get(row.instructorId) ? (
     <>
-      <PayAccountEditor key={`account/${row.instructorId}/${payAccountLine(accounts.get(row.instructorId))}`} account={accounts.get(row.instructorId) || null}
+      <PayAccountEditor key={`account/${row.instructorId}/${payAccountLine(accounts.get(row.instructorId))}/${payAccountNote(accounts.get(row.instructorId))}`} account={accounts.get(row.instructorId) || null}
         busy={payBusy} errorCode={payDocs.accountErrorCode || ""} onSave={saveAccount(row.instructorId)} />
       <PayReviewBar key={`${row.instructorId}/${reviewOf(row.instructorId).code}`} view={reviewOf(row.instructorId)} net={statements.get(row.instructorId).net}
         locked={payStatus.locked} busy={payBusy} errorCode={payDocs.reviewErrorCode || ""} onSave={saveReview(row.instructorId)} />
@@ -26572,10 +26585,25 @@ function PayrollSummary({
             onDownload={() => download(payScope(payRow), nameOfInstructor(payRow.instructorId))} />
         </div>
       ) : null}>
-        <InstructorTable rows={payGroup.rows} selected={payRow?.instructorId} onSelect={setPaySelected} columns={[
+        {/* 특이사항 있는 강사 한 줄 모음 (2026-12-08) -- 표를 내리기 전에 먼저 보이게. */}
+        {(() => {
+          const flagged = payGroup.rows.filter((row) => payAccountNote(accounts.get(row.instructorId)));
+          return flagged.length ? (
+            <div className="mb-2 rounded-lg px-3 py-2" style={{ backgroundColor: WARN_S, borderLeft: `4px solid ${WARN}` }} data-pay-note-summary>
+              <p style={{ fontSize: TYPE.caption, fontWeight: 800, color: WARN }}>특이사항 있는 강사 {flagged.length}명</p>
+              <p className="mt-0.5" style={{ fontSize: TYPE.caption, lineHeight: 1.6, color: INK, overflowWrap: "anywhere" }}>
+                {flagged.map((row) => `${nameOfInstructor(row.instructorId)} · ${payAccountNote(accounts.get(row.instructorId))}`).join("  /  ")}
+              </p>
+            </div>
+          ) : null;
+        })()}
+        <InstructorTable rows={payGroup.rows} selected={payRow?.instructorId} onSelect={setPaySelected}
+          rowFlag={(row) => Boolean(payAccountNote(accounts.get(row.instructorId)))} columns={[
           { key: "name", label: "강사", firstDir: "asc", sortValue: (row) => nameOfInstructor(row.instructorId), render: (row) => {
             const badge = badgeOfInstructor(row.instructorId);
-            return <span className="font-bold">{nameOfInstructor(row.instructorId)}{badge ? <span className="ml-1.5 rounded-full px-1.5 py-0.5" style={{ fontSize: TYPE.caption, backgroundColor: badge.bg, color: badge.color }}>{badge.label}</span> : null}</span>;
+            /* 특이사항 (2026-12-08, 예: 현금 지급) -- 이름 옆 주황 표시. 길면 줄이고, 전체는 계좌 칸 · 오른쪽 상세에. */
+            const note = payAccountNote(accounts.get(row.instructorId));
+            return <span className="font-bold">{nameOfInstructor(row.instructorId)}{badge ? <span className="ml-1.5 rounded-full px-1.5 py-0.5" style={{ fontSize: TYPE.caption, backgroundColor: badge.bg, color: badge.color }}>{badge.label}</span> : null}{note ? <span className="ml-1.5 rounded-full px-1.5 py-0.5" title={note} style={{ fontSize: TYPE.caption, fontWeight: 800, backgroundColor: WARN_S, color: WARN, whiteSpace: "nowrap" }} data-pay-note-badge>{note.length > 10 ? `${note.slice(0, 10)}…` : note}</span> : null}</span>;
           } },
           { key: "review", label: "정산", sortValue: (row) => ["held", "changed", "open", "confirmed"].indexOf(reviewOf(row.instructorId).code), render: (row) => {
             const view = reviewOf(row.instructorId);
@@ -26608,7 +26636,11 @@ function PayrollSummary({
             /* 이체 계좌 (2026-12-02). 없으면 "계좌 없음" -- 고르면 오른쪽에서 적는다. */
             { key: "account", label: "계좌", sortValue: (row) => payAccountLine(accounts.get(row.instructorId)) || null, render: (row) => {
               const line = payAccountLine(accounts.get(row.instructorId));
-              return line ? <span style={{ whiteSpace: "nowrap" }} data-pay-account-cell>{line}</span> : <span style={{ color: FAINT }} data-pay-account-cell="none">계좌 없음</span>;
+              const note = payAccountNote(accounts.get(row.instructorId));
+              const noteLine = note ? <span className="block font-bold" style={{ color: WARN }} data-pay-account-cell-note>{note}</span> : null;
+              return line ? <span style={{ whiteSpace: "nowrap" }} data-pay-account-cell>{line}{noteLine}</span>
+                : note ? <span data-pay-account-cell="note">{noteLine}</span>
+                  : <span style={{ color: FAINT }} data-pay-account-cell="none">계좌 없음</span>;
             } },
           ] : []),
         ]} />
@@ -29077,7 +29109,8 @@ function SummaryTiles({ items }) {
  * 강사 표 (PC). columns: [{ key, label, render(row), sortValue?(row), firstDir?, align? }]. 머리를 누르면 그 열로 줄을 세운다
  * (한 번 더 누르면 반대로). 줄을 누르면 onSelect -- 오른쪽 상세 칸이 그 강사로 바뀐다.
  */
-function InstructorTable({ columns, rows, rowKey = (row) => row.instructorId, selected, onSelect }) {
+/* rowFlag (2026-12-08 대표 "특이사항 있는 강사는 따로 눈에 띄는 표시"): 참이면 그 줄을 주황 바탕 · 왼쪽 주황 띠로. */
+function InstructorTable({ columns, rows, rowKey = (row) => row.instructorId, selected, onSelect, rowFlag = null }) {
   const [sort, setSort] = useState(null);
   const sorted = useMemo(() => sortAggregateRows(rows, columns, sort), [rows, columns, sort]);
   const headerFor = (column) => {
@@ -29105,12 +29138,13 @@ function InstructorTable({ columns, rows, rowKey = (row) => row.instructorId, se
           {sorted.map((row) => {
             const key = rowKey(row);
             const active = key === selected;
+            const flagged = Boolean(rowFlag?.(row));
             return (
               <tr key={key || "none"} onClick={() => onSelect?.(key)} tabIndex={0} aria-selected={active}
                 onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect?.(key); } }}
-                className="cursor-pointer" style={{ backgroundColor: active ? TINT : "transparent" }} data-table-row={key || "none"}>
-                {columns.map((column) => (
-                  <td key={column.key} className="tabular-nums" style={{ textAlign: column.align || "left", padding: "8px 10px", color: INK, borderBottom: `1px solid ${LINE}`, verticalAlign: "top" }}>
+                className="cursor-pointer" style={{ backgroundColor: active ? TINT : flagged ? WARN_S : "transparent" }} data-table-row={key || "none"} data-row-flagged={flagged ? "true" : undefined}>
+                {columns.map((column, columnIndex) => (
+                  <td key={column.key} className="tabular-nums" style={{ textAlign: column.align || "left", padding: "8px 10px", color: INK, borderBottom: `1px solid ${LINE}`, verticalAlign: "top", boxShadow: flagged && columnIndex === 0 ? `inset 4px 0 0 ${WARN}` : undefined }}>
                     {column.render(row)}
                   </td>
                 ))}
@@ -35958,7 +35992,7 @@ export function createAppScreenSmokeCases() {
     { name: "급여 집계 · 계좌 · PC", element: payrollSummary(smokeOwner, {
       summary: smokePayroll, ...smokePayrollNames, wide: true, selected: "u1",
       payDocs: { adjustments: [], payMonth: null, statements: [], tax: null, errorCode: "", reviews: [],
-        accounts: [{ instructorId: "u1", bankName: "국민", accountNumber: "123-4567-8901", holder: "" }] },
+        accounts: [{ instructorId: "u1", bankName: "국민", accountNumber: "123-4567-8901", holder: "" }, { instructorId: "u2", bankName: "", accountNumber: "", holder: "", note: "현금 지급" }] },
     }) },
     { name: "급여 집계 · 두 지점 · 확정 보류", element: payrollSummary(smokeOwner, {
       ...smokePayrollNames, open: "centum/u2",

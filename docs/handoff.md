@@ -1,3 +1,15 @@
+## 2026-12-08 — #387 ~ #392 병합 · 배포 · release/1-2-01 준비 완료
+
+- 대표 "병합배포 다해줘" → #387 · #388 · #389 · #390 병합 · 웹 배포. 이어 "병합배포해주고 앱빌드 바로 준비해줘" →
+  #391 · #392 병합, Functions `notifyOwnerOnFcIssue` → 웹 배포 (main `97e16f5`).
+- **release/1-2-01** (`cea7d78`): release/1-2-00 + main 97e16f5, 강사 1.2.01 · versionCode 94 · 허용 브랜치 추가.
+  보니따는 1.1.11 그대로(회원 앱 변경 없음).
+  test:node 4265 · test:member 330 · test:android-release 11 · screen-smoke 519 · build · cap sync android/ios ·
+  validate_release_source.py · gradlew assembleDebug(19.9MB) 통과. cap sync 생성 파일은 커밋 안 함.
+- 새 워크트리는 `android/local.properties`(SDK 경로, gitignore)가 없어 gradle 이 멈춘다 -- release-1-1-68 에서 복사.
+  JAVA_HOME 은 `C:\Program Files\Android\Android Studio\jbr`.
+- 남은 일(대표): Codemagic 에서 release/1-2-01 로 강사 Android · iOS 빌드 → 스토어 업로드.
+
 ## 2026-12-08 — 회원권 발급: 상품 없이 횟수 · 금액 바로 적기 · 계약 내용 새 디자인 (PR 대기, 웹 + Functions)
 
 - 대표: "FC 가 매번 다르게 하는데 굳이 등록하지 않고 횟수랑 바로 입력하는 칸으로", "서비스 · 금액 ·

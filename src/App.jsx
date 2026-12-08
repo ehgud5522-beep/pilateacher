@@ -26581,25 +26581,12 @@ function PayrollSummary({
             onDownload={() => download(payScope(payRow), nameOfInstructor(payRow.instructorId))} />
         </div>
       ) : null}>
-        {/* 특이사항 있는 강사 한 줄 모음 (2026-12-08) -- 표를 내리기 전에 먼저 보이게. */}
-        {(() => {
-          const flagged = payGroup.rows.filter((row) => payAccountNote(accounts.get(row.instructorId)));
-          return flagged.length ? (
-            <div className="mb-2 rounded-lg px-3 py-2" style={{ backgroundColor: WARN_S, borderLeft: `4px solid ${WARN}` }} data-pay-note-summary>
-              <p style={{ fontSize: TYPE.caption, fontWeight: 800, color: WARN }}>특이사항 있는 강사 {flagged.length}명</p>
-              <p className="mt-0.5" style={{ fontSize: TYPE.caption, lineHeight: 1.6, color: INK, overflowWrap: "anywhere" }}>
-                {flagged.map((row) => `${nameOfInstructor(row.instructorId)} · ${payAccountNote(accounts.get(row.instructorId))}`).join("  /  ")}
-              </p>
-            </div>
-          ) : null;
-        })()}
-        <InstructorTable rows={payGroup.rows} selected={payRow?.instructorId} onSelect={setPaySelected}
-          rowFlag={(row) => Boolean(payAccountNote(accounts.get(row.instructorId)))} columns={[
+        <InstructorTable rows={payGroup.rows} selected={payRow?.instructorId} onSelect={setPaySelected} columns={[
           { key: "name", label: "강사", firstDir: "asc", sortValue: (row) => nameOfInstructor(row.instructorId), render: (row) => {
             const badge = badgeOfInstructor(row.instructorId);
-            /* 특이사항 (2026-12-08, 예: 현금 지급) -- 이름 옆 주황 표시. 길면 줄이고, 전체는 계좌 칸 · 오른쪽 상세에. */
+            /* 특이사항 (2026-12-08 대표 "깔끔하게 이름에 주황색 표시, 행은 색칠하지 말고, 내용은 눌렀을 때"). 이름만 주황 -- 내용은 오른쪽 상세. */
             const note = payAccountNote(accounts.get(row.instructorId));
-            return <span className="font-bold"><span style={note ? { color: WARN, fontWeight: 800 } : undefined} data-pay-name-flagged={note ? "true" : undefined}>{nameOfInstructor(row.instructorId)}</span>{badge ? <span className="ml-1.5 rounded-full px-1.5 py-0.5" style={{ fontSize: TYPE.caption, backgroundColor: badge.bg, color: badge.color }}>{badge.label}</span> : null}{note ? <span className="ml-1.5 rounded-full px-1.5 py-0.5" title={note} style={{ fontSize: TYPE.caption, fontWeight: 800, backgroundColor: WARN_S, color: WARN, whiteSpace: "nowrap" }} data-pay-note-badge>{note.length > 10 ? `${note.slice(0, 10)}…` : note}</span> : null}</span>;
+            return <span className="font-bold"><span style={note ? { color: WARN, fontWeight: 800 } : undefined} data-pay-name-flagged={note ? "true" : undefined}>{nameOfInstructor(row.instructorId)}</span>{badge ? <span className="ml-1.5 rounded-full px-1.5 py-0.5" style={{ fontSize: TYPE.caption, backgroundColor: badge.bg, color: badge.color }}>{badge.label}</span> : null}</span>;
           } },
           { key: "review", label: "정산", sortValue: (row) => ["held", "changed", "open", "confirmed"].indexOf(reviewOf(row.instructorId).code), render: (row) => {
             const view = reviewOf(row.instructorId);
@@ -26633,10 +26620,8 @@ function PayrollSummary({
             { key: "account", label: "계좌", sortValue: (row) => payAccountLine(accounts.get(row.instructorId)) || null, render: (row) => {
               const line = payAccountLine(accounts.get(row.instructorId));
               const note = payAccountNote(accounts.get(row.instructorId));
-              const noteLine = note ? <span className="block font-bold" style={{ color: WARN }} data-pay-account-cell-note>{note}</span> : null;
-              return line ? <span style={{ whiteSpace: "nowrap" }} data-pay-account-cell>{line}{noteLine}</span>
-                : note ? <span data-pay-account-cell="note">{noteLine}</span>
-                  : <span style={{ color: FAINT }} data-pay-account-cell="none">계좌 없음</span>;
+              return line ? <span style={{ whiteSpace: "nowrap" }} data-pay-account-cell>{line}</span>
+                : <span style={{ color: FAINT }} data-pay-account-cell={note ? "note" : "none"}>계좌 없음</span>;
             } },
           ] : []),
         ]} />

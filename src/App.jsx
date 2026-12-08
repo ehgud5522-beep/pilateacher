@@ -485,7 +485,7 @@ import { selectLessonBriefing } from "./features/lesson-record/briefing-view.js"
 import { RENEWAL_ALERT, livePassesOf, renewalForecast, renewalLine, renewalRates } from "../functions/shared/renewal-forecast.mjs";
 import { listRecentDeductions, listRenewalCandidates } from "./data/repositories/renewal-repository.js";
 import LessonBriefing, { WordChips, Sentence } from "./features/schedule/LessonBriefing.jsx";
-import { weekSwipeStep } from "./features/schedule/week-swipe.js";
+import { weekSwipeAxis, weekSwipeCommit, weekSwipeOffset } from "./features/schedule/week-swipe.js";
 import { FIRST_LOAD_MAX_MS, rosterFirstLoading, scheduleFirstLoading } from "./features/schedule/first-load.js";
 import LoadingWorm from "./features/ui/LoadingWorm.jsx";
 import { AI_SUMMARY_STATE, memberAiSummaryView } from "./features/lesson-record/member-ai-summary-view.js";
@@ -3855,22 +3855,42 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
   /* 주 넘김 방향 -- 시간표가 그쪽에서 미끄러져 들어온다 (2026-12-05 대표 "일정 탭 모든 동작 부드럽게"). */
   const weekDirRef = useRef("none");
   const step = (dir) => { weekDirRef.current = dir > 0 ? "right" : "left"; setCursor(shift(cursor, 7 * dir)); };
-  /* 시간표를 옆으로 끌면 다음 주 · 지난주 (2026-12-06 대표). 판정은 week-swipe.js -- 일정 카드 · 빈 칸 누르기는 그대로. */
+  /* 시간표를 옆으로 끌면 다음 주 · 지난주 (2026-12-06 대표). 판정은 week-swipe.js -- 일정 카드 · 빈 칸 누르기는 그대로.
+     끈적하게 (2026-12-08 대표 "바로 안 넘어감, 몇 번 해야 넘어감"): 옆으로 정해지면 시간표가 손가락을 따라오고, 손을 떼면
+     넘기거나 제자리로 돌아간다. 따라오는 움직임은 화면을 다시 그리지 않고 그 칸의 transform 만 바꾼다 (끊기지 않게). */
   const weekSwipeRef = useRef(null);
+  const weekPaneRef = useRef(null);
+  const paneMove = (offset, animate) => {
+    const pane = weekPaneRef.current;
+    if (!pane) return;
+    pane.style.transition = animate ? "transform 180ms cubic-bezier(.2,.8,.2,1)" : "none";
+    pane.style.transform = offset ? `translate3d(${offset}px, 0, 0)` : "";
+  };
+  const paneWidth = () => weekPaneRef.current?.clientWidth || (typeof window !== "undefined" ? window.innerWidth : 0);
   const weekSwipe = {
     onTouchStart: (event) => {
       const touch = event.touches?.[0];
-      weekSwipeRef.current = touch && event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY, at: Date.now() } : null;
+      weekSwipeRef.current = touch && event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY, at: Date.now(), axis: null } : null;
+    },
+    onTouchMove: (event) => {
+      const begin = weekSwipeRef.current;
+      const touch = event.touches?.[0];
+      if (!begin || !touch || event.touches.length !== 1) return;
+      const dx = touch.clientX - begin.x;
+      if (!begin.axis) begin.axis = weekSwipeAxis({ dx, dy: touch.clientY - begin.y });
+      if (begin.axis === "x") paneMove(weekSwipeOffset({ dx, width: paneWidth() }), false);
     },
     onTouchEnd: (event) => {
       const begin = weekSwipeRef.current;
       weekSwipeRef.current = null;
       const touch = event.changedTouches?.[0];
       if (!begin || !touch) return;
-      const dir = weekSwipeStep({ dx: touch.clientX - begin.x, dy: touch.clientY - begin.y, ms: Date.now() - begin.at, width: typeof window !== "undefined" ? window.innerWidth : 0 });
-      if (dir) step(dir);
+      if (begin.axis !== "x") { paneMove(0, false); return; }
+      const dir = weekSwipeCommit({ dx: touch.clientX - begin.x, ms: Date.now() - begin.at, width: paneWidth() });
+      /* 넘기면 새 주가 그쪽에서 미끄러져 들어온다(pt-week-in) -- 옛 칸은 바로 내려간다. 아니면 제자리로 돌아간다. */
+      if (dir) { paneMove(0, false); step(dir); } else paneMove(0, true);
     },
-    onTouchCancel: () => { weekSwipeRef.current = null; },
+    onTouchCancel: () => { weekSwipeRef.current = null; paneMove(0, true); },
   };
 
   const T0 = todayISO();
@@ -4197,7 +4217,7 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
             <button type="button" onClick={() => setFocusedMemberId(null)} className="flex h-7 shrink-0 items-center gap-1 px-2 text-xs font-semibold" style={{ borderRadius: 7, backgroundColor: CARD, color: SUB, border: `1px solid ${LINE}` }}><X size={12} />필터 해제</button>
           </div>
         )}
-        {firstLoading && (db.members.length === 0 || db.schedule.length === 0) ? <div className="flex h-full flex-col items-center justify-center px-7 text-center" role="status" data-first-loading="schedule"><LoadingWorm width={120} /><p className="text-sm font-extrabold" style={{ color: INK }}>일정을 불러오는 중…</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>센터 서버에서 회원과 수업을 받고 있어요<br />앱을 업데이트한 뒤 처음엔 조금 걸려요</p></div> : db.members.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center"><Users size={28} style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>먼저 회원을 등록해 주세요</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>회원이 있어야 수업을 등록하고<br />수업 후 기록을 이어갈 수 있습니다</p><button type="button" onClick={onAddMember} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>회원 등록</button></div> : db.schedule.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center"><Calendar size={28} style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>등록된 수업이 없습니다</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>시간표 빈 칸을 눌러 수업을 넣어보세요<br />수업이 끝나면 여기서 출석과 기록을 처리합니다</p>{syncStatus ? <p role="status" data-sync-status={syncStatus.tone} className="mt-3 max-w-sm text-xs leading-relaxed" style={{ color: syncStatus.tone === SYNC_STATUS_TONE.BAD ? BAD : syncStatus.tone === SYNC_STATUS_TONE.WARN ? WARN : SUB }}>일정 동기화 · {syncStatus.label} — {syncStatus.detail}</p> : null}<button type="button" onClick={() => setEditing({ id: null, memberIds: [], date: todayISO(), start: "10:00", dur: DEFAULT_CLASS_DURATION, type: "개인레슨", instructor: db.settings.staff, room: "", memo: "" })} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>수업 등록</button></div> : <div key={visibleDays[0] || "week"} data-week-dir={weekDirRef.current} data-week-swipe className="pt-week-in h-full min-h-0" {...weekSwipe}><WeekGrid days={visibleDays} byDate={byDate} nameOf={nameOf} memberOf={(id) => db.members.find((m) => m.id === id)} briefingOf={briefingOf} cursor={cursor} foldEmpty={foldEmpty} focusedMemberId={focusedMemberId} scheduleColors={scheduleColors} confirmMarks={organizationMode}
+        {firstLoading && (db.members.length === 0 || db.schedule.length === 0) ? <div className="flex h-full flex-col items-center justify-center px-7 text-center" role="status" data-first-loading="schedule"><LoadingWorm width={120} /><p className="text-sm font-extrabold" style={{ color: INK }}>일정을 불러오는 중…</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>센터 서버에서 회원과 수업을 받고 있어요<br />앱을 업데이트한 뒤 처음엔 조금 걸려요</p></div> : db.members.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center"><Users size={28} style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>먼저 회원을 등록해 주세요</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>회원이 있어야 수업을 등록하고<br />수업 후 기록을 이어갈 수 있습니다</p><button type="button" onClick={onAddMember} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>회원 등록</button></div> : db.schedule.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center"><Calendar size={28} style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>등록된 수업이 없습니다</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>시간표 빈 칸을 눌러 수업을 넣어보세요<br />수업이 끝나면 여기서 출석과 기록을 처리합니다</p>{syncStatus ? <p role="status" data-sync-status={syncStatus.tone} className="mt-3 max-w-sm text-xs leading-relaxed" style={{ color: syncStatus.tone === SYNC_STATUS_TONE.BAD ? BAD : syncStatus.tone === SYNC_STATUS_TONE.WARN ? WARN : SUB }}>일정 동기화 · {syncStatus.label} — {syncStatus.detail}</p> : null}<button type="button" onClick={() => setEditing({ id: null, memberIds: [], date: todayISO(), start: "10:00", dur: DEFAULT_CLASS_DURATION, type: "개인레슨", instructor: db.settings.staff, room: "", memo: "" })} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>수업 등록</button></div> : <div key={visibleDays[0] || "week"} data-week-dir={weekDirRef.current} data-week-swipe className="pt-week-in h-full min-h-0" ref={weekPaneRef} {...weekSwipe}><WeekGrid days={visibleDays} byDate={byDate} nameOf={nameOf} memberOf={(id) => db.members.find((m) => m.id === id)} briefingOf={briefingOf} cursor={cursor} foldEmpty={foldEmpty} focusedMemberId={focusedMemberId} scheduleColors={scheduleColors} confirmMarks={organizationMode}
           onOpen={(s, trigger) => { scheduleTriggerRef.current = trigger; setEditing(s); }}
           onNew={(date, start, dur, trigger) => { scheduleTriggerRef.current = trigger; setEditing({ id: null, memberIds: [], date, start, dur: dur || DEFAULT_CLASS_DURATION, type: "개인레슨", instructor: db.settings.staff, room: "", memo: "" }); }} /></div>}
       </div>

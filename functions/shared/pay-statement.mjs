@@ -138,7 +138,7 @@ const csvText = (value) => {
 };
 /**
  * 지점별 명세가 있으면 **한 줄이 강사 한 명 · 지점 하나** (2026-12-04: 지점마다 입금하는 대표자가 달라 지점 칸으로 거른다).
- * @param {{ month: string, status: string, revision?: number, nameOfLocation?: (id: string) => string, rows: { name: string, statement: any, account?: { bankName?: string, accountNumber?: string, holder?: string } | null }[] }} input
+ * @param {{ month: string, status: string, revision?: number, nameOfLocation?: (id: string) => string, rows: { name: string, statement: any, account?: { bankName?: string, accountNumber?: string, holder?: string, note?: string } | null }[] }} input
  */
 export function payStatementCsv({ month, status, revision = 0, rows, nameOfLocation = (id) => id }) {
   /* 은행 · 계좌번호 · 예금주 (2026-12-02) · 특이사항 (2026-12-08, 예: 현금 지급): 이체할 때 이 파일 하나로 끝나게. 없으면 빈칸. 계좌번호는 적은 그대로(- 포함). */

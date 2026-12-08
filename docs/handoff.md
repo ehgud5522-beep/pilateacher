@@ -9,9 +9,12 @@
 - 점검 결과 이상 없음: eslint · typecheck · node 테스트 4251 · 화면 스모크 517.
 - 본 번들 3.2MB(gzip 930KB) 한 덩어리 — 쪼개려면 App.jsx 를 갈라야 해서 보류.
 - 작은 버튼(알약 버튼 py-1.5, 뒤로 "목록" py-1 등)은 화면을 보며 키워야 해서 보류.
-- **콘솔 확인 필요:** `notifyPayslip` 의 강사 푸시가 `messaging/third-party-auth-error`
-  (fcm) 로 실패 — 아이폰 APNs 인증 키가 Firebase 콘솔(Cloud Messaging → Apple 앱
-  구성)에 없거나 만료된 것. 명세서 자체는 보내지고 푸시만 안 간다.
+- **아이폰 푸시 실패 원인 · 고침 (2026-12-08, 콘솔):** `notifyPayslip` 강사 푸시가
+  `messaging/third-party-auth-error` 로 실패. Firebase 에 올라가 있던 키 `Q57DQF8W85` 는
+  Sign In with Apple 전용이라 APNs 가 없었다 -- 아이폰 푸시가 전부 거절됐을 것.
+  대표가 APNs 전용 새 키 `823YY8VF9Z`(팀 `7ADRYNV3B4`) 를 만들어 필라티쳐 iOS · 회원 앱
+  둘 다 개발·프로덕션에 올림. `Q57DQF8W85` 는 애플 로그인이 쓰니 **Revoke 금지**.
+  다음 푸시 때 `firebase functions:log` 에서 성공을 확인할 것 (아직 미확인).
 
 ## 2026-12-08 — 급여 집계 강사 특이사항 (예: 현금 지급) (PR #383 에 추가, 규칙 배포 필요)
 

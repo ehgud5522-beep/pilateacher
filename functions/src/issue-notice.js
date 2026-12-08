@@ -44,7 +44,9 @@ function createIssueNoticeService({ firestore, isOwnerLevel, log = () => {} }) {
       const instructor = members.find((row) => text(row.userId) === text(pass.instructorId));
       const [clientName, productName, locationName] = await Promise.all([
         pass.clientId ? nameOf(`organizations/${org}/clients/${text(pass.clientId)}`) : "",
-        pass.productId ? nameOf(`organizations/${org}/products/${text(pass.productId)}`) : "",
+        /* 회원권에 박힌 이름이 먼저다 -- 바로 적기(2026-12-08)는 "1:1 신규 20회 깍두기" 처럼 이름을 짓고
+           productId 는 그 구분의 기준 상품을 가리킨다. 상품 문서의 이름은 이름이 없는 옛 회원권에만. */
+        text(pass.productName) || (pass.productId ? nameOf(`organizations/${org}/products/${text(pass.productId)}`) : ""),
         pass.locationId ? nameOf(`organizations/${org}/locations/${text(pass.locationId)}`) : "",
       ]);
       const notice = shared.passIssuedNotice({

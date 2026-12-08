@@ -281,6 +281,9 @@ import {
   productGroupOf, productNameChips, productTable, sessionsWarning, unusedProducts,
   issueChoices, issueChoiceOf, searchIssuableProducts,
 } from "./features/membership/product-groups.js";
+import {
+  DIRECT_ISSUE_DEFAULT_KIND, DIRECT_ISSUE_KINDS, EXPIRY_PRESETS, daysUntil, directIssueBase, directIssueName, expiryAfterMonths,
+} from "./features/membership/direct-issue.js";
 import { productMemberRows, productUsage } from "./features/membership/product-usage.js";
 import {
   blockingNotice, duetIssueNotices, duetSummaryLine, reviewNotices,
@@ -19349,6 +19352,9 @@ const emptyIssueForm = () => ({
   paymentBreakdown: emptyBreakdown(), balanceManwon: "", balanceEdited: false,
   /* 기타결제가 무엇이었는지. 제로페이 · 평생교육바우처가 여기 남는다. */
   paymentNote: "",
+  /* 상품 없이 바로 적기 (2026-12-08, features/membership/direct-issue.js). 켜져 있으면
+     productId 는 그 등록 구분의 기준 상품이고, 이름은 구분 · 횟수 · 종류로 짓는다. */
+  direct: false, kind: DIRECT_ISSUE_DEFAULT_KIND,
 });
 
 /** 만원 칸 넷을 원 단위 숫자 넷으로. 빈 칸은 0 이다 (대표 결정: 빈칸 = 0). */
@@ -19363,6 +19369,115 @@ const manwonLabelOf = (manwon) => {
   const number = Number(manwon);
   return Number.isFinite(number) ? `${number}만원` : "-";
 };
+
+/* ── 계약 내용: 수업 · 서비스 · 금액 · 만료일 (2026-12-08 대표: "너무 올드함, 새로 디자인") ──
+   네 칸이 회색 입력 상자로 위아래 흩어져 있었고, 서비스는 결제 수단 밑에 따로 있었다.
+   한 카드에 모으고 숫자를 크게 쓴다. 자주 쓰는 값은 누르기만 하면 되게 칩을 단다 --
+   칩은 채울 뿐이고 기본값은 없다 (만료일은 계약서에 적힌 날을 받는 칸이다). */
+function IssueTermTile({ label, unit, value, onChange, placeholder, presets = [], hint = "", inputMode = "numeric", testId }) {
+  return (
+    <div className="min-w-0" style={{ padding: "10px 12px", borderRadius: 14, backgroundColor: CANVAS }} data-issue-term={testId}>
+      <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: SUB }}>{label}</p>
+      <label className="mt-0.5 flex items-baseline gap-1">
+        <input inputMode={inputMode} value={value} placeholder={placeholder} aria-label={label}
+          onChange={(event) => onChange(event.target.value)}
+          className="w-full min-w-0 bg-transparent font-extrabold tabular-nums outline-none"
+          style={{ fontSize: TYPE.display, color: INK, lineHeight: 1.2 }} />
+        <span className="shrink-0" style={{ fontSize: TYPE.body, fontWeight: 700, color: SUB }}>{unit}</span>
+      </label>
+      {presets.length ? (
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {presets.map((preset) => {
+            const on = String(value) === String(preset);
+            return (
+              <button key={preset} type="button" onClick={() => onChange(String(preset))} aria-pressed={on}
+                className="h-8 min-w-[40px] px-2.5 font-bold tabular-nums" style={{
+                  borderRadius: 999, fontSize: TYPE.caption,
+                  backgroundColor: on ? BRAND : CARD, color: on ? "#fff" : INK2, border: `1px solid ${on ? BRAND : LINE}`,
+                }}>
+                {preset}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+      {hint ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}>{hint}</p> : null}
+    </div>
+  );
+}
+
+function IssueTerms({ form, setForm, issueName = "", serviceGuide = "", sessionsHint = "", priceHint = "", now = () => new Date() }) {
+  const sessions = Number(form.totalSessions) || 0;
+  const service = Number(form.serviceSessions) || 0;
+  const priceWon = manwonToWon(Number(form.contractPriceManwon) || 0);
+  const perSession = sessions > 0 && priceWon > 0 ? Math.round(priceWon / sessions) : 0;
+  const left = daysUntil(form.expiresAt, now());
+  const set = (patch) => setForm((current) => ({ ...current, ...patch }));
+  return (
+    <section data-issue-terms style={{ padding: 14, borderRadius: 18, backgroundColor: CARD, border: `1px solid ${LINE}` }}>
+      <div className="flex items-center justify-between gap-2">
+        <p style={{ fontSize: TYPE.title, fontWeight: 800, color: INK }}>계약 내용</p>
+        {issueName ? (
+          <span className="min-w-0 truncate px-2.5 py-1 font-bold" data-issue-name
+            style={{ borderRadius: 999, fontSize: TYPE.caption, backgroundColor: TINT, color: BRAND_D }}>{issueName}</span>
+        ) : null}
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <IssueTermTile label="수업 횟수" unit="회" value={form.totalSessions} placeholder="0" testId="sessions"
+          presets={[10, 20, 30, 50]} hint={sessionsHint}
+          onChange={(value) => set({ totalSessions: value.replace(/\D/g, "") })} />
+        <IssueTermTile label="서비스" unit="회" value={form.serviceSessions} placeholder="0" testId="service"
+          presets={[0, 1, 2, 3]}
+          onChange={(value) => set({ serviceSessions: value.replace(/\D/g, "") })} />
+      </div>
+      {serviceGuide ? <p className="mt-1.5 px-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }} data-service-guide>{serviceGuide}</p> : null}
+      {sessions > 0 ? (
+        <p className="mt-1 px-1 tabular-nums" style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK2 }}>
+          총 {sessions + service}회{service ? ` (수업 ${sessions} + 서비스 ${service})` : ""}
+        </p>
+      ) : null}
+
+      <div className="mt-2">
+        <IssueTermTile label="계약 금액" unit="만원" value={form.contractPriceManwon} placeholder="0" inputMode="decimal" testId="price"
+          hint={[priceWon > 0 ? `${priceWon.toLocaleString()}원` : "", perSession ? `회당 ${perSession.toLocaleString()}원` : "", priceHint].filter(Boolean).join(" · ")}
+          onChange={(value) => set({ contractPriceManwon: manwonInput(value) })} />
+      </div>
+
+      <div className="mt-2" style={{ padding: "10px 12px", borderRadius: 14, backgroundColor: CANVAS }} data-issue-term="expires">
+        <div className="flex items-center justify-between gap-2">
+          <p style={{ fontSize: TYPE.caption, fontWeight: 700, color: SUB }}>만료일</p>
+          {left !== null ? (
+            <span className="tabular-nums font-bold" style={{ fontSize: TYPE.caption, color: left < 0 ? BAD : BRAND_D }}>
+              {left < 0 ? "지난 날짜예요" : left === 0 ? "오늘까지" : `D-${left}`}
+            </span>
+          ) : null}
+        </div>
+        <input type="date" value={form.expiresAt} aria-label="만료일"
+          onChange={(event) => set({ expiresAt: event.target.value })}
+          className="mt-1 h-11 w-full bg-transparent font-extrabold tabular-nums outline-none"
+          style={{ fontSize: TYPE.title, color: form.expiresAt ? INK : FAINT }} />
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          <span style={{ fontSize: TYPE.caption, fontWeight: 700, color: SUB }}>오늘부터</span>
+          {EXPIRY_PRESETS.map((preset) => {
+            const value = expiryAfterMonths(now(), preset.months);
+            const on = form.expiresAt === value;
+            return (
+              <button key={preset.key} type="button" aria-pressed={on} onClick={() => set({ expiresAt: value })}
+                className="h-8 px-3 font-bold" style={{
+                  borderRadius: 999, fontSize: TYPE.caption,
+                  backgroundColor: on ? BRAND : CARD, color: on ? "#fff" : INK2, border: `1px solid ${on ? BRAND : LINE}`,
+                }}>
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}>계약서에 적힌 날짜예요. 회원이 가장 자주 묻는 값이에요.</p>
+      </div>
+    </section>
+  );
+}
 
 function IssueField({ label, hint, children }) {
   return (
@@ -19514,6 +19629,11 @@ function PassIssue({
   const product = products.find((item) => item.id === form.productId) || null;
   const instructor = instructors.find((item) => item.userId === form.instructorId) || null;
   const priceSource = unitPriceSourceFor(product?.payCategory);
+  /* 회원권에 박힐 이름. 바로 적기면 "1:1 신규 20회 깍두기" -- 그 단어가 급여의
+     서비스 수업료를 가른다 (deduction-pricing.mjs). */
+  const issueName = !product ? ""
+    : form.direct ? directIssueName({ categoryLabel: labelOf(PAY_CATEGORY_LABELS, product.payCategory), sessions: form.totalSessions, kind: form.kind })
+    : String(product.name || "");
   /* 기타 상품은 회당 단가를 들고 있다. 있으면 묻지 않는다 -- 발급할 때마다 손으로
      넣게 두면 같은 상품이 사람마다 다른 단가로 나가고, 원장은 고칠 수 없다.
 
@@ -19551,7 +19671,7 @@ function PassIssue({
     : "";
 
   const chooseProduct = (picked) => setForm((current) => ({
-    ...current,
+    ...current, direct: false, kind: DIRECT_ISSUE_DEFAULT_KIND,
     productId: picked.id,
     // 기준값으로 채운다. 아래 3·4에서 조정할 수 있고, 조정하면 기준값을 옆에 남긴다.
     totalSessions: String(picked.defaultSessions ?? ""),
@@ -19590,14 +19710,32 @@ function PassIssue({
       }));
     }
   };
+  /* 바로 적기 (2026-12-08 대표: "FC 가 매번 다르게 하는데 횟수랑 바로 입력하는 칸으로").
+     회당 단가를 상품이 들고 있는 구분(기타)은 상품마다 단가가 달라 목록에서 고른다. */
+  const directAllowed = (categoryKey) => unitPriceSourceFor(categoryKey) !== UNIT_PRICE_SOURCE.MANUAL;
+  const enterDirect = (entry) => {
+    const base = directIssueBase(entry?.items);
+    if (!base) return;
+    setForm((current) => ({
+      ...current, direct: true, productId: base.id,
+      /* 다른 구분에서 넘어왔으면 그 구분의 상품 값이 남아 있다 -- 지우고 새로 적게 한다. */
+      ...(current.direct ? {} : { totalSessions: "", contractPriceManwon: "", kind: DIRECT_ISSUE_DEFAULT_KIND }),
+      unitPriceWon: "", unitPriceReason: "",
+    }));
+  };
   const chooseGroup = (key) => {
     setPickGroup(key); setPickCategory(null); setProductQuery("");
     dropProductUnless((item) => productGroupOf(item) === key);
+    const group = productChoices.find((entry) => entry.key === key);
+    /* 구분이 하나뿐이면 2단계를 건너뛰므로 바로 적기도 여기서 연다. */
+    if (group?.categories.length === 1 && directAllowed(group.categories[0].key)) enterDirect(group.categories[0]);
   };
   const chooseCategory = (key) => {
     setPickCategory(key); setProductQuery("");
     dropProductUnless((item) => productGroupOf(item) === activeGroupKey && String(item.payCategory || "") === key);
-    const only = activeGroup?.categories.find((entry) => entry.key === key)?.items;
+    const entry = activeGroup?.categories.find((item) => item.key === key);
+    if (entry && directAllowed(key)) { enterDirect(entry); return; }
+    const only = entry?.items;
     /* 그 구분에 상품이 하나뿐이면 바로 고른다 -- 한 번 더 누르게 하지 않는다. */
     if (only?.length === 1) chooseProduct(only[0]);
   };
@@ -19622,17 +19760,17 @@ function PassIssue({
     if (!product) return "";
     const total = Number(form.totalSessions) || 0;
     const entered = Number(form.serviceSessions) || 0;
-    const rule = paidServiceSessionsFor({ category: product.payCategory, totalSessions: total, productName: product.name });
+    const rule = paidServiceSessionsFor({ category: product.payCategory, totalSessions: total, productName: issueName });
     const won = (value) => `${(value / WON_PER_MANWON).toLocaleString()}만원`;
     const extra = product.payCategory === PAY_CATEGORY.DIOSA_A ? DIOSA_A_SERVICE_UNIT_PRICE : SERVICE_EXTRA_UNIT_PRICE;
     const head = rule.excluded
-      ? "이 상품(깍두기 · 이벤트 · 세션업 · 전환 등)은 등록 횟수별 서비스 기준이 적용되지 않아요 -- 서비스는 첫 1회만 수업료 1만원."
+      ? (form.direct ? (form.kind !== DIRECT_ISSUE_DEFAULT_KIND ? `${form.kind} 회원권은` : "이 등록 구분은") : "이 상품(깍두기 · 이벤트 · 세션업 · 전환 등)은") + " 등록 횟수별 서비스 기준이 적용되지 않아요 -- 서비스는 첫 1회만 수업료 1만원."
       : rule.table
         ? `기준: ${total}회 등록 → 서비스 ${rule.paid}회 수업료 (첫 1회 ${won(product.payCategory === PAY_CATEGORY.DIOSA_A ? DIOSA_A_SERVICE_UNIT_PRICE : defaultUnitPriceFor(PAY_CATEGORY.SERVICE) || 0)} · 나머지 회당 ${won(extra)}).`
         : `${total ? `${total}회는` : "이 횟수는"} 서비스 기준표(20 · 30 · 40 · 50회)에 없어요 -- 서비스는 첫 1회만 수업료 1만원.`;
     const over = entered > rule.paid ? ` 넣은 서비스 ${entered}회 중 ${entered - rule.paid}회는 수업료가 나가지 않아요.` : "";
     return head + over;
-  }, [product, form.totalSessions, form.serviceSessions]);
+  }, [product, form.totalSessions, form.serviceSessions, form.direct, form.kind, issueName]);
   /* 같은 회원이 최근 60일 안에 PT 회원권을 받았는가 (2026-11-28) -- 새 플로우 업무로 같은 계약을 또 올린 경우는 업무 번호가
      달라 규칙이 막지 못한다. 재등록은 정상이라 막지 않고 알린다 (features/passes/recent-issue.js). */
   const recentIssueText = useMemo(() => recentPtIssueMessage(
@@ -19649,8 +19787,8 @@ function PassIssue({
     [clients, form.clientId, partnerSearch],
   );
 
-  const sessionsChanged = product && String(product.defaultSessions ?? "") !== form.totalSessions;
-  const priceChanged = product
+  const sessionsChanged = product && !form.direct && String(product.defaultSessions ?? "") !== form.totalSessions;
+  const priceChanged = product && !form.direct
     && String((Number(product.defaultPrice) || 0) / WON_PER_MANWON) !== form.contractPriceManwon;
 
   /* 스위치와 발급 대기 목록. 스위치를 못 읽으면 꺼진 것으로 본다 -- 규칙이 다시 막으므로 새는 길은 없고,
@@ -19688,7 +19826,7 @@ function PassIssue({
     event.preventDefault();
     setFormError("");
     if (!client) { setFormError("회원을 골라 주세요."); return; }
-    if (!product) { setFormError("상품을 골라 주세요."); return; }
+    if (!product) { setFormError("수업 종류와 등록 구분을 골라 주세요."); return; }
     if (!form.instructorId) { setFormError("담당 강사를 골라 주세요."); return; }
     /* 맡은 지점 밖의 강사. 목록이 이미 좁혀져 있어 보통은 닿지 않는다 -- 지점이
        바뀐 강사가 화면에 남아 있었거나 옛 상태가 돌아온 경우다. 규칙은 이것을
@@ -19790,7 +19928,7 @@ function PassIssue({
         serviceSessions: Number(form.serviceSessions || 0),
         /* 팔릴 때의 이름을 함께 박는다. 상품이 지워지거나 이름이 바뀌어도 이
            회원권이 무엇으로 팔렸는지는 변하지 않는다. */
-        productName: String(product?.name || ""),
+        productName: issueName,
         contractPrice: manwonToWon(Number(form.contractPriceManwon)),
         purchaseRound: suggestedRound,
         paymentMethod: form.paymentMethod,
@@ -19878,8 +20016,8 @@ function PassIssue({
           </p>
           <p style={{ fontSize: TYPE.caption, color: INK2 }}>
             {labelOf(SESSION_TYPE_LABELS, product.sessionType)}
-            {" · "}{product.name}
-            {" · "}{labelOf(PAY_CATEGORY_LABELS, product.payCategory)}
+            {" · "}{issueName}
+            {form.direct ? "" : <>{" · "}{labelOf(PAY_CATEGORY_LABELS, product.payCategory)}</>}
           </p>
           <p className="tabular-nums" style={{ fontSize: TYPE.caption, color: INK2 }}>
             {form.totalSessions}회
@@ -20131,10 +20269,44 @@ function PassIssue({
                         </>
                       ) : null}
 
-                      {activeCategory ? (
+                      {activeCategory && form.direct ? (
+                        /* 바로 적기 (2026-12-08). 상품 대신 종류 하나만 고른다 -- 횟수 · 금액은 아래 계약 내용에. */
+                        <div className="mt-3" data-product-step="direct">
+                          <p style={{ fontSize: TYPE.caption, color: INK, fontWeight: 600 }}>
+                            {activeGroup.categories.length > 1 ? "③" : "②"} 종류
+                          </p>
+                          <div className="mt-1.5 flex flex-wrap gap-2" data-direct-kind>
+                            {DIRECT_ISSUE_KINDS.map((kind) => (
+                              <button key={kind} type="button" aria-pressed={form.kind === kind}
+                                onClick={() => setForm((current) => ({ ...current, kind }))}
+                                className="h-10 px-4 font-bold" style={{
+                                  borderRadius: 999, fontSize: TYPE.caption,
+                                  backgroundColor: form.kind === kind ? BRAND : CANVAS,
+                                  color: form.kind === kind ? "#fff" : INK,
+                                }}>
+                                {kind}
+                              </button>
+                            ))}
+                          </div>
+                          <p className="mt-1.5" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
+                            깍두기 · 이벤트 같은 회원권은 꼭 골라 주세요. 강사 서비스 수업료가 달라져요.
+                          </p>
+                          <button type="button" data-direct-to-list
+                            onClick={() => setForm((current) => ({ ...current, direct: false, productId: "", kind: DIRECT_ISSUE_DEFAULT_KIND }))}
+                            className="mt-1 h-9 px-1 font-bold" style={{ fontSize: TYPE.caption, color: BRAND_D }}>
+                            등록된 상품에서 고르기 ({activeCategory.count}개) ›
+                          </button>
+                        </div>
+                      ) : activeCategory ? (
                         <>
-                          <p className="mt-3" style={{ fontSize: TYPE.caption, color: INK, fontWeight: 600 }}>
-                            {activeGroup.categories.length > 1 ? "③" : "②"} 상품 <span style={{ color: SUB, fontWeight: 400 }}>{activeCategory.count}개</span>
+                          <p className="mt-3 flex items-center justify-between gap-2" style={{ fontSize: TYPE.caption, color: INK, fontWeight: 600 }}>
+                            <span>{activeGroup.categories.length > 1 ? "③" : "②"} 상품 <span style={{ color: SUB, fontWeight: 400 }}>{activeCategory.count}개</span></span>
+                            {directAllowed(activeCategory.key) ? (
+                              <button type="button" data-list-to-direct onClick={() => enterDirect(activeCategory)}
+                                className="h-9 px-1 font-bold" style={{ fontSize: TYPE.caption, color: BRAND_D }}>
+                                횟수 · 금액 바로 적기 ›
+                              </button>
+                            ) : null}
                           </p>
                           {/* 회차 · 금액이 크게, 상품 이름이 아래에 작게. 회차가 적은 순이다. */}
                           <div className="mt-1.5 flex flex-wrap gap-2" data-product-step="product">
@@ -20155,21 +20327,9 @@ function PassIssue({
               )}
           </IssueField>
 
-          <IssueField label="세션 수" hint={sessionsChanged ? `기준 ${product.defaultSessions}회` : ""}>
-            <input inputMode="numeric" value={form.totalSessions} className={inputCls} placeholder="20"
-              onChange={(e) => setForm({ ...form, totalSessions: e.target.value.replace(/\D/g, "") })} />
-          </IssueField>
-
-          <IssueField label="계약 금액 (만원)"
-            hint={priceChanged ? `기준 ${(Number(product.defaultPrice) || 0) / WON_PER_MANWON}만` : ""}>
-            <input inputMode="decimal" value={form.contractPriceManwon} className={inputCls} placeholder="130"
-              onChange={(e) => setForm({ ...form, contractPriceManwon: manwonInput(e.target.value) })} />
-          </IssueField>
-
-          <IssueField label="만료일" hint="계약서에 적힌 날짜입니다. 회원이 가장 자주 묻는 값입니다.">
-            <input type="date" value={form.expiresAt} className={inputCls}
-              onChange={(e) => setForm({ ...form, expiresAt: e.target.value })} />
-          </IssueField>
+          <IssueTerms form={form} setForm={setForm} issueName={issueName} serviceGuide={serviceGuide} now={now}
+            sessionsHint={sessionsChanged ? `상품 기준 ${product.defaultSessions}회` : ""}
+            priceHint={priceChanged ? `상품 기준 ${(Number(product.defaultPrice) || 0) / WON_PER_MANWON}만원` : ""} />
 
           <IssueField label="담당 강사">
             {/* 지점 칩 → 이름 검색 → 강사 칩 (2026-11-04). FC매니저는 자기 지점이,
@@ -20292,11 +20452,7 @@ function PassIssue({
               전에는 작은 [· 서비스 · 차수] 글자를 눌러야 열렸다. 차수 칸은 같은 날 없앴다 (번호는 저절로). */}
           {(
             <div className="space-y-3" data-issue-service-round>
-              <IssueField label="서비스 세션">
-                <input inputMode="numeric" value={form.serviceSessions} className={inputCls} placeholder="0"
-                  onChange={(e) => setForm({ ...form, serviceSessions: e.target.value.replace(/\D/g, "") })} />
-                {serviceGuide ? <p className="mt-1" style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }} data-service-guide>{serviceGuide}</p> : null}
-              </IssueField>
+              {/* 서비스 칸은 2026-12-08 계약 내용(IssueTerms) 안으로 옮겼다 -- 수업 횟수 바로 옆. */}
               {/* 차수 입력 칸은 없앴다 (2026-11-28) -- 번호는 저절로, 차감은 만료일 순. 한 줄로만 알린다. */}
               {client ? (
                 <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }} data-issue-round>
@@ -35258,6 +35414,12 @@ export function createAppScreenSmokeCases() {
     { name: "회원권 발급 · 같은 이름 여러 회차 · 펼침", element: passIssue(smokeOwner, {
       ...smokeIssueBase, products: smokeRepeatedProducts,
       pickGroup: "solo", pickCategory: "pt_1_1_new",
+    }) },
+    /* 바로 적기 (2026-12-08 대표: "횟수랑 바로 입력하는 칸으로"). 종류는 깍두기. */
+    { name: "회원권 발급 · 바로 적기", element: passIssue(smokeOwner, {
+      ...smokeIssueBase, products: smokeRepeatedProducts,
+      pickGroup: "solo", pickCategory: "pt_1_1_new",
+      form: { ...emptyIssueForm(), clientId: "smoke-client-a", productId: "smoke-repeat-10", direct: true, kind: "깍두기", totalSessions: "20", contractPriceManwon: "130", serviceSessions: "2", expiresAt: "2027-06-07" },
     }) },
     /* 이름을 알면 검색 한 칸으로 바로 간다 (2026-11-07). */
     { name: "회원권 발급 · 상품 검색", element: passIssue(smokeOwner, {

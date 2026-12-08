@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { PAY_ACCOUNT_NOTE_PRESETS, normalizePayAccount, payAccountErrors, payAccountLine, payAccountNote, payAccountsByInstructor } from "../../src/features/payroll/pay-account.js";
+import { normalizePayAccount, payAccountErrors, payAccountLine, payAccountNote, payAccountsByInstructor } from "../../src/features/payroll/pay-account.js";
 import { initialPayMonth, rememberPayMonth, settlementMonth } from "../../src/features/payroll/pay-month.js";
 import { groupPayrollPeople } from "../../src/features/schedule/group-payroll-people.js";
 import { payStatementCsv, payStatementOf } from "../../src/features/payroll/pay-statement.js";
@@ -49,7 +49,6 @@ test("계좌: 정리 · 막는 이유(코드) · 비우면 지우기 · 한 줄 
   assert.equal(payAccountNote({ note: "  현금\n 지급 " }), "현금 지급");
   assert.equal(payAccountNote(null), "");
   assert.equal(normalizePayAccount({ note: "가".repeat(150) }).note.length, 100);
-  assert.deepEqual(PAY_ACCOUNT_NOTE_PRESETS, ["현금 지급"]);
   const map = payAccountsByInstructor([{ instructorId: "old", bankName: "옛" }, { instructorId: "new", bankName: "새" }], (id) => (id === "old" ? "new" : id));
   assert.equal(map.get("new").bankName, "새", "새 uid 로 적은 계좌가 이긴다");
 });
@@ -119,11 +118,15 @@ test("그룹 급여 칸: 부원장은 권한과 상관없이 선다 -- FC매니�
   assert.deepEqual(addable.map((person) => person.userId), ["deputyFar"], "다른 지점 부원장은 [추가] 에. 일반 FC · 대표 · 퇴사자는 아니다");
 });
 
-test("급여 집계: 특이사항은 이름 옆 · 계좌 칸 · 오른쪽 상세에 주황으로, [현금 지급] 한 번에 적기 (2026-12-08)", () => {
+test("급여 집계: 특이사항은 이름 옆 · 계좌 칸 · 오른쪽 상세에 주황으로, 직접 적기 (2026-12-08)", () => {
   const app = readFileSync(new URL("../../src/App.jsx", import.meta.url), "utf8");
   assert.match(app, /data-pay-note-badge/);
   assert.match(app, /data-pay-account-cell="note"/);
   assert.match(app, /data-pay-account-note>특이사항 · \{note\}/);
   assert.match(app, /aria-label="특이사항"/);
-  assert.match(app, /data-pay-account-note-preset/);
+  assert.doesNotMatch(app, /data-pay-account-note-preset/, "미리 정한 문구 버튼은 없다 (2026-12-08)");
+  assert.match(app, /placeholder="특이사항 남기기"/);
+  /* 이름은 주황 굵은 글씨 -- 표 · 펼치는 줄 · 오른쪽 상세 모두. */
+  assert.match(app, /style=\{note \? \{ color: WARN, fontWeight: 800 \} : undefined\} data-pay-name-flagged/);
+  assert.equal((app.match(/flagged=\{Boolean\(payAccountNote\(accounts\.get\(/g) || []).length, 3);
 });

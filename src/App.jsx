@@ -26183,7 +26183,6 @@ function PayrollSummary({
   const [askClose, setAskClose] = useState(false);
   const [reopenWhy, setReopenWhy] = useState("");
   /* 수업도 인센도 없는 강사에게 조정을 넣으려고 대표가 고른 강사 (화면에만). */
-  const [manualPayRows, setManualPayRows] = useState([]);
   /* 회원권별 그 달이 끝난 뒤 delta 합 -- null 이면 못 읽음 (pass-progress.js). */
   const [passProgress, setPassProgress] = useState(initialState?.passProgress || { later: new Map(), errorCode: "" });
   const [askPaid, setAskPaid] = useState(false);
@@ -26373,14 +26372,13 @@ function PayrollSummary({
   const extraSum = extrasTotal(extras);
   /* 수업은 없고 인센 · FC 수업료만 있는 강사도 강사별 줄에 세운다 -- 빠지면 그 사람 몫이 집계에서 안 보인다. */
   const payStatus = payMonthStatusView(payDocs.payMonth);
-  /* 강사 줄: 수업료 + 수업료 외 + 조정만 있는 강사 + 대표가 조정하려고 고른 강사 + (확정된 달이면) 확정 명세에 있는 강사 전부.
+  /* 강사 줄: 수업료 + 수업료 외 + 조정만 있는 강사 + (확정된 달이면) 확정 명세에 있는 강사 전부.
      (2026-11-22 검토 지적: 조정만 있거나 확정 뒤 원자료가 바뀐 강사가 목록 · 합계에서 빠졌다.) */
   const emptyRow = (instructorId) => ({ instructorId, sessions: 0, total: 0, byUnitPrice: [], byClient: [], byCategory: [], byRule: [] });
   const rowIds = new Set(summary ? summary.byInstructor.map((row) => row.instructorId) : []);
   const extraRowIds = summary ? [
     ...extras.keys(),
     ...payDocs.adjustments.map((item) => canonicalInstructorId(String(item.instructorId || ""))),
-    ...manualPayRows,
     ...(payStatus.locked ? payDocs.statements.map((item) => canonicalInstructorId(String(item.instructorId || ""))) : []),
   ].filter((id) => id && !rowIds.has(id) && (rowIds.add(id), true)) : [];
   const allInstructorRows = summary ? [...summary.byInstructor, ...extraRowIds.map(emptyRow)] : [];
@@ -26560,7 +26558,6 @@ function PayrollSummary({
       {payDocs.errorCode ? `확정 명세를 읽지 못했어요 (코드 ${payDocs.errorCode}). 지금 원장으로 다시 계산하지 않아요.` : "이 달 확정 명세에 이 강사가 없어요 -- 확정할 때 목록에 없었어요. 되돌린 뒤 다시 확정해 주세요."}
     </p>
   ));
-  const pickable = (instructors || []).filter((member) => String(member.status || "active") === "active" && !allInstructorRows.some((row) => row.instructorId === canonicalInstructorId(member.userId)));
   /* 급여 확정 줄 -- 전 지점 합계 위. 확정하면 조정 · 명세가 잠기고 강사 화면에 "급여 확정" 이 뜬다. */
   const payCloseBar = summary && allInstructorRows.length ? (
     <section style={{ backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 }} data-pay-close-bar={payStatus.code}>
@@ -26585,16 +26582,6 @@ function PayrollSummary({
       ) : null}
       {payStatus.locked && missingStatements ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: WARN }}>확정 명세가 없는 강사 {missingStatements}명은 합계에 넣지 않았어요.</p> : null}
       {!payStatus.locked && extraSum.waiting ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}>확정 전 매출 인센 · FC 수업료 {extraSum.waiting}건은 이번 급여에 들어가지 않아요.</p> : null}
-      {!payStatus.locked && !closeBlockers.length && pickable.length ? (
-        <label className="mt-2 flex items-center gap-2" style={{ fontSize: TYPE.caption, color: SUB }}>
-          조정할 강사 추가
-          <select value="" onChange={(event) => { const id = event.target.value; if (id) { setManualPayRows((current) => [...new Set([...current, canonicalInstructorId(id)])]); setPaySelected(canonicalInstructorId(id)); setOpen(`all/${canonicalInstructorId(id)}`); } }}
-            className="h-9 min-w-0 flex-1 px-2" style={{ borderRadius: 8, border: `1px solid ${LINE}`, backgroundColor: CARD, color: INK, fontSize: TYPE.caption }} data-pay-add-row>
-            <option value="">수업이 없는 강사 고르기</option>
-            {pickable.map((member) => <option key={member.userId} value={member.userId}>{member.displayName || member.userId}</option>)}
-          </select>
-        </label>
-      ) : null}
       <div className="mt-2 flex flex-wrap gap-2">
         <button type="button" onClick={downloadStatements} className="flex h-9 items-center gap-1.5 px-3 font-bold" style={{ borderRadius: 8, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.caption }} data-pay-statement-csv>
           <Download size={13} />명세 CSV{payStatus.locked ? "" : " (집계 중)"}

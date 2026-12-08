@@ -13,6 +13,7 @@
 import { CLIENT_STATUS } from "../schema/constants.js";
 import { paths } from "../schema/paths.js";
 import { readCollection } from "./repository-read.js";
+import { nameMatchesSearch } from "../../features/members/name-search.js";
 import { AUDIT_ACTION, auditEntry, auditLogId } from "./audit-repository.js";
 import {
   CLIENT_EDIT_ERROR, archiveBlock, isArchivedClient, validateClientName,
@@ -152,7 +153,8 @@ const byStatusThenName = (left, right) => {
 export const clientMatchesSearch = (client, search) => {
   const text = String(search ?? "").trim();
   if (!text) return true;
-  if (String(client.name || "").includes(text)) return true;
+  /* 초성도 (2026-12-08 강사 요청): "ㄱㅁㅈ" · "김ㅁ" 로 김민정. name-search.js. */
+  if (nameMatchesSearch(client.name, text)) return true;
   const digits = normalizePhone(text);
   return digits.length > 0 && normalizePhone(client.phone).includes(digits);
 };

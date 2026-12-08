@@ -120,8 +120,7 @@ test("그룹 급여 칸: 부원장은 권한과 상관없이 선다 -- FC매니�
 
 test("급여 집계: 특이사항은 이름 옆 · 계좌 칸 · 오른쪽 상세에 주황으로, 직접 적기 (2026-12-08)", () => {
   const app = readFileSync(new URL("../../src/App.jsx", import.meta.url), "utf8");
-  assert.match(app, /data-pay-note-badge/);
-  assert.match(app, /data-pay-account-cell="note"/);
+  assert.doesNotMatch(app, /data-pay-note-badge|data-pay-note-summary/, "표에는 이름 주황만 (2026-12-08)");
   assert.match(app, /data-pay-account-note>특이사항 · \{note\}/);
   assert.match(app, /aria-label="특이사항"/);
   assert.doesNotMatch(app, /data-pay-account-note-preset/, "미리 정한 문구 버튼은 없다 (2026-12-08)");

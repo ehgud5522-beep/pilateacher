@@ -1,3 +1,11 @@
+## 2026-12-09 — release/1-2-02 준비 (시간표 끌어 옮기기 v1.1 포함)
+
+- 대표: "시간표 드래그 기능도 바로 빌드할 수 있게". release/1-2-01 + main 55053d0(#395 끌어 옮기기 · 서버 검증 · 변경 알림) + 버전.
+- 강사 1.2.02 · versionCode 95 · 허용 브랜치 release/1-2-02. 보니따 그대로(1.1.11).
+- 확인: test:node 4278 · test:member 330 · test:android-release 11 · screen-smoke 519 · build · cap sync · validate_release_source.py · gradlew assembleDebug 통과.
+- 서버(moveScheduledLesson · sendMemberLessonReminders)는 이미 배포됨 -- 앱이 나가면 바로 서버 검증 길로 옮긴다.
+- 스토어 업로드는 대표 지시 때만.
+
 ## 2026-12-09 — 끌어 옮기기 v1.1: 서버 검증 · 변경 알림 (PR #395 에 추가, 대표 승인 전 병합 · 배포 금지)
 
 - 센터 수업 옮기기는 이제 서버 함수 `moveScheduledLesson` (functions/src/lesson-move.js) 하나로만 서버 문서를 바꾼다.

@@ -26,7 +26,8 @@
  *
  * ── 한 번만 ──
  * (수업, 회원, 종류) 하나에 기록 문서 하나 -- notificationSends/{lessonId}_{clientId}_{kind}.
- * create 는 이미 있으면 실패하므로, 두 실행이 겹쳐도 하나만 보낸다.
+ * create 는 이미 있으면 실패하므로, 두 실행이 겹쳐도 하나만 보낸다. 리마인드를 보낸 뒤 수업을 다른 시각으로 옮겼으면
+ * 새 시각 것을 {..}_{kind}_{startsAt ms} 로 한 번 더 (2026-12-09).
  *
  * ── 누구에게 ──
  * 수업의 clientIds 각각 (듀엣은 회원마다 따로). 회원 문서의 userId 가 연결된 회원
@@ -288,16 +289,32 @@ async function sendOne(firestore, messaging, input) {
     }).ok) return { result: "skipped", reads };
   }
 
-  const ref = firestore.collection("notificationSends").doc(sendKey(lessonId, clientId, kind));
+  const record = {
+    organizationId, lessonId, clientId, kind, status: "sending",
+    startsAt: lesson.startsAt, tokenCount: tokens.length, createdAt: stamp(),
+  };
+  const exists = (error) => Number(error?.code) === 6 || text(error?.code) === "already-exists";
+  let ref = firestore.collection("notificationSends").doc(sendKey(lessonId, clientId, kind));
   try {
-    await ref.create({
-      organizationId, lessonId, clientId, kind, status: "sending",
-      startsAt: lesson.startsAt, tokenCount: tokens.length, createdAt: stamp(),
-    });
+    await ref.create(record);
   } catch (error) {
     /* 이미 있다 -- 다른 실행이 보냈거나 보내는 중이다. */
-    if (Number(error?.code) === 6 || text(error?.code) === "already-exists") return { result: "duplicate", reads };
-    throw error;
+    if (!exists(error)) throw error;
+    /* 옮긴 수업 (2026-12-09 시간표 끌어 옮기기): 전에 보낸 리마인드가 옛 시각 것이면 새 시각으로 한 번 더 보낸다.
+       새 시각마다 기록 문서가 따로라(create) 같은 시각으로는 여전히 한 번뿐이다. 평가 알림은 수업이 끝난 뒤라 해당 없다. */
+    if (kind === PUSH_KIND.LESSON_RATING) return { result: "duplicate", reads };
+    const prior = await ref.get();
+    reads += 1;
+    const priorAt = toMillis(prior.exists ? prior.data()?.startsAt : null);
+    const nowAt = toMillis(lesson.startsAt);
+    if (!priorAt || !nowAt || priorAt === nowAt) return { result: "duplicate", reads };
+    ref = firestore.collection("notificationSends").doc(`${sendKey(lessonId, clientId, kind)}_${nowAt}`);
+    try {
+      await ref.create(record);
+    } catch (again) {
+      if (exists(again)) return { result: "duplicate", reads };
+      throw again;
+    }
   }
 
   let response;

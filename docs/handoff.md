@@ -4,6 +4,11 @@
 - src/lib/firebase.js: 웹은 browserSessionPersistence (탭 · 창을 닫으면 끝, 새로고침은 유지). 폰 앱은 그대로 browserLocalPersistence.
   처음 열 때 localStorage 에 남은 예전 로그인(firebase:authUser:…)을 지운다 -- 배포 뒤 첫 접속에서 모두 한 번 로그인해야 한다.
 - 한계: 크롬 "이전 탭 복원" 으로 다시 열면 sessionStorage 가 돌아와 로그인이 남을 수 있다. 새 탭으로 열면 다시 로그인.
+## 2026-12-09 — 회원권 상품 추가: 서비스 수업료 기준 한 줄 (PR 대기, 웹만)
+
+- 대표: "재등록 이벤트 수강권 설정하고 서비스 1회 수업료 나간다는 표시가 없음". 상품 추가 화면에서 급여 카테고리를 고르면 그 아래에
+  서비스 수업료 기준을 보인다 (src/features/membership/product-service-rule.js, 발급 화면과 같은 규칙 paidServiceSessionsFor).
+  재등록(이벤트) → "첫 1회만 수업료 1만원", 20 · 30 · 40 · 50회 일반 → 기준표대로. 저장 값 · 급여 계산은 바뀌지 않는다.
 
 ## 2026-12-09 — 끌어 옮기기 v1.1: 서버 검증 · 변경 알림 (PR #395 에 추가, 대표 승인 전 병합 · 배포 금지)
 

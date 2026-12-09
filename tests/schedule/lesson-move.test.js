@@ -111,3 +111,38 @@ test("App: 끌기는 롱프레스 0.4초 · 확인창 · 저장은 기존 수정
   assert.match(move, /saveSchedule\(/);
   assert.doesNotMatch(move, /deleteSchedule\(|operation: "create"/);
 });
+
+test("서버 거절 문구 (v1.1): 이유마다 따로 · 원본 코드 함께 · 연결 문제만 '다시'", async () => {
+  const { MOVE_FAILURE, moveFailure } = await import("../../src/features/schedule/lesson-move.js");
+  const http = (code, reason) => Object.assign(new Error(reason), { code: `functions/${code}`, details: { reason } });
+  assert.equal(moveFailure(http("aborted", "revision_conflict")).kind, MOVE_FAILURE.CONFLICT);
+  assert.match(moveFailure(http("failed-precondition", "pass_expired")).msg, /기간이 끝나/);
+  assert.match(moveFailure(http("failed-precondition", "pass_on_hold")).msg, /홀딩/);
+  assert.equal(moveFailure(http("permission-denied", "not_lesson_instructor")).kind, MOVE_FAILURE.PERMISSION);
+  assert.equal(moveFailure(http("not-found", "lesson_not_found")).kind, MOVE_FAILURE.NOT_SYNCED);
+  const offline = moveFailure(Object.assign(new Error("x"), { code: "functions/unavailable" }));
+  assert.deepEqual([offline.kind, offline.code], [MOVE_FAILURE.NETWORK, "unavailable"]);
+  assert.match(offline.msg, /원래 자리로/);
+  const odd = moveFailure(Object.assign(new Error("x"), { code: "functions/weird" }));
+  assert.equal(odd.kind, MOVE_FAILURE.UNKNOWN);
+  assert.match(odd.msg, /코드 weird/, "코드 없는 오류 문구 금지");
+});
+
+test("서버가 받아 준 뒤 기기에 적기 (v1.1): 번호가 맞을 때만 -- 그사이 다른 경로로 바뀌었거나 이미 받은 최신이면 덮지 않는다", async () => {
+  const { applyServerMove } = await import("../../src/features/schedule/lesson-move.js");
+  const applied = applyServerMove(lesson(), { baseRevision: 3, revision: 4, date: "2026-12-11", start: "10:00" });
+  assert.deepEqual([applied.id, applied.date, applied.start, applied.end, applied.syncRevision, applied.memo], ["L1", "2026-12-11", "10:00", "10:50", 4, "허리 조심"]);
+  assert.equal(applyServerMove(lesson({ syncRevision: 4, date: "2026-12-11", start: "10:00" }), { baseRevision: 3, revision: 4, date: "2026-12-11", start: "10:00" }), null, "실시간 반영이 이미 적음");
+  assert.equal(applyServerMove(lesson({ syncRevision: 5 }), { baseRevision: 3, revision: 4, date: "2026-12-11", start: "10:00" }), null, "더 새 것");
+  assert.equal(applyServerMove(lesson({ syncRevision: 2 }), { baseRevision: 3, revision: 4, date: "2026-12-11", start: "10:00" }), null);
+});
+
+test("App (v1.1): 센터 수업은 서버 함수로만 옮기고, 받아 준 뒤에야 기기에 적는다(fromServer) · 저장 중 다시 옮기기 막음", () => {
+  const app = readFileSync(new URL("../../src/App.jsx", import.meta.url), "utf8");
+  const move = app.slice(app.indexOf("const moveSchedule = "), app.indexOf("const deleteSchedule = (id) =>"));
+  assert.match(move, /fbMoveScheduledLesson\(/);
+  assert.match(move, /moveInFlightRef\.current\.has\(lessonId\)/);
+  assert.match(move, /saveDb\(next, undefined, \{ fromServer: true \}\)/);
+  assert.ok(move.indexOf("fbMoveScheduledLesson(") < move.indexOf("saveDb(next"), "서버가 먼저");
+  assert.match(move, /setPendingMoves/);
+});

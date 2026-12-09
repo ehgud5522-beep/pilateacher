@@ -164,3 +164,51 @@ export function moveSummary(lesson, target) {
     after: slotLabel(moved.date, moved.start, moved.end),
   };
 }
+
+/* ── 서버가 거절했을 때 (2026-12-09 v1.1) ──────────────────────────────────
+   옮기기는 서버 함수 moveScheduledLesson 이 다시 검증한다(functions/src/lesson-move.js). 거절 · 실패는 원래 자리로 되돌리고
+   이유를 종류별로 말한다 (CLAUDE.md §3). 연결 문제만 "다시 시도" -- 자동 재시도는 하지 않는다(사람이 다시 끌면 된다). */
+export const MOVE_FAILURE = Object.freeze({
+  CONFLICT: "conflict", RULE: "rule", PERMISSION: "permission", NOT_SYNCED: "not_synced", NETWORK: "network", UNKNOWN: "unknown",
+});
+
+const SERVER_COPY = Object.freeze({
+  revision_conflict: [MOVE_FAILURE.CONFLICT, "다른 기기에서 먼저 바뀐 수업이에요. 최신 일정으로 맞춘 뒤 다시 옮겨 주세요."],
+  same_member: [MOVE_FAILURE.RULE, MOVE_COPY[MOVE_BLOCK.SAME_MEMBER]],
+  pass_expired: [MOVE_FAILURE.RULE, "그 날짜엔 회원권 기간이 끝나 옮길 수 없어요."],
+  pass_on_hold: [MOVE_FAILURE.RULE, "그 날짜엔 회원권이 홀딩 중이라 옮길 수 없어요."],
+  pass_unusable: [MOVE_FAILURE.RULE, MOVE_COPY[MOVE_BLOCK.PASS]],
+  settled: [MOVE_FAILURE.RULE, MOVE_COPY[MOVE_BLOCK.SETTLED]],
+  attended: [MOVE_FAILURE.RULE, MOVE_COPY[MOVE_BLOCK.ATTENDED]],
+  cancelled: [MOVE_FAILURE.RULE, MOVE_COPY[MOVE_BLOCK.CANCELLED]],
+  out_of_hours: [MOVE_FAILURE.RULE, "그 시간으로는 옮길 수 없어요."],
+  time_step: [MOVE_FAILURE.RULE, "그 시간으로는 옮길 수 없어요."],
+  time_invalid: [MOVE_FAILURE.RULE, "그 시간으로는 옮길 수 없어요."],
+  not_lesson_instructor: [MOVE_FAILURE.PERMISSION, "이 수업을 옮길 권한이 없어요."],
+  out_of_scope: [MOVE_FAILURE.PERMISSION, "이 수업을 옮길 권한이 없어요."],
+  not_member: [MOVE_FAILURE.PERMISSION, "이 수업을 옮길 권한이 없어요."],
+  unauthenticated: [MOVE_FAILURE.PERMISSION, "로그인이 풀려 옮기지 못했어요. 다시 로그인해 주세요."],
+  lesson_not_found: [MOVE_FAILURE.NOT_SYNCED, "아직 센터 서버에 올라가지 않은 수업이에요. 잠시 뒤 다시 옮겨 주세요."],
+});
+const NETWORK_CODES = new Set(["unavailable", "deadline-exceeded", "timeout", "network", "internal", "resource-exhausted", "aborted_network"]);
+
+/** 서버 오류 → { kind, reason, code, msg }. reason 은 서버가 준 이유, code 는 원본 코드(진단용). */
+export function moveFailure(error) {
+  const reason = text(error?.details?.reason) || text(error?.reason) || "";
+  const code = text(error?.code).replace(/^functions\//, "") || "unknown";
+  const known = SERVER_COPY[reason];
+  if (known) return { kind: known[0], reason, code, msg: known[1] };
+  if (NETWORK_CODES.has(code) || reason === "lesson_move_failed") {
+    return { kind: MOVE_FAILURE.NETWORK, reason, code, msg: "연결이 불안정해 옮기지 못했어요. 원래 자리로 돌려놨어요 -- 다시 옮겨 주세요." };
+  }
+  return { kind: MOVE_FAILURE.UNKNOWN, reason, code, msg: `옮기지 못했어요 (코드 ${reason || code}). 원래 자리로 돌려놨어요.` };
+}
+
+/** 서버가 받아 준 뒤 기기 일정에 적을 것. 그사이 이 수업이 다른 경로로 바뀌었으면(번호가 다르면) null -- 최신을 덮지 않는다. */
+export function applyServerMove(lesson, { baseRevision, revision, date, start }) {
+  if (!lesson) return null;
+  const local = Math.max(0, Number(lesson.syncRevision) || 0);
+  if (local >= Number(revision)) return null;
+  if (local !== Math.max(0, Number(baseRevision) || 0)) return null;
+  return { ...movedLesson(lesson, { date, start }), syncRevision: Number(revision) };
+}

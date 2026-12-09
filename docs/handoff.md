@@ -1,3 +1,19 @@
+## 2026-12-09 — 끌어 옮기기 v1.1: 서버 검증 · 변경 알림 (PR #395 에 추가, 대표 승인 전 병합 · 배포 금지)
+
+- 센터 수업 옮기기는 이제 서버 함수 `moveScheduledLesson` (functions/src/lesson-move.js) 하나로만 서버 문서를 바꾼다.
+  한 트랜잭션에서 권한(강사 본인 · 대표 · 지점 FC) · 수정 번호 · 확정/취소 · 출석/노쇼 · 같은 회원 겹침 · 회원권 만료/홀딩을 다시 본다.
+  (회원, 날짜) 잠금 문서 `lessonClientLocks/{clientId}_{date}` 로 두 기기 동시 옮기기를 막는다. 다른 회원과 겹침은 그대로 허용.
+- 앱: 서버가 받아 준 뒤에만 기기에 적는다(`saveDb(..., {fromServer:true})`). 기다리는 동안 카드는 새 자리에 흐리게(`pendingMoves`) ·
+  다시 못 끎. 거절 · 연결 실패 · 20초 넘김 → 원래 자리 + 이유별 문구(`moveFailure`). 되돌리기도 같은 서버 길.
+  개인 일정 · 서버로 안 보내는 기기는 예전처럼 기기에만.
+- 회원 변경 알림: 저장과 같은 트랜잭션에서 `notificationSends/{lessonId}_{clientId}_lessonMoved_r{번호}` 를 pending 으로 적고, 저장 뒤
+  보낸다(member-push.js `deliverLessonMoveNotice`). 그 뒤 또 옮겼거나 취소 · 지난 수업이면 안 보냄. 실패는 `moveRetry:true` 로 남아
+  `sendMemberLessonReminders` 가 1분마다 3번까지. 앱 연결 없는 회원 · 지난 시각으로 옮기기 · 거절된 옮기기는 기록도 없음.
+- 끄는 중 다른 손가락 · 앱 뒤로 감(전화) · 창 떠남 · 화면 돌림 → 원래 자리.
+- 배포 순서(승인 시): Functions `moveScheduledLesson` + `sendMemberLessonReminders` → 웹. 웹이 먼저 나가면 센터 수업 옮기기가 전부
+  "연결 불안정" 으로 실패한다(되돌리기 안전 · 데이터 무손상). 되돌리기: 웹을 이전 버전으로 → 함수는 남겨도 무해.
+- 실기기 미확인: 진동 · 실제 전화 수신 · iOS 길게 누르기 메뉴 · 실제 회원 앱 알림 수신.
+
 ## 2026-12-09 — 시간표 수업 카드 끌어 옮기기 (PR 대기, 웹 + 다음 앱 버전 · Functions sendMemberLessonReminders)
 
 - 대표 지시서: PC 는 끌어서, 폰 · 태블릿은 0.4초 꾹 눌러서 수업을 다른 날짜 · 시간으로. 놓으면 확인창 → [변경하기].

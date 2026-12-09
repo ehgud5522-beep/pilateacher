@@ -892,6 +892,9 @@ export const fbRunPayCheck = callableAsOwner("runPayCheck");
 /** 강사 FC 복지 수업료 확정 (2026-11-21). 서버가 지정 강사 · FC 별 8회 · 받은 FC 본인 확정 금지를 다시 본다. */
 export const fbConfirmFcLessonMonth = callableAsOwner("confirmFcLessonMonth");
 
+/** 시간표 끌어 옮기기 (2026-12-09 v1.1). 서버가 권한 · 수정 번호 · 확정/출석 · 같은 회원 겹침 · 회원권을 다시 보고 옮긴다. */
+export const fbMoveScheduledLesson = callableAsOwner("moveScheduledLesson");
+
 /* 공지 쓰기 · 고치기 · 지우기. 대표 · 총괄매니저 (총괄매니저는 자기 공지만) --
    역할은 서버가 다시 읽는다. functions/src/notice-admin.js 머리말에 근거가 있다. */
 export const fbManageNotice = callableAsOwner("manageNotice");

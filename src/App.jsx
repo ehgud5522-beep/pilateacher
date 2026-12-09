@@ -55,7 +55,7 @@ import {
   fbResetMigratedData,
   fbVerifyInstructorIds,
   fbListPendingMemberLinks, fbLinkMemberAccountByOwner, fbUnlinkMemberAccount, fbUpdateClientPhone, fbDeleteArchivedClient,
-  fbBeforeAfterShareStats, fbRenewalRadarBranch, fbRefreshFlowPtQueue, fbConfirmSalesMonth, fbConfirmFcLessonMonth, fbClosePayMonth, fbRunPayCheck,
+  fbBeforeAfterShareStats, fbRenewalRadarBranch, fbRefreshFlowPtQueue, fbConfirmSalesMonth, fbConfirmFcLessonMonth, fbMoveScheduledLesson, fbClosePayMonth, fbRunPayCheck,
   fbVerifyMemberViews, fbMemberAppStatus, fbTeacherPushSettings,
   AI_CONSENT_POLICY_VERSION, AI_CONSENT_SCOPES,
 } from "./lib/firebase";
@@ -167,7 +167,7 @@ import {
 } from "./features/schedule/private-items.js";
 import { publishPrivateItems, subscribePrivateItems } from "./data/repositories/private-schedule-repository.js";
 import { DUPLICATE_SETTLEMENT_CODE, findDuplicateSettlement, settlementTime } from "./features/schedule/settlement-duplicate.js";
-import { scheduleChanges } from "./features/schedule/schedule-publish.js";
+import { scheduleChanges, scheduledLessonDocument } from "./features/schedule/schedule-publish.js";
 import { applyPublishedRevisions, backfillMarkKey, backfillWindow, mergeFormEdit, mergeServerLessons, reapplyChanges, syncWindow } from "./features/schedule/schedule-sync.js";
 import { recordSyncReads, syncReadsByDay } from "./features/schedule/sync-read-counter.js";
 import { SCHEDULE_SYNC_MODE, readScheduleSyncConfig, scheduleSyncEnabledFor } from "./features/schedule/sync-switch.js";
@@ -493,7 +493,7 @@ import { FIRST_LOAD_MAX_MS, rosterFirstLoading, scheduleFirstLoading } from "./f
 import LoadingWorm from "./features/ui/LoadingWorm.jsx";
 import { AI_SUMMARY_STATE, memberAiSummaryView } from "./features/lesson-record/member-ai-summary-view.js";
 import { lastLessonTimeOf, recentMembers, registerClashState, registerSummaryLine, suggestLessonKind } from "./features/schedule/register-view.js";
-import { MOVE_BLOCK, MOVE_COPY, MOVE_LONG_PRESS_MS, MOVE_MOUSE_SLOP, MOVE_TOUCH_SLOP, minuteAtY, movableLesson, moveSummary, moveTargetState, movedLesson, newlySkippedMembers, slotLabel, snapStart, hhmmOf as moveHhmm, lessonDuration as moveDuration } from "./features/schedule/lesson-move.js";
+import { MOVE_BLOCK, MOVE_COPY, applyServerMove, moveFailure, MOVE_LONG_PRESS_MS, MOVE_MOUSE_SLOP, MOVE_TOUCH_SLOP, minuteAtY, movableLesson, moveSummary, moveTargetState, movedLesson, newlySkippedMembers, slotLabel, snapStart, hhmmOf as moveHhmm, lessonDuration as moveDuration } from "./features/schedule/lesson-move.js";
 import { ATTENDANCE, LESSON_STAGE, confirmBarView, doneTitle, effectiveNoshowFee, effectiveStatus, expirySuffix, expiryView, initialStage, nextConfirmStep, nextWeekLabel, remainingIsLow } from "./features/schedule/lesson-manage-view.js";
 import { writeMemberCareNotes, writeMemberDataConsent } from "./data/repositories/member-consent-repository.js";
 import { MEMBER_AI_CONSENT_VERSION } from "./features/consent/member-data-consent.js";
@@ -3728,7 +3728,7 @@ function ScheduleColorSettings({ scheduleColors, onChange }) {
   );
 }
 
-function ScheduleManager({ draftAccountId, db, photos, onSave, onMove = null, onDelete, onStatus, onStatusAll, onCareGrade, onNoshowFee, onGroupDone, onNoComment, onSaveNote, onToast, onSettings, memberPresetId, onConsumeMemberPreset, quickAddRequest, onConsumeQuickAdd, openLessonId, onConsumeOpenLesson, onOpenMember, onAddMember, onOpenAttendance, organizationMode = false, firstLoading = false, rateOf, careOptionsOf, onSettleLesson, onUnsettleLesson, onReadMemberNote, onSaveMemberNote, canUnsettle = false, payCard = null, ownerMessage = "", memberCancelOn = false, inbox = null, fcManagerOn = false, onFcChecked = null,
+function ScheduleManager({ draftAccountId, db, photos, onSave, onMove = null, pendingMoves = null, onDelete, onStatus, onStatusAll, onCareGrade, onNoshowFee, onGroupDone, onNoComment, onSaveNote, onToast, onSettings, memberPresetId, onConsumeMemberPreset, quickAddRequest, onConsumeQuickAdd, openLessonId, onConsumeOpenLesson, onOpenMember, onAddMember, onOpenAttendance, organizationMode = false, firstLoading = false, rateOf, careOptionsOf, onSettleLesson, onUnsettleLesson, onReadMemberNote, onSaveMemberNote, canUnsettle = false, payCard = null, ownerMessage = "", memberCancelOn = false, inbox = null, fcManagerOn = false, onFcChecked = null,
   /* 큐 정리용 서버 상태 읽기 (2026-11-07, lesson-queue.js). 센터 소속일 때만 넘어온다. */
   readQueueLessonStates = null,
   /* 일정 동기화 상태 한 줄 (2026-11-20, sync-status-view.js). 문제가 있을 때만 맨 위에, 빈 화면에는 늘. */
@@ -3818,7 +3818,11 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onMove = null, on
     return member && briefing ? { member, briefing } : null;
   }).filter(Boolean), [briefingOf, db.members]);
   const week = useMemo(() => Array.from({ length: 7 }, (_, i) => shift(monStart(cursor), i)), [cursor]);
-  const byDate = (d) => db.schedule.filter((s) => s.date === d).sort((a, b) => a.start.localeCompare(b.start));
+  /* 서버 답을 기다리는 옮기기는 새 자리에 흐리게 보인다 (v1.1). 기기 일정은 아직 그대로다. */
+  const shownSchedule = useMemo(() => (pendingMoves && Object.keys(pendingMoves).length
+    ? db.schedule.map((s) => (pendingMoves[s.id] ? { ...s, ...pendingMoves[s.id], movePending: true } : s))
+    : db.schedule), [db.schedule, pendingMoves]);
+  const byDate = (d) => shownSchedule.filter((s) => s.date === d).sort((a, b) => a.start.localeCompare(b.start));
   const seatsOn = (d) => byDate(d).reduce((n, s) => n + attendeesOf(s).length, 0);
   const ym = monthKey(cursor);
   const stat = useMemo(() => monthStats(db.schedule, ym), [db.schedule, ym]);
@@ -4603,6 +4607,8 @@ function WeekGrid({ days, byDate, nameOf, memberOf, briefingOf, cursor, onOpen, 
         else navigator.vibrate?.(12);
       } catch { /* 진동이 없는 기기 */ }
     }
+    /* 창 밖에서 놓아도 끝나게 -- 누른 카드가 손을 뗄 때까지 포인터를 잡는다. */
+    try { press.el?.setPointerCapture?.(press.pointerId); } catch { /* 이미 끝난 포인터 */ }
     pointerRef.current = { x: press.lastX, y: press.lastY };
     follow(press);
     if (!rafRef.current) rafRef.current = requestAnimationFrame(autoScroll);
@@ -4650,9 +4656,9 @@ function WeekGrid({ days, byDate, nameOf, memberOf, briefingOf, cursor, onOpen, 
     suppressClickRef.current = false;
     if (!onMove || pressRef.current || moveAsk) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    if (!movableLesson(lesson).ok) return;
+    if (lesson.movePending || !movableLesson(lesson).ok) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const press = { lesson, pointerId: e.pointerId, type: e.pointerType || "mouse", x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, grabDy: e.clientY - rect.top, active: false, timer: 0 };
+    const press = { lesson, pointerId: e.pointerId, type: e.pointerType || "mouse", x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, grabDy: e.clientY - rect.top, active: false, timer: 0, el: e.currentTarget };
     pressRef.current = press;
     if (press.type !== "mouse") press.timer = setTimeout(() => { if (pressRef.current === press && !press.active) activatePress(press); }, MOVE_LONG_PRESS_MS);
     const on = stableListeners.current;
@@ -4667,16 +4673,34 @@ function WeekGrid({ days, byDate, nameOf, memberOf, briefingOf, cursor, onOpen, 
   useEffect(() => {
     if (!onMove) return undefined;
     const hold = (event) => { if (pressRef.current?.active && event.cancelable) event.preventDefault(); };
+    /* 끄는 도중 끝내는 경우 (v1.1): 다른 손가락이 닿음 · 앱이 뒤로 감(전화 등) · 창을 떠남 · 화면 돌림. 모두 원래 자리로. */
+    const stop = () => { if (pressRef.current) latestPressRef.current?.cancel(); };
+    const otherFinger = (event) => { const press = pressRef.current; if (press && event.pointerId !== press.pointerId) stop(); };
+    const hidden = () => { if (document.visibilityState === "hidden") stop(); };
+    let width = window.innerWidth;
+    const resized = () => { if (window.innerWidth !== width) { width = window.innerWidth; stop(); } };
     document.addEventListener("touchmove", hold, { passive: false });
-    return () => { document.removeEventListener("touchmove", hold); detachPress(); };
+    window.addEventListener("pointerdown", otherFinger, true);
+    document.addEventListener("visibilitychange", hidden);
+    window.addEventListener("blur", stop);
+    window.addEventListener("orientationchange", stop);
+    window.addEventListener("resize", resized);
+    return () => {
+      document.removeEventListener("touchmove", hold);
+      window.removeEventListener("pointerdown", otherFinger, true);
+      document.removeEventListener("visibilitychange", hidden);
+      window.removeEventListener("blur", stop);
+      window.removeEventListener("orientationchange", stop);
+      window.removeEventListener("resize", resized);
+      detachPress();
+    };
   }, [onMove]);
   const closeMoveAsk = () => { setMoveAsk(null); dragLiveRef.current = null; setDrag(null); };
-  const confirmMove = async () => {
+  /* [변경하기] 는 바로 닫는다 -- 카드는 새 자리에 흐리게(저장 중) 있다가 서버가 받으면 그대로, 거절하면 원래 자리로 (v1.1). */
+  const confirmMove = () => {
     const ask = moveAsk;
-    if (!ask || !onMove) return closeMoveAsk();
-    const result = await onMove(ask.id, { date: ask.date, start: ask.start });
     closeMoveAsk();
-    return result;
+    if (ask && onMove) onMove(ask.id, { date: ask.date, start: ask.start });
   };
   const blocksOf = (d) => byDate(d).filter((s) => {
     const a = minOf(s.start), b = minOf(s.end) || a + 50;
@@ -4765,7 +4789,7 @@ function WeekGrid({ days, byDate, nameOf, memberOf, briefingOf, cursor, onOpen, 
                   /* 유형 글자가 화면에서 빠지므로 aria-label 이 읽어 주는
                      유일한 경로가 된다. 도형은 눈으로 보는 쪽이고, 여기서는
                      이름 그대로 말해 준다. */
-                  <button key={b.s.id} data-member-cancelled={b.memberCancelled ? "" : undefined} aria-label={[b.typeLabel, b.label, lessonEquipFullText(b.s), b.memberCancelled ? MEMBER_CANCEL_VIEW_COPY.BADGE : "", b.settled ? "확정됨" : "", b.unsettled ? "확정 안 됨" : ""].filter(Boolean).join(" · ")} data-settled={b.settled ? "" : undefined} data-unsettled={b.unsettled ? "" : undefined} title={[b.typeLabel, b.label, lessonEquipFullText(b.s), b.memberCancelled ? MEMBER_CANCEL_VIEW_COPY.BADGE : ""].filter(Boolean).join(" · ")} onPointerDown={(e) => pressCard(e, b.s)} onContextMenu={onMove ? (e) => e.preventDefault() : undefined} data-move-origin={drag?.id === b.s.id ? "" : undefined} onClick={(e) => { e.stopPropagation(); if (suppressClickRef.current) { suppressClickRef.current = false; return; } onOpen(b.s, e.currentTarget); }}
+                  <button key={b.s.id} data-member-cancelled={b.memberCancelled ? "" : undefined} aria-label={[b.typeLabel, b.label, lessonEquipFullText(b.s), b.memberCancelled ? MEMBER_CANCEL_VIEW_COPY.BADGE : "", b.settled ? "확정됨" : "", b.unsettled ? "확정 안 됨" : ""].filter(Boolean).join(" · ")} data-settled={b.settled ? "" : undefined} data-unsettled={b.unsettled ? "" : undefined} title={[b.typeLabel, b.label, lessonEquipFullText(b.s), b.memberCancelled ? MEMBER_CANCEL_VIEW_COPY.BADGE : ""].filter(Boolean).join(" · ")} onPointerDown={(e) => pressCard(e, b.s)} onContextMenu={onMove ? (e) => e.preventDefault() : undefined} data-move-origin={drag?.id === b.s.id ? "" : undefined} data-move-pending={b.s.movePending ? "" : undefined} onClick={(e) => { e.stopPropagation(); if (suppressClickRef.current) { suppressClickRef.current = false; return; } onOpen(b.s, e.currentTarget); }}
                     className="absolute left-0.5 right-0.5 flex min-w-0 flex-col justify-center overflow-hidden text-left"
                     style={{ top: b.top + 1, height: Math.max(18, b.h - 1), borderRadius: 4,
                       /* 확정된 수업은 회색 카드 + 초록 체크 (2026-11-15 강사 제보: "수업 확정된 회원은 회색 처리나
@@ -4776,7 +4800,7 @@ function WeekGrid({ days, byDate, nameOf, memberOf, briefingOf, cursor, onOpen, 
                       color: b.settled ? "var(--sub)" : b.noshow ? "var(--bad)" : b.done || b.cancelled ? "var(--ink2)" : "var(--ink)",
                       padding: "1px 2px 1px 3px", fontSize: labelLen >= 6 ? 8 : labelLen === 5 ? 9 : labelLen === 4 ? 9.5 : 10.5,
                       letterSpacing: labelLen >= 4 ? "-0.35px" : "-0.15px", lineHeight: 1.08, fontWeight: b.next || (focusedMemberId && memberMatch) ? 700 : 600,
-                      opacity: drag?.id === b.s.id ? 0.35 : memberMatch ? (b.done && !b.settled ? 0.74 : 1) : 0.22, boxShadow: focusedMemberId && memberMatch ? `0 0 0 2px ${RING}` : "none", transition: "opacity .18s ease, box-shadow .18s ease",
+                      opacity: drag?.id === b.s.id ? 0.35 : b.s.movePending ? 0.55 : memberMatch ? (b.done && !b.settled ? 0.74 : 1) : 0.22, boxShadow: focusedMemberId && memberMatch ? `0 0 0 2px ${RING}` : "none", transition: "opacity .18s ease, box-shadow .18s ease",
                       ...(onMove ? { WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" } : {}) }}>
                     {b.next && <Play size={7} fill={BRAND} className="absolute left-0.5 top-0.5" />}
                     {memberDot && !tall && <span className="absolute" aria-hidden="true" style={{ left: 2, bottom: 2, width: 5, height: 5, borderRadius: 3, backgroundColor: memberDot, opacity: b.done ? .45 : 1 }} />}
@@ -40277,6 +40301,9 @@ export default function App() {
     return () => window.removeEventListener("pilateacher:lesson-record-updated", promotePendingNote);
   }, [db.members]);
 
+  /* 서버가 아직 답하지 않은 옮기기 (v1.1). 화면에만 새 자리로 보이고 기기에는 아직 적지 않았다. */
+  const [pendingMoves, setPendingMoves] = useState({});
+  const moveInFlightRef = useRef(new Set());
   const saveSchedule = (edited, opened = null) => {
     const prev = db.schedule.find((s) => s.id === edited.id);
     /* 시트에서 바뀐 칸만 지금 일정에 얹는다 -- 수정 번호를 지키고, 시트를 연 사이 다른
@@ -40328,34 +40355,73 @@ export default function App() {
   const moveSchedule = async (lessonId, target, { undoable = true } = {}) => {
     const current = lessonRecordDbRef.current || db;
     const prev = current.schedule.find((s) => s.id === lessonId);
-    const fail = (reason) => {
-      const msg = MOVE_COPY[reason] || MOVE_COPY[MOVE_BLOCK.GONE];
+    const fail = (reason, msg = MOVE_COPY[reason] || MOVE_COPY[MOVE_BLOCK.GONE]) => {
       deviceLog("lesson_move_blocked", { feature: "lesson_move", stage: "check", errorDomain: "app", errorCode: reason });
       setToast({ ok: false, msg });
       return { ok: false, msg };
     };
     if (!prev) return fail(MOVE_BLOCK.GONE);
+    /* 저장 중인 수업은 다시 옮기지 않는다 -- 늦게 온 앞 요청의 답이 뒤 요청을 덮지 않게. */
+    if (moveInFlightRef.current.has(lessonId)) return fail("in_flight", "아직 옮기는 중이에요. 잠시만 기다려 주세요.");
     const movable = movableLesson(prev);
     if (!movable.ok) return fail(movable.reason);
     const spot = moveTargetState({ lesson: prev, schedule: current.schedule, date: target.date, start: target.start });
     if (spot.same) return { ok: true, msg: "" };
     if (!spot.ok) return fail(spot.reason);
     const moved = movedLesson(prev, target);
-    /* 회원권: 원래 시각엔 회원권으로 잡히던 회원이 새 날짜엔 빠지면(기간 끝 등) 막는다. 센터 회원권이 있을 때만 본다. */
     if (organizationRoster && !prev.personal) {
       const planAt = (lesson) => planPassSelection({ lesson, members: rosterMembers, passes: rosterPasses,
         requireAttendance: false, now: settlementTime(lesson) || new Date() });
       if (newlySkippedMembers(planAt(prev), planAt(moved)).length) return fail(MOVE_BLOCK.PASS);
     }
-    const saved = await saveSchedule(moved, prev);
-    if (saved === false) return { ok: false, msg: "" };
     const label = moveSummary(prev, target).after;
-    deviceLog("lesson_moved", { feature: "lesson_move", stage: "saved", dayChanged: prev.date !== moved.date });
-    setToast({
-      ok: true, msg: `수업을 옮겼어요 · ${label}`,
-      ...(undoable ? { action: { label: "되돌리기", run: () => { moveSchedule(lessonId, { date: prev.date, start: prev.start }, { undoable: false }); } } } : {}),
-    });
-    return { ok: true, msg: "" };
+    const undoAction = undoable ? { action: { label: "되돌리기", run: () => { moveSchedule(lessonId, { date: prev.date, start: prev.start }, { undoable: false }); } } } : {};
+    /* 센터 서버에 있는 수업은 서버가 다시 검증하고 옮긴다 (v1.1). 기기에는 서버가 받아 준 뒤에만 적는다 -- 그 전엔 화면에만
+       새 자리로 보인다(pendingMoves). 개인 일정 · 센터 회원이 없는 일정 · 서버로 안 보내는 기기는 기기에만 있으니 기존 길. */
+    const onServer = organizationRoster && organizationContext.organizationId && publishAllowedRef.current
+      && Boolean(scheduledLessonDocument({ entry: prev, members: rosterMembersRef.current, organizationId: organizationContext.organizationId, instructorId: account?.id }));
+    if (!onServer) {
+      const saved = await saveSchedule(moved, prev);
+      if (saved === false) return { ok: false, msg: "" };
+      deviceLog("lesson_moved", { feature: "lesson_move", stage: "saved_local", dayChanged: prev.date !== moved.date });
+      setToast({ ok: true, msg: `수업을 옮겼어요 · ${label}`, ...undoAction });
+      return { ok: true, msg: "" };
+    }
+    if (publishingLessonIdsRef.current.has(lessonId) || unpublishedLessonsRef.current.has(lessonId)) {
+      return fail("publishing", "방금 고친 내용을 센터 서버에 올리는 중이에요. 잠시 뒤 다시 옮겨 주세요.");
+    }
+    const baseRevision = Math.max(0, Number(prev.syncRevision) || 0);
+    moveInFlightRef.current.add(lessonId);
+    setPendingMoves((map) => ({ ...map, [lessonId]: { date: moved.date, start: moved.start, end: moved.end } }));
+    const clearPending = () => {
+      moveInFlightRef.current.delete(lessonId);
+      setPendingMoves((map) => { const next = { ...map }; delete next[lessonId]; return next; });
+    };
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error("move timeout"), { code: "deadline-exceeded" })), 20000));
+      const result = await Promise.race([fbMoveScheduledLesson({
+        organizationId: organizationContext.organizationId, lessonId, date: target.date, start: target.start, baseRevision, deviceId: deviceIdentity(),
+      }), timeout]);
+      const latest = lessonRecordDbRef.current || db;
+      const mine = latest.schedule.find((s) => s.id === lessonId);
+      const applied = result?.unchanged ? null : applyServerMove(mine, { baseRevision, revision: result?.revision, date: target.date, start: target.start });
+      if (applied) {
+        const next = { ...latest, schedule: latest.schedule.map((s) => (s.id === lessonId ? applied : s)) };
+        /* 서버에 이미 썼다 -- 다시 보내지 않는다(fromServer). 기기 알림만 새 시각으로. */
+        await saveDb(next, undefined, { fromServer: true });
+        syncLessonNotifications({ schedule: next.schedule, members: next.members }).catch(() => {});
+      }
+      clearPending();
+      deviceLog("lesson_moved", { feature: "lesson_move", stage: "saved_server", revision: Number(result?.revision) || 0, notices: Number(result?.notices) || 0, dayChanged: prev.date !== moved.date });
+      setToast({ ok: true, msg: `수업을 옮겼어요 · ${label}`, ...undoAction });
+      return { ok: true, msg: "" };
+    } catch (error) {
+      clearPending();
+      const failure = moveFailure(error);
+      deviceLog("lesson_move_failed", { feature: "lesson_move", stage: "server", errorDomain: "functions", errorCode: failure.code, reason: failure.reason || failure.kind, message: String(error?.message || "").slice(0, 160) });
+      setToast({ ok: false, msg: failure.msg });
+      return { ok: false, msg: failure.msg, failure };
+    }
   };
   const deleteSchedule = (id) => {
     const s0 = db.schedule.find((x) => x.id === id);
@@ -41883,7 +41949,7 @@ export default function App() {
         ) : null}
         <div key={tab} data-tab-dir={tabDirRef.current.dir} className="app-motion-content relative min-h-0 flex-1 overflow-hidden">
           <ServerNotesContext.Provider value={serverNotesValue}><Guard>
-            {tab === "schedule" && <ScheduleManager db={rosterDb} draftAccountId={account?.id} photos={photos} readQueueLessonStates={organizationRoster && organizationContext.organizationId ? queueLessonStatesReader : null} onToast={setToast} onSettings={(next) => saveDb({ ...db, settings: next })} onSave={saveSchedule} onMove={moveSchedule} onDelete={deleteSchedule} onStatus={setStatus} onStatusAll={setStatusAll} onCareGrade={setCareGrade} onNoshowFee={setNoshowFee} onGroupDone={setGroupDone} onNoComment={noComment} onSaveNote={saveScheduleComment} memberPresetId={scheduleMemberId} onConsumeMemberPreset={() => setScheduleMemberId(null)} quickAddRequest={scheduleQuickAddRequest} onConsumeQuickAdd={() => setScheduleQuickAddRequest(0)} openLessonId={scheduleOpenLessonId} onConsumeOpenLesson={() => setScheduleOpenLessonId(null)} onAddMember={canRegisterInMemberTab || canOpenCentreRegistration ? requestMemberRegistration : undefined} organizationMode={organizationRoster} firstLoading={scheduleLoading} rateOf={previewRatesFor} careOptionsOf={careOptionsFor} onSettleLesson={settleLesson} onUnsettleLesson={unsettleLesson} onReadMemberNote={readMemberNoteFor} onSaveMemberNote={saveMemberNoteFor} canUnsettle={organizationRoster && isOwnerLevelRole(organizationContext.role)} memberCancelOn={organizationRoster && memberCancelEnabledFor(scheduleSyncConfig, account?.id)} inbox={inboxProps} fcManagerOn={fcManagerOn} onFcChecked={syncFcFromSchedule} onOpenAttendance={canCheckAttendance ? () => setAttendanceOpen(true) : undefined} ownerMessage={organizationRoster ? ownerMessage : ""} syncStatus={syncStatus} payCard={canSeeOwnPay ? <InstructorPayCard pay={instructorPay} loading={payLoading} error={payError} upcoming={upcomingPay} extras={payMonth === monthKey(todayISO()) ? payExtras : null} statement={payMonth === monthKey(todayISO()) ? myStatement : null} statementNote={payMonth === monthKey(todayISO()) ? myStatementNote : ""} month={payMonth} previous={payMonth === monthKey(todayISO()) ? previousSlip : null}
+            {tab === "schedule" && <ScheduleManager db={rosterDb} draftAccountId={account?.id} photos={photos} readQueueLessonStates={organizationRoster && organizationContext.organizationId ? queueLessonStatesReader : null} onToast={setToast} onSettings={(next) => saveDb({ ...db, settings: next })} onSave={saveSchedule} onMove={moveSchedule} pendingMoves={pendingMoves} onDelete={deleteSchedule} onStatus={setStatus} onStatusAll={setStatusAll} onCareGrade={setCareGrade} onNoshowFee={setNoshowFee} onGroupDone={setGroupDone} onNoComment={noComment} onSaveNote={saveScheduleComment} memberPresetId={scheduleMemberId} onConsumeMemberPreset={() => setScheduleMemberId(null)} quickAddRequest={scheduleQuickAddRequest} onConsumeQuickAdd={() => setScheduleQuickAddRequest(0)} openLessonId={scheduleOpenLessonId} onConsumeOpenLesson={() => setScheduleOpenLessonId(null)} onAddMember={canRegisterInMemberTab || canOpenCentreRegistration ? requestMemberRegistration : undefined} organizationMode={organizationRoster} firstLoading={scheduleLoading} rateOf={previewRatesFor} careOptionsOf={careOptionsFor} onSettleLesson={settleLesson} onUnsettleLesson={unsettleLesson} onReadMemberNote={readMemberNoteFor} onSaveMemberNote={saveMemberNoteFor} canUnsettle={organizationRoster && isOwnerLevelRole(organizationContext.role)} memberCancelOn={organizationRoster && memberCancelEnabledFor(scheduleSyncConfig, account?.id)} inbox={inboxProps} fcManagerOn={fcManagerOn} onFcChecked={syncFcFromSchedule} onOpenAttendance={canCheckAttendance ? () => setAttendanceOpen(true) : undefined} ownerMessage={organizationRoster ? ownerMessage : ""} syncStatus={syncStatus} payCard={canSeeOwnPay ? <InstructorPayCard pay={instructorPay} loading={payLoading} error={payError} upcoming={upcomingPay} extras={payMonth === monthKey(todayISO()) ? payExtras : null} statement={payMonth === monthKey(todayISO()) ? myStatement : null} statementNote={payMonth === monthKey(todayISO()) ? myStatementNote : ""} month={payMonth} previous={payMonth === monthKey(todayISO()) ? previousSlip : null}
               onOpenPrevious={() => { if (previousSlip?.month) { setPayMonth(previousSlip.month); setPayOpen(true); } }} onOpen={() => setPayOpen(true)} /> : null} onOpenMember={(id, options) => { if (options?.consult) setConsultIntentId(id); setSelectedId(id); setDetailTab("summary"); setMobileView("detail"); setTab("members"); }} />}
             {tab === "members" && <div className={`h-full min-h-0 ${mobileView === "detail" && member ? "pt-member-detail-active" : ""}`}>
               <div className="pt-member-list-pane h-full min-h-0"><ReferenceMemberList passSummaryOf={passSummaryFor} locations={rosterLocations} members={rosterMembers} schedule={db.schedule} settings={db.settings} organizationMode={organizationRoster} rosterError={rosterError} rosterLoading={rosterLoading} onRetryRoster={() => setRosterRevision((value) => value + 1)} currentUserId={account?.id || ""} myMembersDefault={organizationRoster} canBrowseAll={!organizationRoster || canBrowseAllClients(organizationContext.role)} viewerRole={organizationContext.role} viewerLocationId={organizationContext.locationId || ""} viewerLocationIds={organizationContext.locationIds || []} registerRequest={memberRegistrationRequest} onConsumeRegisterRequest={() => setMemberRegistrationRequest(0)} onDeleteSamples={deleteSampleMembers} onAdd={addMember} canRegister={canRegisterInMemberTab} centreAccount={centreAccount} onOpenCentreRegistration={canOpenCentreRegistration ? openCentreRegistration : undefined} unlinkedLocal={centreAccount && roster ? roster.unlinkedLocal || [] : []} onUploadUnlinked={canOpenCentreRegistration ? uploadUnlinkedMember : undefined} onLinkUnlinked={linkUnlinkedMember} hiddenCount={roster?.hiddenCount || 0} onShowHidden={showAllRosterMembers} journeyOf={organizationRoster ? journeyFor : undefined} onSelect={(id) => { setSelectedId(id); setMobileView("detail"); }} /></div>

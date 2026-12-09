@@ -323,6 +323,7 @@ import {
 import {
   NEW_TO_INSTRUCTOR_THRESHOLD, NEW_TO_INSTRUCTOR_UNIT_PRICE, netContractPriceFor, paidServiceSessionsFor, SERVICE_EXTRA_UNIT_PRICE, DIOSA_A_SERVICE_UNIT_PRICE,
 } from "./data/schema/deduction-pricing.js";
+import { productServiceRuleText } from "./features/membership/product-service-rule.js";
 import { DEPUTY_GROUP_FULL_RATE, deputyDirectorFromOf, isDeputyDirectorAt, kstMonthOf } from "./data/schema/deputy-director.js";
 import {
   CLIENT_STATUS, LEDGER_ENTRY_TYPE, LEDGER_REASON_MAX, MEMBERSHIP_STATUS, MEMBERSHIP_TITLE, isDiosaCategory,
@@ -24684,6 +24685,11 @@ function ProductCatalog({ organization, currentUserId, store, onRetryOrganizatio
   /* 표가 단가를 정해 주지 않는 카테고리는 기타 하나뿐이다. 여기서 한 번 정해
      두면 발급할 때마다 손으로 넣지 않아도 된다. */
   const wantsUnitPrice = form.payCategory === PAY_CATEGORY.ETC;
+  /* 서비스 수업료 기준 (2026-12-09 대표: "재등록 이벤트 설정하고 서비스 1회 수업료 나간다는 표시가 없음").
+     발급 화면의 안내와 같은 규칙(paidServiceSessionsFor)이다 -- 상품을 만들 때 미리 보인다. */
+  const productServiceGuide = form.payCategory ? productServiceRuleText({
+    category: form.payCategory, totalSessions: Number(form.defaultSessions) || 0, name: form.name,
+  }) : "";
 
   /**
    * 상품 "수정". **고치지 않고 새로 만든다.**
@@ -24881,6 +24887,9 @@ function ProductCatalog({ organization, currentUserId, store, onRetryOrganizatio
             ))}
           </div>
         </Field>
+        {productServiceGuide ? (
+          <p className="-mt-1 px-1" data-product-service-guide style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>{productServiceGuide}</p>
+        ) : null}
         <Field label="기준 세션 수">
           <input inputMode="numeric" value={form.defaultSessions} className={inputCls} placeholder="20"
             onChange={(e) => setForm({ ...form, defaultSessions: e.target.value.replace(/\D/g, "") })} />

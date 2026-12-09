@@ -120,7 +120,8 @@ test("설정 카드 — 두 알림이 따로 켜고 꺼진다", async () => {
   assert.match(html, /수업 후 평가/);
   // 2026-11-15: 이 줄이 평가 전체(알림 + 홈의 평가 카드)를 켜고 끈다는 것을 말한다.
   assert.match(html, /끄면 알림과 홈의 평가 카드가 모두 멈춰요/);
-  assert.match(html, /수업 30분 전/);
+  assert.match(html, /data-push-row="lesson30m"[^>]*><div><p[^>]*>수업 리마인드</);
+  assert.match(html, /수업 하루 전 · 3시간 전, 두 번 알려 드려요/);
   assert.match(html, /수업 리마인드/);
   assert.match(html, /data-push-row="lessonRating"[\s\S]*?aria-checked="true"/);
   assert.match(html, /data-push-row="lesson30m"[\s\S]*?aria-checked="false"/);

@@ -7,15 +7,16 @@
  * 잠금 화면에 그대로 뜬다.
  *
  *   수업 종료 10분 뒤: 실제 출석한 회원에게 평가 요청 한 번. 30시간 알림은 폐지.
- *   수업 30분 전    "잠시 후 수업이 시작됩니다. 수업 준비를 부탁드립니다."
+ *   수업 24시간 전 · 3시간 전  수업 리마인드 두 번 (2026-12-09 대표: "30분 전이면 다른 일 하다 까먹는다").
+ *                              전에는 30분 전 한 번이었다.
  *
  * ── 언제 보내는가 ──
  * 1분마다 돈다. 지난번에 훑은 곳(sweptUntil)부터 지금까지를 한 칸으로 보고,
- * 수업 시작이 그 칸 + 30분, 또는 수업 종료가 그 칸 - 10분 안에 드는 것만 고른다. 칸이 이어 붙어서
+ * 수업 시작이 그 칸 + 24시간 · + 3시간, 또는 수업 종료가 그 칸 - 10분 안에 드는 것만 고른다. 칸이 이어 붙어서
  * 겹침도 빈틈도 없다. 함수가 한동안 못 돌았으면 최대 15분까지만 거슬러 간다 --
  * 오래 멈췄다 깨어나 지난 알림을 한꺼번에 쏟지 않게.
  *
- * 그래서 **늦게 잡힌 수업은 놓친다**: 30분 안쪽에 새로 넣은 수업, 시작 시각을 이미
+ * 그래서 **늦게 잡힌 수업은 놓친다**: 3시간(24시간) 안쪽에 새로 넣은 수업, 시작 시각을 이미
  * 훑은 칸 안쪽으로 옮긴 수업. 기본 기능의 한계이고 PR 에 적었다.
  *
  * ── 보내기 직전에 다시 본다 ──
@@ -25,7 +26,8 @@
  *
  * ── 한 번만 ──
  * (수업, 회원, 종류) 하나에 기록 문서 하나 -- notificationSends/{lessonId}_{clientId}_{kind}.
- * create 는 이미 있으면 실패하므로, 두 실행이 겹쳐도 하나만 보낸다.
+ * create 는 이미 있으면 실패하므로, 두 실행이 겹쳐도 하나만 보낸다. 리마인드를 보낸 뒤 수업을 다른 시각으로 옮겼으면
+ * 새 시각 것을 {..}_{kind}_{startsAt ms} 로 한 번 더 (2026-12-09).
  *
  * ── 누구에게 ──
  * 수업의 clientIds 각각 (듀엣은 회원마다 따로). 회원 문서의 userId 가 연결된 회원
@@ -42,9 +44,16 @@ const crypto = require("node:crypto");
 
 const MINUTE = 60 * 1000;
 
-const PUSH_KIND = Object.freeze({ LESSON_RATING: "lessonRating", LESSON_30M: "lesson30m" });
+/* LESSON_30M 은 이제 보내는 종류가 아니라 **수업 리마인드 스위치와 알림 표시의 이름**이다.
+   회원 앱(1.1.11)이 알림 설정의 "수업 리마인드" 를 lesson30m 으로 저장하고, 누르면 data.kind ===
+   "lesson30m" 일 때 그 수업 상세를 연다. 이름을 바꾸면 깔린 앱에서 둘 다 끊기므로 그대로 둔다. */
+const PUSH_KIND = Object.freeze({
+  LESSON_RATING: "lessonRating", LESSON_30M: "lesson30m", LESSON_24H: "lesson24h", LESSON_3H: "lesson3h",
+});
 
-/** 종류마다 문구와 "시작 몇 분 전" . 문구는 대표 확정(2026-11-07) 그대로다. */
+const HOUR = 60 * MINUTE;
+
+/** 종류마다 문구와 "시작 몇 분 전". pref: 따르는 회원 설정 · dataKind: 회원 앱이 읽는 알림 표시. */
 const PUSH_COPY = Object.freeze({
   [PUSH_KIND.LESSON_RATING]: Object.freeze({
     title: "오늘 수업은 어떠셨나요?",
@@ -53,12 +62,22 @@ const PUSH_COPY = Object.freeze({
     field: "endsAt",
     lead: -10 * MINUTE,
   }),
-  [PUSH_KIND.LESSON_30M]: Object.freeze({
-    title: "수업 30분 전",
+  [PUSH_KIND.LESSON_24H]: Object.freeze({
+    title: "내일 수업이 있어요",
+    body: (time) => `내일 ${time} 수업이에요. 일정을 한 번 확인해 주세요.`,
+    label: "수업 리마인드 (하루 전)",
+    lead: 24 * HOUR,
+    pref: PUSH_KIND.LESSON_30M,
+    dataKind: PUSH_KIND.LESSON_30M,
+  }),
+  [PUSH_KIND.LESSON_3H]: Object.freeze({
+    title: "오늘 수업 3시간 전",
     /* 2026-11-28 대표: 몸 상태를 미리 전하도록. 누르면 그 수업 상세(몸 상태 칸)가 열린다. */
-    body: "30분 뒤 수업이에요. 오늘 몸 상태를 강사에게 미리 전해 주세요.",
-    label: "수업 리마인드",
-    lead: 30 * MINUTE,
+    body: (time) => `오늘 ${time} 수업이에요. 오늘 몸 상태를 강사에게 미리 전해 주세요.`,
+    label: "수업 리마인드 (3시간 전)",
+    lead: 3 * HOUR,
+    pref: PUSH_KIND.LESSON_30M,
+    dataKind: PUSH_KIND.LESSON_30M,
   }),
 });
 
@@ -145,16 +164,124 @@ function tokensOf(doc) {
     .filter((item) => item.token);
 }
 
+/** 수업 시각 "오후 2:00" (한국 시간). 이름 · 장소는 싣지 않는다 -- 시각만. */
+function lessonTimeLabel(startsAt) {
+  const at = toMillis(startsAt);
+  if (!Number.isFinite(at)) return "";
+  return new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(at));
+}
+
 /** FCM 에 보낼 한 통. 이름 없음 -- 데이터는 수업 id 와 종류뿐이다. */
-function messageFor({ kind, organizationId, lessonId, clientId, tokens }) {
+function messageFor({ kind, organizationId, lessonId, clientId, tokens, startsAt = null }) {
   const copy = PUSH_COPY[kind];
+  const time = lessonTimeLabel(startsAt) || "예정된";
+  const body = typeof copy.body === "function" ? copy.body(time) : copy.body;
+  const reminder = copy.pref === PUSH_KIND.LESSON_30M;
   return {
     tokens,
-    notification: { title: copy.title, body: copy.body },
-    data: { kind, organizationId: text(organizationId), lessonId: text(lessonId), open: kind === PUSH_KIND.LESSON_RATING ? "rating" : kind === PUSH_KIND.LESSON_30M ? "condition" : "home", ...(kind === PUSH_KIND.LESSON_RATING ? { clientId: text(clientId) } : {}) },
+    notification: { title: copy.title, body },
+    data: { kind: copy.dataKind || kind, organizationId: text(organizationId), lessonId: text(lessonId), open: kind === PUSH_KIND.LESSON_RATING ? "rating" : reminder ? "condition" : "home", ...(kind === PUSH_KIND.LESSON_RATING ? { clientId: text(clientId) } : {}) },
     android: { priority: "high", notification: { channelId: ANDROID_CHANNEL } },
     apns: { payload: { aps: { sound: "default" } } },
   };
+}
+
+/* ── 일정 변경 알림 (2026-12-09 시간표 끌어 옮기기 v1.1) ───────────────────────────
+   옮기기 서버 함수(lesson-move.js)가 저장과 같은 트랜잭션에서 notificationSends/{lessonId}_{clientId}_lessonMoved_r{번호} 를
+   "pending" 으로 적는다. 여기서 보낸다: 먼저 트랜잭션으로 "sending" 을 잡은 쪽만 보낸다(두 번 안 나감). 보내기 직전에 수업을 다시
+   읽어 그 뒤 또 옮겼거나 취소됐거나 이미 지난 수업이면 보내지 않는다(옛 변경 알림이 새 일정을 덮지 않게). 실패는 "failed" 로 두고
+   runMemberPush 가 1분마다 3번까지 다시 본다. 설정은 수업 리마인드 스위치(lesson30m)를 따른다. 이름은 싣지 않는다 -- 시각만. */
+const MOVE_NOTICE_KIND = "lessonMoved";
+const MOVE_NOTICE_MAX_ATTEMPTS = 3;
+const MOVE_NOTICE_RETRY_WINDOW = 6 * HOUR;
+
+/** "12월 10일 오전 9:00" (한국 시간). */
+function lessonDateTimeLabel(startsAt) {
+  const at = toMillis(startsAt);
+  if (!Number.isFinite(at)) return "";
+  const parts = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric" }).formatToParts(new Date(at));
+  const month = parts.find((part) => part.type === "month")?.value;
+  const day = parts.find((part) => part.type === "day")?.value;
+  return `${month}월 ${day}일 ${lessonTimeLabel(at)}`;
+}
+
+function moveNoticeMessage({ organizationId, lessonId, tokens, fromStartsAt, startsAt }) {
+  return {
+    tokens,
+    notification: {
+      title: "수업 일정이 변경되었습니다.",
+      body: `기존: ${lessonDateTimeLabel(fromStartsAt)}\n변경: ${lessonDateTimeLabel(startsAt)}\n자세한 일정은 회원앱에서 확인해 주세요.`,
+    },
+    /* 깔린 회원 앱(1.1.11)이 lesson30m 이면 그 수업 상세를 연다. */
+    data: { kind: PUSH_KIND.LESSON_30M, notice: MOVE_NOTICE_KIND, organizationId: text(organizationId), lessonId: text(lessonId), open: "condition" },
+    android: { priority: "high", notification: { channelId: ANDROID_CHANNEL } },
+    apns: { payload: { aps: { sound: "default" } } },
+  };
+}
+
+/** 한 통. 결과: sent | failed | skipped | superseded | duplicate */
+async function deliverLessonMoveNotice(firestore, messaging, noticeId, options = {}) {
+  const now = (options.now || Date.now)();
+  const stamp = options.serverTimestamp || (() => new Date(now));
+  const ref = firestore.collection("notificationSends").doc(text(noticeId));
+  const claimed = await firestore.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const notice = snap.exists ? snap.data() : null;
+    if (!notice || notice.kind !== MOVE_NOTICE_KIND) return null;
+    if (!["pending", "failed"].includes(text(notice.status))) return null;
+    if ((Number(notice.attempts) || 0) >= MOVE_NOTICE_MAX_ATTEMPTS) return null;
+    tx.update(ref, { status: "sending", attempts: (Number(notice.attempts) || 0) + 1, claimedAt: stamp() });
+    return notice;
+  });
+  if (!claimed) return "duplicate";
+  const attempts = (Number(claimed.attempts) || 0) + 1;
+  /* moveRetry: 다시 볼 것만 true -- 1분마다 도는 재시도가 이것만 읽는다(옛 리마인드 기록은 안 읽음). */
+  const finish = (status, extra = {}) => ref.update({
+    status, finishedAt: stamp(), moveRetry: status === "failed" && attempts < MOVE_NOTICE_MAX_ATTEMPTS, ...extra,
+  }).then(() => status);
+
+  const org = firestore.collection("organizations").doc(text(claimed.organizationId));
+  const lessonSnap = await org.collection("lessons").doc(text(claimed.lessonId)).get();
+  const lesson = lessonSnap.exists ? lessonSnap.data() : null;
+  if (!lesson || text(lesson.status) !== "scheduled" || lesson.deletedAt
+    || toMillis(lesson.startsAt) !== toMillis(claimed.startsAt)
+    || !(Array.isArray(lesson.clientIds) ? lesson.clientIds : []).map(text).includes(text(claimed.clientId))) return finish("superseded");
+  if (toMillis(lesson.startsAt) <= now) return finish("superseded");
+
+  const configSnap = await firestore.collection("runtimeConfig").doc("memberPush").get();
+  if (!pushAllowedFor(configSnap.exists ? configSnap.data() : null, claimed.userId)) return finish("skipped", { skipReason: "switch" });
+  const device = await firestore.collection("memberPush").doc(text(claimed.userId)).get();
+  const data = device.exists ? device.data() : null;
+  if (!prefsOf(data)[PUSH_KIND.LESSON_30M]) return finish("skipped", { skipReason: "prefs" });
+  const tokens = tokensOf(data);
+  if (!tokens.length) return finish("skipped", { skipReason: "no_device" });
+  try {
+    const response = await messaging.sendEachForMulticast(moveNoticeMessage({ ...claimed, tokens: tokens.map((item) => item.token) }));
+    const successCount = Number(response?.successCount) || 0;
+    const errorCodes = [...new Set((Array.isArray(response?.responses) ? response.responses : [])
+      .filter((item) => !item?.success).map((item) => text(item?.error?.code) || "unknown"))];
+    return finish(successCount > 0 ? "sent" : "failed", { successCount, errorCodes });
+  } catch (error) {
+    options.log?.warn?.("member_push_failed", { feature: "member_push", stage: "move_notice", errorDomain: "fcm", errorCode: text(error?.code) || "unknown" });
+    return finish("failed", { errorCodes: [text(error?.code) || "unknown"] });
+  }
+}
+
+/** 못 보낸 변경 알림을 다시 본다 (pending 은 1분 넘게 남은 것만 -- 옮기기 직후 보내는 중일 수 있다). */
+async function retryLessonMoveNotices(firestore, messaging, options = {}) {
+  const now = (options.now || Date.now)();
+  const page = await firestore.collection("notificationSends").where("moveRetry", "==", true).get();
+  const tally = { retried: 0, reads: page.size };
+  for (const doc of page.docs) {
+    const notice = doc.data() || {};
+    if (notice.kind !== MOVE_NOTICE_KIND) continue;
+    const created = toMillis(notice.createdAt);
+    if (Number.isFinite(created) && (now - created > MOVE_NOTICE_RETRY_WINDOW || (notice.status === "pending" && now - created < MINUTE))) continue;
+    if ((Number(notice.attempts) || 0) >= MOVE_NOTICE_MAX_ATTEMPTS) continue;
+    await deliverLessonMoveNotice(firestore, messaging, doc.id, options);
+    tally.retried += 1;
+  }
+  return tally;
 }
 
 /**
@@ -215,6 +342,13 @@ async function runMemberPush(firestore, messaging, options = {}) {
     }
   }
   await stateRef.set({ sweptUntil: new Date(window.to), updatedAt: stamp() }, { merge: true });
+  try {
+    const retry = await retryLessonMoveNotices(firestore, messaging, options);
+    tally.reads += retry.reads;
+    tally.moveRetried = retry.retried;
+  } catch (error) {
+    log.warn?.("member_push_failed", { feature: "member_push", stage: "move_notice_retry", errorDomain: "firestore", errorCode: text(error?.code) || "unknown" });
+  }
   return { ...tally, switch: text(config?.mode), window };
 }
 
@@ -233,7 +367,7 @@ async function sendOne(firestore, messaging, input) {
   const device = await firestore.collection("memberPush").doc(userId).get();
   reads += 1;
   const data = device.exists ? device.data() : null;
-  if (!prefsOf(data)[kind]) return { result: "skipped", reads };
+  if (!prefsOf(data)[PUSH_COPY[kind]?.pref || kind]) return { result: "skipped", reads };
   const tokens = tokensOf(data);
   if (tokens.length === 0) return { result: "skipped", reads };
 
@@ -260,22 +394,38 @@ async function sendOne(firestore, messaging, input) {
     }).ok) return { result: "skipped", reads };
   }
 
-  const ref = firestore.collection("notificationSends").doc(sendKey(lessonId, clientId, kind));
+  const record = {
+    organizationId, lessonId, clientId, kind, status: "sending",
+    startsAt: lesson.startsAt, tokenCount: tokens.length, createdAt: stamp(),
+  };
+  const exists = (error) => Number(error?.code) === 6 || text(error?.code) === "already-exists";
+  let ref = firestore.collection("notificationSends").doc(sendKey(lessonId, clientId, kind));
   try {
-    await ref.create({
-      organizationId, lessonId, clientId, kind, status: "sending",
-      startsAt: lesson.startsAt, tokenCount: tokens.length, createdAt: stamp(),
-    });
+    await ref.create(record);
   } catch (error) {
     /* 이미 있다 -- 다른 실행이 보냈거나 보내는 중이다. */
-    if (Number(error?.code) === 6 || text(error?.code) === "already-exists") return { result: "duplicate", reads };
-    throw error;
+    if (!exists(error)) throw error;
+    /* 옮긴 수업 (2026-12-09 시간표 끌어 옮기기): 전에 보낸 리마인드가 옛 시각 것이면 새 시각으로 한 번 더 보낸다.
+       새 시각마다 기록 문서가 따로라(create) 같은 시각으로는 여전히 한 번뿐이다. 평가 알림은 수업이 끝난 뒤라 해당 없다. */
+    if (kind === PUSH_KIND.LESSON_RATING) return { result: "duplicate", reads };
+    const prior = await ref.get();
+    reads += 1;
+    const priorAt = toMillis(prior.exists ? prior.data()?.startsAt : null);
+    const nowAt = toMillis(lesson.startsAt);
+    if (!priorAt || !nowAt || priorAt === nowAt) return { result: "duplicate", reads };
+    ref = firestore.collection("notificationSends").doc(`${sendKey(lessonId, clientId, kind)}_${nowAt}`);
+    try {
+      await ref.create(record);
+    } catch (again) {
+      if (exists(again)) return { result: "duplicate", reads };
+      throw again;
+    }
   }
 
   let response;
   try {
     response = await messaging.sendEachForMulticast(messageFor({
-      kind, organizationId, lessonId, clientId, tokens: tokens.map((item) => item.token),
+      kind, organizationId, lessonId, clientId, tokens: tokens.map((item) => item.token), startsAt: lesson.startsAt,
     }));
   } catch (error) {
     const errorCode = text(error?.code) || "unknown";
@@ -390,10 +540,14 @@ module.exports = {
   PUSH_COPY,
   PUSH_KIND,
   dueKinds,
+  deliverLessonMoveNotice,
   handleMemberPushSettings,
+  lessonDateTimeLabel,
   messageFor,
+  moveNoticeMessage,
   prefsOf,
   pushAllowedFor,
+  retryLessonMoveNotices,
   runMemberPush,
   sendKey,
   sendableLesson,

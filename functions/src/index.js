@@ -1640,7 +1640,7 @@ exports.rebuildInstructorIdsNightly = onSchedule({
 });
 
 /* ── 회원 수업 알림 (2026-11-07 대표, 지시서 2차 기본 기능) ─────────────────
-   1분마다 종료 10분 뒤 평가 · 시작 30분 전 알림을 확인한다. 스위치(runtimeConfig/memberPush)가
+   1분마다 종료 10분 뒤 평가 · 시작 24시간 전 · 3시간 전 알림을 확인한다 (2026-12-09, 전에는 30분 전). 스위치(runtimeConfig/memberPush)가
    꺼져 있으면 칸만 앞으로 민다. 근거와 한계는 member-push.js 머리말에 있다.
    로그에는 개수만 남긴다 -- 이름 · 번호 · 토큰 없음 (§7). */
 exports.sendMemberLessonReminders = onSchedule({
@@ -2136,6 +2136,43 @@ exports.closePayMonth = onCall(CLIENT_PHONE_OPTIONS, async (request) => {
     }
     logger.error("pay_month_failed", { ...fields, stage: "close", errorDomain: "firestore", errorCode: String(error?.code || "unknown"), message: String(error?.message || "").slice(0, 200) });
     throw new HttpsError("internal", "pay_close_failed", { reason: "pay_close_failed" });
+  }
+});
+
+/* ── 시간표 끌어 옮기기 서버 검증 (2026-12-09 대표 지시서 v1.1) ── 권한 · 수정 번호 · 확정/출석 · 같은 회원 겹침 · 회원권(만료 · 홀딩)을
+   한 트랜잭션에서 다시 보고 옮긴다. (회원, 날짜) 잠금으로 두 기기 동시 옮기기를 막는다. 일정 변경 알림은 저장 뒤 따로 (lesson-move.js 머리말). */
+const { createLessonMoveService } = require("./lesson-move");
+const lessonMoveService = createLessonMoveService({
+  firestore, membershipId, isOwnerLevel,
+  serverTimestamp: () => FieldValue.serverTimestamp(),
+  deliver: async (noticeIds) => {
+    const { getMessaging } = require("firebase-admin/messaging");
+    const { deliverLessonMoveNotice } = require("./member-push");
+    const results = [];
+    for (const id of noticeIds) results.push(await deliverLessonMoveNotice(firestore, getMessaging(), id, { log: logger, serverTimestamp: () => FieldValue.serverTimestamp() }));
+    return results;
+  },
+  log: (level, event, fields) => logger[level]?.(event, fields),
+});
+exports.moveScheduledLesson = onCall(CLIENT_PHONE_OPTIONS, async (request) => {
+  const data = request?.data || {};
+  const organizationId = String(data.organizationId || "").trim();
+  const lessonId = String(data.lessonId || "").trim();
+  const fields = { feature: "lesson_move", organizationId, correlationId: lessonId.slice(-8) };
+  try {
+    const result = await lessonMoveService.move({
+      callerUid: request?.auth?.uid, organizationId, lessonId,
+      date: data.date, start: data.start, baseRevision: data.baseRevision, deviceId: data.deviceId,
+    });
+    logger.info("lesson_moved", { ...fields, stage: "move", revision: result.revision, unchanged: result.unchanged, notices: result.notices });
+    return result;
+  } catch (error) {
+    if (error?.httpsCode) {
+      logger.warn("lesson_move_refused", { ...fields, stage: "move", errorDomain: "lesson_move", errorCode: error.reason, details: error.details || {} });
+      throw new HttpsError(error.httpsCode, error.reason, { reason: error.reason, ...(error.details || {}) });
+    }
+    logger.error("lesson_move_failed", { ...fields, stage: "move", errorDomain: "firestore", errorCode: String(error?.code || "unknown"), message: String(error?.message || "").slice(0, 200) });
+    throw new HttpsError("unavailable", "lesson_move_failed", { reason: "lesson_move_failed" });
   }
 });
 

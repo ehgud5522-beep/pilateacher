@@ -18562,15 +18562,37 @@ function PayslipSheet({ slip, title = "급여명세서" }) {
 /** 대표 · 총괄: 강사별 [확정] 아래 -- 보내기 / 다시 보내기 · 강사 답 · 정정 사유. */
 /* 급여명세서 한 번에 보내기 (2026-12-08 대표 "한번에 전체 체크해서 보내기"). 보낼 필요가 있는 강사만 목록에 -- 처음엔 전부 체크.
    [N명 보내기] 한 번이면 차례로 보내고, 실패한 사람은 이름 · 코드로 남는다. 판정은 payslip-bulk.js. */
-function PayslipBulkSend({ candidates, busy = false, onSend }) {
-  const { items, alreadySent, notConfirmed } = candidates;
+function PayslipBulkSend({ candidates, branches = null, busy = false, onSend }) {
   const [open, setOpen] = useState(false);
   const [unchecked, setUnchecked] = useState(() => new Set());
   const [progress, setProgress] = useState(null);
   const [result, setResult] = useState(null);
+  /* 지점별 (2026-12-09 대표). 지점이 여럿이면 지점을 먼저 고르고 그 지점 강사만 보낸다 -- 전 지점 한 번에는 없다. */
+  const branchList = (Array.isArray(branches) ? branches : []).map((branch) => {
+    const ids = new Set(branch.instructorIds);
+    return { ...branch, items: candidates.items.filter((item) => ids.has(String(item.instructorId))) };
+  });
+  const [branchId, setBranchId] = useState(() => (branchList.find((branch) => branch.items.length) || branchList[0])?.id || "");
+  const branch = branchList.length ? (branchList.find((entry) => entry.id === branchId) || branchList[0]) : null;
+  const items = branch ? branch.items : candidates.items;
+  const { alreadySent, notConfirmed } = candidates;
   const chosen = items.filter((item) => !unchecked.has(item.instructorId));
   const allOn = chosen.length === items.length;
-  if (!items.length && !result) {
+  const branchChips = branchList.length > 1 ? (
+    <div className="mt-2 flex flex-wrap gap-1.5" data-payslip-bulk-branches>
+      {branchList.map((entry) => (
+        <button key={entry.id} type="button" onClick={() => { setBranchId(entry.id); setUnchecked(new Set()); setOpen(false); setResult(null); }}
+          className="h-9 px-3 font-bold tabular-nums" data-payslip-bulk-branch={entry.id}
+          style={{ borderRadius: 999, fontSize: TYPE.caption, backgroundColor: entry.id === branch?.id ? TINT : CARD, color: entry.id === branch?.id ? BRAND_D : SUB, border: `1px solid ${entry.id === branch?.id ? TINT : LINE}` }}>
+          {entry.name} {entry.items.length}
+        </button>
+      ))}
+    </div>
+  ) : null;
+  if (branch && !candidates.items.length && !result) {
+    return alreadySent ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }} data-payslip-bulk="none">확정한 강사 급여명세서는 다 보냈어요 ({alreadySent}명){notConfirmed ? ` · 미확인 · 보류 ${notConfirmed}명은 확정하면 보낼 수 있어요` : ""}</p> : null;
+  }
+  if (!branch && !items.length && !result) {
     return alreadySent ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }} data-payslip-bulk="none">확정한 강사 급여명세서는 다 보냈어요 ({alreadySent}명){notConfirmed ? ` · 미확인 · 보류 ${notConfirmed}명은 확정하면 보낼 수 있어요` : ""}</p> : null;
   }
   const send = async () => {
@@ -18584,10 +18606,11 @@ function PayslipBulkSend({ candidates, busy = false, onSend }) {
   };
   return (
     <div className="mt-2 rounded-lg p-3" style={{ backgroundColor: CANVAS }} data-payslip-bulk={items.length}>
-      <div className="flex flex-wrap items-center gap-2">
+      {branchChips}
+      <div className={`${branchChips ? "mt-2 " : ""}flex flex-wrap items-center gap-2`}>
         <p className="min-w-0 flex-1 font-bold" style={{ fontSize: TYPE.caption, color: INK }}>
-          급여명세서 보낼 강사 {items.length}명
-          <span className="font-normal" style={{ color: SUB }}>{alreadySent ? ` · 이미 보낸 ${alreadySent}명 빼고` : ""}{notConfirmed ? ` · 미확인 · 보류 ${notConfirmed}명 빼고` : ""}</span>
+          {branch ? `${branch.name} ` : ""}급여명세서 보낼 강사 {items.length}명
+          <span className="font-normal" style={{ color: SUB }}>{branch ? (items.length ? "" : " · 이 지점은 다 보냈어요") : `${alreadySent ? ` · 이미 보낸 ${alreadySent}명 빼고` : ""}${notConfirmed ? ` · 미확인 · 보류 ${notConfirmed}명 빼고` : ""}`}</span>
         </p>
         {items.length ? (
           <button type="button" onClick={() => setOpen((value) => !value)} className="h-9 px-3 font-bold"
@@ -26878,6 +26901,7 @@ function PayrollSummary({
   };
   const markPaid = () => payWrite("paid", () => markPayMonthPaid(organizationId, month, { uid: currentUid }));
   /* 정산 점검: [다시 점검] 은 서버가 지금 다시 돌린다, 확인함은 대표가 사유와 함께. */
+  const payCheckView = payDocs.check ? withAcks(payDocs.check, payDocs.acks || []) : null;
   const rerunCheck = async () => {
     setPayBusy(true); setPayMessage("");
     try { await onRunCheck({ organizationId, month }); await refresh(); }
@@ -26962,6 +26986,12 @@ function PayrollSummary({
     net: statements.get(row.instructorId)?.net ?? null, doc: slipOf(row.instructorId),
     sendable: Boolean(payslipOf({ statement: statements.get(row.instructorId), month, nameOfLocation })),
   })));
+  /* 명세서 보내기는 지점별 (2026-12-09 대표: "각 지점별로 나눠줘, 한 번에 전 지점 말고"). 두 지점에서 일한 강사는 두 지점에 다 보인다
+     -- 명세서는 강사 한 장이라 한 지점에서 보내면 다른 지점에서는 "이미 보냄" 으로 빠진다. */
+  const slipBranches = (summary?.byLocation?.length || 0) > 1 ? summary.byLocation.map((location) => ({
+    id: location.locationId || "none", name: nameOfLocation(location.locationId),
+    instructorIds: (location.byInstructor || []).map((row) => String(row.instructorId)),
+  })) : null;
   const sendSlipsBulk = async (ids, onProgress) => {
     setPayBusy(true); setPayMessage("");
     const failed = [];
@@ -27001,14 +27031,11 @@ function PayrollSummary({
         <p className="min-w-0 flex-1 font-bold" style={{ fontSize: TYPE.body, color: INK }}>{payPeriodLabel(month)}</p>
         {salesPill(payStatus.tone, payStatus.label)}
       </div>
-      <p className="mt-1 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>
-        세전 ₩{won(statementTotals.gross)} · 세금 ₩{won(statementTotals.tax)} · 실수령 ₩{won(statementTotals.net)}
-      </p>
       <p className="mt-1 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }} data-pay-review-counts>
         강사 {allInstructorRows.length}명 · 확정 {reviewCounts.confirmed} · 보류 {reviewCounts.held}{reviewCounts.changed ? ` · 확정 뒤 바뀜 ${reviewCounts.changed}` : ""} · 미확인 {reviewCounts.open}
       </p>
       {payMessage ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: WARN }}>{payMessage}</p> : null}
-      <PayslipBulkSend key={month} candidates={bulkSlip} busy={payBusy} onSend={sendSlipsBulk} />
+      <PayslipBulkSend key={month} candidates={bulkSlip} branches={slipBranches} busy={payBusy} onSend={sendSlipsBulk} />
       {closeBlockers.length ? (
         <div className="mt-2 rounded-lg px-3 py-2" style={{ backgroundColor: WARN_S }} data-pay-close-blocked>
           <p className="font-bold" style={{ fontSize: TYPE.caption, color: WARN }}>자료를 다 읽지 못해 {payStatus.locked ? "숫자를 믿을 수 없어요" : "급여를 확정할 수 없어요"}</p>
@@ -27086,17 +27113,13 @@ function PayrollSummary({
   const payWide = wide && summary && allInstructorRows.length > 0 ? (
     <div data-payroll-wide>
       {/* 인센은 지점이 아니라 사람에게 붙는다 -- "전 지점 합계" 에서만 수업료 외 · 지급 합계를 보인다. */}
-      <SummaryTiles items={allGroup ? [
-        { label: `세전 (수업료 ₩${won(payGroup.total)} + 수업료 외 ₩${won(extraSum.confirmedTotal)}${extraSum.waiting ? ` · 확정 전 ${extraSum.waiting}` : ""})`, value: `₩${won(statementTotals.gross)}`, code: "payroll_gross" },
-        { label: "세금", value: `₩${won(statementTotals.tax)}`, code: "payroll_tax" },
-        { label: "실수령 합계", value: `₩${won(statementTotals.net)}`, code: "payroll_net" },
-        { label: `수업 · 강사 ${payGroup.rows.length}명`, value: `${payGroup.sessions}회`, code: "payroll_sessions" },
-      ] : [
+      {/* 전 지점 합계 칸은 뺐다 (2026-12-09 대표: "토탈은 중요하지 않음"). 지점을 고르면 그 지점 칸만. */}
+      {allGroup ? null : <SummaryTiles items={[
         { label: `${payGroup.name} 수업료`, value: `₩${won(payGroup.total)}`, code: "payroll_total" },
         { label: "수업", value: `${payGroup.sessions}회`, code: "payroll_sessions" },
         { label: "강사", value: `${payGroup.rows.length}명`, code: "payroll_instructors" },
         { label: "평균 회당", value: payGroup.sessions ? `₩${won(Math.round(payGroup.total / payGroup.sessions))}` : "—", code: "payroll_average" },
-      ]} />
+      ]} />}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
           <BranchTabs groups={payGroups} selected={payGroup.id} onSelect={(id) => { setPayBranch(id); setPaySelected(""); }} countLabel={(group) => `₩${won(group.total)}`} />
@@ -27278,9 +27301,13 @@ function PayrollSummary({
             </section>
           ) : null}
 
-          <PayCheckCard month={month} check={payDocs.check ? withAcks(payDocs.check, payDocs.acks || []) : null} errorCode={payDocs.checkErrorCode || ""}
-            busy={payBusy} nameOfInstructor={nameOfInstructor} nameOfLocation={nameOfLocation} nameOfClient={nameOfClient}
-            onRerun={rerunCheck} onAck={ackCheck} initialOpen={Boolean(initialState?.checkOpen)} />
+          {/* 정산 점검 카드는 평소엔 숨긴다 (2026-12-09 대표: "정산 점검은 굳이 이제 필요하나"). 밤 점검 · 확정 직전 재점검은 서버에서 그대로.
+              확정을 막는 차단 항목이 있을 때만 보인다 -- 그것을 확인해야 확정할 수 있으니까. */}
+          {payCheckView && (payCheckView.openBlocks || !payCheckView.complete) ? (
+            <PayCheckCard month={month} check={payCheckView} errorCode={payDocs.checkErrorCode || ""}
+              busy={payBusy} nameOfInstructor={nameOfInstructor} nameOfLocation={nameOfLocation} nameOfClient={nameOfClient}
+              onRerun={rerunCheck} onAck={ackCheck} initialOpen={Boolean(initialState?.checkOpen)} />
+          ) : null}
           {payCloseBar}
           {payWide ? <section style={sectionStyle}>{payWide}</section> : null}
           {!payWide && multiLocation ? summary.byLocation.map((location) => (
@@ -27350,37 +27377,7 @@ function PayrollSummary({
           ) : null}
 
           {payWide ? null : <section style={sectionStyle}>
-            <div className="flex items-end gap-2">
-              <p className="min-w-0 flex-1" style={{ fontSize: TYPE.caption, color: SUB }}>
-                {monthLabel(`${summary.month}-01`)} 수업료 합계
-              </p>
-              <p className="shrink-0 tabular-nums" style={{ fontSize: TYPE.title, fontWeight: 700, color: INK }}>
-                ₩{won(summary.total)}
-              </p>
-            </div>
-            <p className="mt-1 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>
-              수업 {summary.sessions}회 · 강사 {summary.byInstructor.length}명
-            </p>
-            {extras.size || payDocs.adjustments.length || statementTotals.tax ? (
-              <div className="mt-2 pt-2" style={{ borderTop: `1px solid ${LINE}` }} data-payroll-payout>
-                <div className="flex items-end gap-2">
-                  <p className="min-w-0 flex-1" style={{ fontSize: TYPE.caption, color: SUB }}>수업료 외 (확정된 매출 인센 · FC 수업료){extraSum.waiting ? ` · 확정 전 ${extraSum.waiting}건` : ""}</p>
-                  <p className="shrink-0 tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }}>₩{won(extraSum.confirmedTotal)}</p>
-                </div>
-                <div className="mt-1 flex items-end gap-2">
-                  <p className="min-w-0 flex-1" style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK }}>세전 합계 (조정 포함)</p>
-                  <p className="shrink-0 tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }}>₩{won(statementTotals.gross)}</p>
-                </div>
-                <div className="mt-1 flex items-end gap-2">
-                  <p className="min-w-0 flex-1" style={{ fontSize: TYPE.caption, color: SUB }}>세금</p>
-                  <p className="shrink-0 tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 700, color: BAD }}>−₩{won(statementTotals.tax)}</p>
-                </div>
-                <div className="mt-1 flex items-end gap-2">
-                  <p className="min-w-0 flex-1" style={{ fontSize: TYPE.caption, fontWeight: 800, color: BRAND_D }}>실수령 합계</p>
-                  <p className="shrink-0 tabular-nums" style={{ fontSize: TYPE.title, fontWeight: 800, color: BRAND_D }}>₩{won(statementTotals.net)}</p>
-                </div>
-              </div>
-            ) : null}
+            {/* 합계 숫자는 뺐다 (2026-12-09 대표: "토탈은 중요하지 않음"). */}
             {/* 지난달 차감을 이번 달에 보정하면 이미 지급된 급여에서 빠진다.
                 말하지 않으면 대표가 이번 달 합계를 보고 계산이 틀렸다고 읽는다. */}
             {summary.corrections?.priorMonth?.sessions ? (
@@ -36532,6 +36529,15 @@ export function createAppScreenSmokeCases() {
       payDocs: { adjustments: [{ id: "adj-c", instructorId: "u2", month: "2026-10", amount: 20000, reason: "대타 수업", locationId: "centum", createdAt: new Date(2026, 9, 1) }],
         payMonth: null, statements: [], tax: null, errorCode: "",
         reviews: [{ instructorId: "u2", status: "held", reason: "대타 시간 확인 중" }] },
+    }) },
+    /* 명세서 보내기는 지점별 (2026-12-09 대표). 두 지점 모두 확정 · 아직 안 보냄 -- 지점 칩이 서고 고른 지점 강사만. */
+    { name: "급여 집계 · 두 지점 · 명세서 지점별", element: payrollSummary(smokeOwner, {
+      ...smokePayrollNames,
+      summary: smokePayrollOf(smokePayrollEntries.map((entry) => (
+        entry.instructorId === "u2" ? { ...entry, locationId: "centum" } : entry
+      ))),
+      payDocs: { adjustments: [], payMonth: null, statements: [], tax: null, errorCode: "",
+        reviews: [{ instructorId: "u1", status: "confirmed" }, { instructorId: "u2", status: "confirmed" }] },
     }) },
     /* 수업료 외 (2026-11-21): u1 은 매출 인센 40만 원 확정, u2 는 FC 수업료 확정 전, smoke-u9 는 수업 없이 인센만 -- 그래도 줄이 선다. */
     { name: "급여 집계 · 수업료 외 · PC", element: payrollSummary(smokeOwner, {

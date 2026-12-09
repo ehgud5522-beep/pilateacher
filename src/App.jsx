@@ -55,7 +55,7 @@ import {
   fbResetMigratedData,
   fbVerifyInstructorIds,
   fbListPendingMemberLinks, fbLinkMemberAccountByOwner, fbUnlinkMemberAccount, fbUpdateClientPhone, fbDeleteArchivedClient,
-  fbBeforeAfterShareStats, fbRenewalRadarBranch, fbRefreshFlowPtQueue, fbConfirmSalesMonth, fbConfirmFcLessonMonth, fbClosePayMonth, fbRunPayCheck,
+  fbBeforeAfterShareStats, fbRenewalRadarBranch, fbRefreshFlowPtQueue, fbConfirmSalesMonth, fbConfirmFcLessonMonth, fbMoveScheduledLesson, fbClosePayMonth, fbRunPayCheck,
   fbVerifyMemberViews, fbMemberAppStatus, fbTeacherPushSettings,
   AI_CONSENT_POLICY_VERSION, AI_CONSENT_SCOPES,
 } from "./lib/firebase";
@@ -167,7 +167,7 @@ import {
 } from "./features/schedule/private-items.js";
 import { publishPrivateItems, subscribePrivateItems } from "./data/repositories/private-schedule-repository.js";
 import { DUPLICATE_SETTLEMENT_CODE, findDuplicateSettlement, settlementTime } from "./features/schedule/settlement-duplicate.js";
-import { scheduleChanges } from "./features/schedule/schedule-publish.js";
+import { scheduleChanges, scheduledLessonDocument } from "./features/schedule/schedule-publish.js";
 import { applyPublishedRevisions, backfillMarkKey, backfillWindow, mergeFormEdit, mergeServerLessons, reapplyChanges, syncWindow } from "./features/schedule/schedule-sync.js";
 import { recordSyncReads, syncReadsByDay } from "./features/schedule/sync-read-counter.js";
 import { SCHEDULE_SYNC_MODE, readScheduleSyncConfig, scheduleSyncEnabledFor } from "./features/schedule/sync-switch.js";
@@ -493,6 +493,7 @@ import { FIRST_LOAD_MAX_MS, rosterFirstLoading, scheduleFirstLoading } from "./f
 import LoadingWorm from "./features/ui/LoadingWorm.jsx";
 import { AI_SUMMARY_STATE, memberAiSummaryView } from "./features/lesson-record/member-ai-summary-view.js";
 import { lastLessonTimeOf, recentMembers, registerClashState, registerSummaryLine, suggestLessonKind } from "./features/schedule/register-view.js";
+import { MOVE_BLOCK, MOVE_COPY, applyServerMove, moveFailure, MOVE_LONG_PRESS_MS, MOVE_MOUSE_SLOP, MOVE_TOUCH_SLOP, minuteAtY, movableLesson, moveSummary, moveTargetState, movedLesson, newlySkippedMembers, slotLabel, snapStart, hhmmOf as moveHhmm, lessonDuration as moveDuration } from "./features/schedule/lesson-move.js";
 import { ATTENDANCE, LESSON_STAGE, confirmBarView, doneTitle, effectiveNoshowFee, effectiveStatus, expirySuffix, expiryView, initialStage, nextConfirmStep, nextWeekLabel, remainingIsLow } from "./features/schedule/lesson-manage-view.js";
 import { writeMemberCareNotes, writeMemberDataConsent } from "./data/repositories/member-consent-repository.js";
 import { MEMBER_AI_CONSENT_VERSION } from "./features/consent/member-data-consent.js";
@@ -3727,7 +3728,7 @@ function ScheduleColorSettings({ scheduleColors, onChange }) {
   );
 }
 
-function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatus, onStatusAll, onCareGrade, onNoshowFee, onGroupDone, onNoComment, onSaveNote, onToast, onSettings, memberPresetId, onConsumeMemberPreset, quickAddRequest, onConsumeQuickAdd, openLessonId, onConsumeOpenLesson, onOpenMember, onAddMember, onOpenAttendance, organizationMode = false, firstLoading = false, rateOf, careOptionsOf, onSettleLesson, onUnsettleLesson, onReadMemberNote, onSaveMemberNote, canUnsettle = false, payCard = null, ownerMessage = "", memberCancelOn = false, inbox = null, fcManagerOn = false, onFcChecked = null,
+function ScheduleManager({ draftAccountId, db, photos, onSave, onMove = null, pendingMoves = null, onDelete, onStatus, onStatusAll, onCareGrade, onNoshowFee, onGroupDone, onNoComment, onSaveNote, onToast, onSettings, memberPresetId, onConsumeMemberPreset, quickAddRequest, onConsumeQuickAdd, openLessonId, onConsumeOpenLesson, onOpenMember, onAddMember, onOpenAttendance, organizationMode = false, firstLoading = false, rateOf, careOptionsOf, onSettleLesson, onUnsettleLesson, onReadMemberNote, onSaveMemberNote, canUnsettle = false, payCard = null, ownerMessage = "", memberCancelOn = false, inbox = null, fcManagerOn = false, onFcChecked = null,
   /* 큐 정리용 서버 상태 읽기 (2026-11-07, lesson-queue.js). 센터 소속일 때만 넘어온다. */
   readQueueLessonStates = null,
   /* 일정 동기화 상태 한 줄 (2026-11-20, sync-status-view.js). 문제가 있을 때만 맨 위에, 빈 화면에는 늘. */
@@ -3817,7 +3818,11 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
     return member && briefing ? { member, briefing } : null;
   }).filter(Boolean), [briefingOf, db.members]);
   const week = useMemo(() => Array.from({ length: 7 }, (_, i) => shift(monStart(cursor), i)), [cursor]);
-  const byDate = (d) => db.schedule.filter((s) => s.date === d).sort((a, b) => a.start.localeCompare(b.start));
+  /* 서버 답을 기다리는 옮기기는 새 자리에 흐리게 보인다 (v1.1). 기기 일정은 아직 그대로다. */
+  const shownSchedule = useMemo(() => (pendingMoves && Object.keys(pendingMoves).length
+    ? db.schedule.map((s) => (pendingMoves[s.id] ? { ...s, ...pendingMoves[s.id], movePending: true } : s))
+    : db.schedule), [db.schedule, pendingMoves]);
+  const byDate = (d) => shownSchedule.filter((s) => s.date === d).sort((a, b) => a.start.localeCompare(b.start));
   const seatsOn = (d) => byDate(d).reduce((n, s) => n + attendeesOf(s).length, 0);
   const ym = monthKey(cursor);
   const stat = useMemo(() => monthStats(db.schedule, ym), [db.schedule, ym]);
@@ -3863,6 +3868,8 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
      넘기거나 제자리로 돌아간다. 따라오는 움직임은 화면을 다시 그리지 않고 그 칸의 transform 만 바꾼다 (끊기지 않게). */
   const weekSwipeRef = useRef(null);
   const weekPaneRef = useRef(null);
+  /* 수업 카드를 끄는 중이면(2026-12-09) 옆으로 넘기기는 쉰다 -- 카드를 옆 날짜로 옮기다 주가 넘어가면 안 된다. */
+  const lessonDragRef = useRef(false);
   const paneMove = (offset, animate) => {
     const pane = weekPaneRef.current;
     if (!pane) return;
@@ -3876,6 +3883,10 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
       weekSwipeRef.current = touch && event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY, at: Date.now(), axis: null } : null;
     },
     onTouchMove: (event) => {
+      if (lessonDragRef.current) {
+        if (weekSwipeRef.current) { weekSwipeRef.current = null; paneMove(0, false); }
+        return;
+      }
       const begin = weekSwipeRef.current;
       const touch = event.touches?.[0];
       if (!begin || !touch || event.touches.length !== 1) return;
@@ -4220,7 +4231,7 @@ function ScheduleManager({ draftAccountId, db, photos, onSave, onDelete, onStatu
             <button type="button" onClick={() => setFocusedMemberId(null)} className="flex h-7 shrink-0 items-center gap-1 px-2 text-xs font-semibold" style={{ borderRadius: 7, backgroundColor: CARD, color: SUB, border: `1px solid ${LINE}` }}><X size={12} />필터 해제</button>
           </div>
         )}
-        {firstLoading && (db.members.length === 0 || db.schedule.length === 0) ? <div className="flex h-full flex-col items-center justify-center px-7 text-center" role="status" data-first-loading="schedule"><LoadingWorm width={120} /><p className="text-sm font-extrabold" style={{ color: INK }}>일정을 불러오는 중…</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>센터 서버에서 회원과 수업을 받고 있어요<br />앱을 업데이트한 뒤 처음엔 조금 걸려요</p></div> : db.members.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center"><Users size={28} style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>먼저 회원을 등록해 주세요</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>회원이 있어야 수업을 등록하고<br />수업 후 기록을 이어갈 수 있습니다</p><button type="button" onClick={onAddMember} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>회원 등록</button></div> : db.schedule.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center"><Calendar size={28} style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>등록된 수업이 없습니다</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>시간표 빈 칸을 눌러 수업을 넣어보세요<br />수업이 끝나면 여기서 출석과 기록을 처리합니다</p>{syncStatus ? <p role="status" data-sync-status={syncStatus.tone} className="mt-3 max-w-sm text-xs leading-relaxed" style={{ color: syncStatus.tone === SYNC_STATUS_TONE.BAD ? BAD : syncStatus.tone === SYNC_STATUS_TONE.WARN ? WARN : SUB }}>일정 동기화 · {syncStatus.label} — {syncStatus.detail}</p> : null}<button type="button" onClick={() => setEditing({ id: null, memberIds: [], date: todayISO(), start: "10:00", dur: DEFAULT_CLASS_DURATION, type: "개인레슨", instructor: db.settings.staff, room: "", memo: "" })} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>수업 등록</button></div> : <div key={visibleDays[0] || "week"} data-week-dir={weekDirRef.current} data-week-swipe className="pt-week-in h-full min-h-0" ref={weekPaneRef} {...weekSwipe}><WeekGrid days={visibleDays} byDate={byDate} nameOf={nameOf} memberOf={(id) => db.members.find((m) => m.id === id)} briefingOf={briefingOf} cursor={cursor} foldEmpty={foldEmpty} focusedMemberId={focusedMemberId} scheduleColors={scheduleColors} confirmMarks={organizationMode}
+        {firstLoading && (db.members.length === 0 || db.schedule.length === 0) ? <div className="flex h-full flex-col items-center justify-center px-7 text-center" role="status" data-first-loading="schedule"><LoadingWorm width={120} /><p className="text-sm font-extrabold" style={{ color: INK }}>일정을 불러오는 중…</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>센터 서버에서 회원과 수업을 받고 있어요<br />앱을 업데이트한 뒤 처음엔 조금 걸려요</p></div> : db.members.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center"><Users size={28} style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>먼저 회원을 등록해 주세요</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>회원이 있어야 수업을 등록하고<br />수업 후 기록을 이어갈 수 있습니다</p><button type="button" onClick={onAddMember} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>회원 등록</button></div> : db.schedule.length === 0 ? <div className="flex h-full flex-col items-center justify-center px-7 text-center"><Calendar size={28} style={{ color: FAINT }} /><p className="mt-3 text-sm font-extrabold" style={{ color: INK }}>등록된 수업이 없습니다</p><p className="mt-2 text-xs leading-relaxed" style={{ color: SUB }}>시간표 빈 칸을 눌러 수업을 넣어보세요<br />수업이 끝나면 여기서 출석과 기록을 처리합니다</p>{syncStatus ? <p role="status" data-sync-status={syncStatus.tone} className="mt-3 max-w-sm text-xs leading-relaxed" style={{ color: syncStatus.tone === SYNC_STATUS_TONE.BAD ? BAD : syncStatus.tone === SYNC_STATUS_TONE.WARN ? WARN : SUB }}>일정 동기화 · {syncStatus.label} — {syncStatus.detail}</p> : null}<button type="button" onClick={() => setEditing({ id: null, memberIds: [], date: todayISO(), start: "10:00", dur: DEFAULT_CLASS_DURATION, type: "개인레슨", instructor: db.settings.staff, room: "", memo: "" })} className="mt-5 h-11 rounded-lg px-5 text-sm font-extrabold text-white" style={{ backgroundColor: BRAND }}>수업 등록</button></div> : <div key={visibleDays[0] || "week"} data-week-dir={weekDirRef.current} data-week-swipe className="pt-week-in h-full min-h-0" ref={weekPaneRef} {...weekSwipe}><WeekGrid days={visibleDays} byDate={byDate} nameOf={nameOf} memberOf={(id) => db.members.find((m) => m.id === id)} briefingOf={briefingOf} cursor={cursor} foldEmpty={foldEmpty} focusedMemberId={focusedMemberId} scheduleColors={scheduleColors} confirmMarks={organizationMode} schedule={db.schedule} onMove={onMove && !firstLoading ? onMove : null} dragRef={lessonDragRef}
           onOpen={(s, trigger) => { scheduleTriggerRef.current = trigger; setEditing(s); }}
           onNew={(date, start, dur, trigger) => { scheduleTriggerRef.current = trigger; setEditing({ id: null, memberIds: [], date, start, dur: dur || DEFAULT_CLASS_DURATION, type: "개인레슨", instructor: db.settings.staff, room: "", memo: "" }); }} /></div>}
       </div>
@@ -4432,7 +4443,7 @@ function SwipeRow({ children, down, enabled, onPark, onUnpark }) {
 const AXIS = 28, GRID_PAD_X = 12, GRID_H0 = 8, GRID_H1 = 23, GRID_ROW = 64, GRID_FOLD = 20;
 const hourLabel = (h) => `${String(h).padStart(2, "0")}시`;
 
-function WeekGrid({ days, byDate, nameOf, memberOf, briefingOf, cursor, onOpen, onNew, foldEmpty = true, focusedMemberId = null, scheduleColors = null, confirmMarks = false }) {
+function WeekGrid({ days, byDate, nameOf, memberOf, briefingOf, cursor, onOpen, onNew, foldEmpty = true, focusedMemberId = null, scheduleColors = null, confirmMarks = false, schedule = null, onMove = null, dragRef = null }) {
   const rows = GRID_H1 - GRID_H0 + 1;
   /* 유형 색은 설정/테마 레이어에서 계산한 값만 쓴다 — 카드 안에 색을 적지 않는다 */
   const typeTones = useMemo(() => scheduleTypeTones(scheduleColors, THEME), [scheduleColors, THEME]);
@@ -4504,11 +4515,192 @@ function WeekGrid({ days, byDate, nameOf, memberOf, briefingOf, cursor, onOpen, 
   };
   /* 빈 칸을 누르면 그 시간대(30분)로 등록 창이 열린다 */
   const tapNew = (d, e) => {
+    if (suppressClickRef.current) { suppressClickRef.current = false; return; }
     e.currentTarget.focus();
     const k = slotAt(e, e.currentTarget);
     const startMin = k.hour * 60 + k.half * 30;
     const start = `${String(Math.floor(startMin / 60)).padStart(2, "0")}:${String(startMin % 60).padStart(2, "0")}`;
     onNew(d, start, DEFAULT_CLASS_DURATION, e.currentTarget);
+  };
+  /* ── 수업 카드 끌어 옮기기 (2026-12-09 대표 지시서) ──────────────────────────
+     PC: 누른 채 5px 넘게 끌면 옮기기, 그 전에 떼면 그냥 누르기(상세). 폰 · 태블릿: 0.4초 꾹 누르면 옮기기(가벼운 진동),
+     그 전에 손가락이 움직이면 스크롤. 끄는 동안: 원래 카드는 흐리게, 놓일 자리에 카드 그림자(10분 칸), 손가락 위에
+     날짜 · 시간 글자, 막힌 자리는 빨간 점선. 가장자리로 가면 시간표가 저절로 스크롤. 놓으면 확인창 → onMove(저장).
+     판정은 전부 lesson-move.js. 이 그리기는 화면을 다시 불러오지 않는다 -- 놓일 칸이 바뀔 때만 다시 그린다. */
+  const scrollRef = useRef(null);
+  const colRefs = useRef(new Map());
+  const pressRef = useRef(null);
+  const pointerRef = useRef({ x: 0, y: 0 });
+  const chipRef = useRef(null);
+  const rafRef = useRef(0);
+  const suppressClickRef = useRef(false);
+  const [drag, setDrag] = useState(null);
+  const dragLiveRef = useRef(null);
+  const [moveAsk, setMoveAsk] = useState(null);
+  const geomRef = useRef(null);
+  const latestPressRef = useRef(null);
+  geomRef.current = { heights: Array.from({ length: rows }, (_, i) => heightOf(GRID_H0 + i)), days, schedule: schedule || days.flatMap((d) => byDate(d)) };
+  const targetAt = (x, y, press) => {
+    const geom = geomRef.current;
+    let pick = null, best = Infinity;
+    for (const d of geom.days) {
+      const el = colRefs.current.get(d);
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      const dist = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
+      if (dist < best) { best = dist; pick = { date: d, rect: r }; }
+    }
+    if (!pick) return null;
+    const duration = moveDuration(press.lesson);
+    const startMin = snapStart(minuteAtY(y - press.grabDy - pick.rect.top, geom.heights, GRID_H0), { duration, dayStart: top0, dayEnd: (GRID_H1 + 1) * 60 });
+    const state = moveTargetState({ lesson: press.lesson, schedule: geom.schedule, date: pick.date, start: moveHhmm(startMin), dayStart: top0, dayEnd: (GRID_H1 + 1) * 60 });
+    return { id: press.lesson.id, lesson: press.lesson, date: pick.date, start: moveHhmm(startMin), ...state };
+  };
+  const placeChip = () => {
+    const chip = chipRef.current;
+    if (chip) chip.style.transform = `translate3d(${Math.round(pointerRef.current.x)}px, ${Math.round(pointerRef.current.y - 58)}px, 0) translateX(-50%)`;
+  };
+  const follow = (press) => {
+    const next = targetAt(press.lastX, press.lastY, press);
+    const live = dragLiveRef.current;
+    if (next && (!live || live.date !== next.date || live.start !== next.start || live.ok !== next.ok)) { dragLiveRef.current = next; setDrag(next); }
+    placeChip();
+  };
+  const autoScroll = () => {
+    const press = pressRef.current;
+    if (!press?.active) { rafRef.current = 0; return; }
+    const box = scrollRef.current;
+    if (box) {
+      const r = box.getBoundingClientRect();
+      const top = r.top + (gridHeaderRef.current?.offsetHeight || 0);
+      const edge = 44;
+      const dy = press.lastY < top + edge ? -Math.min(16, Math.ceil((top + edge - press.lastY) / 3))
+        : press.lastY > r.bottom - edge ? Math.min(16, Math.ceil((press.lastY - (r.bottom - edge)) / 3)) : 0;
+      if (dy) {
+        const before = box.scrollTop;
+        box.scrollTop = before + dy;
+        if (box.scrollTop !== before) follow(press);
+      }
+    }
+    rafRef.current = requestAnimationFrame(autoScroll);
+  };
+  const detachPress = () => {
+    const on = stableListeners.current;
+    window.removeEventListener("pointermove", on.move);
+    window.removeEventListener("pointerup", on.up);
+    window.removeEventListener("pointercancel", on.cancel);
+    window.removeEventListener("keydown", on.key);
+    const press = pressRef.current;
+    if (press?.timer) clearTimeout(press.timer);
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    rafRef.current = 0;
+    pressRef.current = null;
+    if (dragRef) dragRef.current = false;
+  };
+  const activatePress = (press) => {
+    press.active = true;
+    suppressClickRef.current = true;
+    if (dragRef) dragRef.current = true;
+    if (press.type !== "mouse") {
+      try {
+        if (Capacitor.isNativePlatform()) Haptics.impact({ style: ImpactStyle.Light }).catch(() => {});
+        else navigator.vibrate?.(12);
+      } catch { /* 진동이 없는 기기 */ }
+    }
+    /* 창 밖에서 놓아도 끝나게 -- 누른 카드가 손을 뗄 때까지 포인터를 잡는다. */
+    try { press.el?.setPointerCapture?.(press.pointerId); } catch { /* 이미 끝난 포인터 */ }
+    pointerRef.current = { x: press.lastX, y: press.lastY };
+    follow(press);
+    if (!rafRef.current) rafRef.current = requestAnimationFrame(autoScroll);
+  };
+  function movePress(e) {
+    const press = pressRef.current;
+    if (!press || e.pointerId !== press.pointerId) return;
+    press.lastX = e.clientX; press.lastY = e.clientY;
+    if (!press.active) {
+      const dist = Math.hypot(e.clientX - press.x, e.clientY - press.y);
+      if (press.type === "mouse" ? dist > MOVE_MOUSE_SLOP : false) activatePress(press);
+      else if (press.type !== "mouse" && dist > MOVE_TOUCH_SLOP) detachPress();
+      return;
+    }
+    if (e.cancelable) e.preventDefault();
+    pointerRef.current = { x: e.clientX, y: e.clientY };
+    follow(press);
+  }
+  function endPress(e) {
+    const press = pressRef.current;
+    if (!press || e.pointerId !== press.pointerId) return;
+    const wasActive = press.active;
+    detachPress();
+    if (!wasActive) return;
+    const live = dragLiveRef.current;
+    if (live && live.ok && !live.same) { setMoveAsk(live); return; }
+    dragLiveRef.current = null; setDrag(null);
+  }
+  function cancelPress(e) {
+    const press = pressRef.current;
+    if (!press || (e && e.pointerId !== undefined && e.pointerId !== press.pointerId)) return;
+    detachPress();
+    dragLiveRef.current = null; setDrag(null);
+  }
+  function escPress(e) { if (e.key === "Escape") cancelPress(); }
+  const stableListeners = useRef(null);
+  if (!stableListeners.current) {
+    stableListeners.current = {
+      move: (e) => latestPressRef.current?.move(e), up: (e) => latestPressRef.current?.up(e),
+      cancel: (e) => latestPressRef.current?.cancel(e), key: (e) => latestPressRef.current?.key(e),
+    };
+  }
+  const pressCard = (e, lesson) => {
+    e.stopPropagation();
+    suppressClickRef.current = false;
+    if (!onMove || pressRef.current || moveAsk) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (lesson.movePending || !movableLesson(lesson).ok) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const press = { lesson, pointerId: e.pointerId, type: e.pointerType || "mouse", x: e.clientX, y: e.clientY, lastX: e.clientX, lastY: e.clientY, grabDy: e.clientY - rect.top, active: false, timer: 0, el: e.currentTarget };
+    pressRef.current = press;
+    if (press.type !== "mouse") press.timer = setTimeout(() => { if (pressRef.current === press && !press.active) activatePress(press); }, MOVE_LONG_PRESS_MS);
+    const on = stableListeners.current;
+    window.addEventListener("pointermove", on.move, { passive: false });
+    window.addEventListener("pointerup", on.up);
+    window.addEventListener("pointercancel", on.cancel);
+    window.addEventListener("keydown", on.key);
+  };
+  /* 창에 다는 리스너는 한 번 만든 것을 쓴다 -- 그려질 때마다 새 함수면 떼지 못한다. 안에서 늘 최신 것을 부른다. */
+  latestPressRef.current = { move: movePress, up: endPress, cancel: cancelPress, key: escPress };
+  /* 꾹 눌러 옮기는 중엔 손가락이 시간표를 스크롤하지 않게 -- touchmove 를 막을 수 있는 것은 passive:false 리스너뿐이다. */
+  useEffect(() => {
+    if (!onMove) return undefined;
+    const hold = (event) => { if (pressRef.current?.active && event.cancelable) event.preventDefault(); };
+    /* 끄는 도중 끝내는 경우 (v1.1): 다른 손가락이 닿음 · 앱이 뒤로 감(전화 등) · 창을 떠남 · 화면 돌림. 모두 원래 자리로. */
+    const stop = () => { if (pressRef.current) latestPressRef.current?.cancel(); };
+    const otherFinger = (event) => { const press = pressRef.current; if (press && event.pointerId !== press.pointerId) stop(); };
+    const hidden = () => { if (document.visibilityState === "hidden") stop(); };
+    let width = window.innerWidth;
+    const resized = () => { if (window.innerWidth !== width) { width = window.innerWidth; stop(); } };
+    document.addEventListener("touchmove", hold, { passive: false });
+    window.addEventListener("pointerdown", otherFinger, true);
+    document.addEventListener("visibilitychange", hidden);
+    window.addEventListener("blur", stop);
+    window.addEventListener("orientationchange", stop);
+    window.addEventListener("resize", resized);
+    return () => {
+      document.removeEventListener("touchmove", hold);
+      window.removeEventListener("pointerdown", otherFinger, true);
+      document.removeEventListener("visibilitychange", hidden);
+      window.removeEventListener("blur", stop);
+      window.removeEventListener("orientationchange", stop);
+      window.removeEventListener("resize", resized);
+      detachPress();
+    };
+  }, [onMove]);
+  const closeMoveAsk = () => { setMoveAsk(null); dragLiveRef.current = null; setDrag(null); };
+  /* [변경하기] 는 바로 닫는다 -- 카드는 새 자리에 흐리게(저장 중) 있다가 서버가 받으면 그대로, 거절하면 원래 자리로 (v1.1). */
+  const confirmMove = () => {
+    const ask = moveAsk;
+    closeMoveAsk();
+    if (ask && onMove) onMove(ask.id, { date: ask.date, start: ask.start });
   };
   const blocksOf = (d) => byDate(d).filter((s) => {
     const a = minOf(s.start), b = minOf(s.end) || a + 50;
@@ -4540,7 +4732,7 @@ function WeekGrid({ days, byDate, nameOf, memberOf, briefingOf, cursor, onOpen, 
 
   return (
     <div ref={gridRef} className="pt-week-grid flex h-full min-h-0 flex-col" style={{ padding: `0 ${GRID_PAD_X}px`, backgroundColor: CARD }}>
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
           <div ref={gridHeaderRef} className="sticky top-0 z-20 grid shrink-0" style={{ gridTemplateColumns: `var(--pt-week-axis, ${AXIS}px) repeat(${days.length}, minmax(0, 1fr))`, backgroundColor: "var(--card)", borderBottom: "1px solid var(--line)" }}>
             <div />
             {days.map((d) => {
@@ -4563,8 +4755,10 @@ function WeekGrid({ days, byDate, nameOf, memberOf, briefingOf, cursor, onOpen, 
               ))}
             </div>
             {days.map((d) => (
-              <div key={d} tabIndex={-1} className="relative min-w-0 overflow-hidden"
+              <div key={d} tabIndex={-1} className="relative min-w-0 overflow-hidden" data-week-col={d}
+                ref={(el) => { if (el) colRefs.current.set(d, el); else colRefs.current.delete(d); }}
                 style={{ height: totalHeight, borderLeft: `1px solid ${LINE}`, backgroundColor: d === todayISO() ? TINT : "transparent" }}
+                onPointerDown={() => { suppressClickRef.current = false; }}
                 onClick={(e) => tapNew(d, e)}>
                 {Array.from({ length: rows }, (_, i) => (
                   <div key={i} style={{ height: heightOf(GRID_H0 + i), borderTop: i ? `1px solid ${LINE}` : "none" }}>
@@ -4595,7 +4789,7 @@ function WeekGrid({ days, byDate, nameOf, memberOf, briefingOf, cursor, onOpen, 
                   /* 유형 글자가 화면에서 빠지므로 aria-label 이 읽어 주는
                      유일한 경로가 된다. 도형은 눈으로 보는 쪽이고, 여기서는
                      이름 그대로 말해 준다. */
-                  <button key={b.s.id} data-member-cancelled={b.memberCancelled ? "" : undefined} aria-label={[b.typeLabel, b.label, lessonEquipFullText(b.s), b.memberCancelled ? MEMBER_CANCEL_VIEW_COPY.BADGE : "", b.settled ? "확정됨" : "", b.unsettled ? "확정 안 됨" : ""].filter(Boolean).join(" · ")} data-settled={b.settled ? "" : undefined} data-unsettled={b.unsettled ? "" : undefined} title={[b.typeLabel, b.label, lessonEquipFullText(b.s), b.memberCancelled ? MEMBER_CANCEL_VIEW_COPY.BADGE : ""].filter(Boolean).join(" · ")} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onOpen(b.s, e.currentTarget); }}
+                  <button key={b.s.id} data-member-cancelled={b.memberCancelled ? "" : undefined} aria-label={[b.typeLabel, b.label, lessonEquipFullText(b.s), b.memberCancelled ? MEMBER_CANCEL_VIEW_COPY.BADGE : "", b.settled ? "확정됨" : "", b.unsettled ? "확정 안 됨" : ""].filter(Boolean).join(" · ")} data-settled={b.settled ? "" : undefined} data-unsettled={b.unsettled ? "" : undefined} title={[b.typeLabel, b.label, lessonEquipFullText(b.s), b.memberCancelled ? MEMBER_CANCEL_VIEW_COPY.BADGE : ""].filter(Boolean).join(" · ")} onPointerDown={(e) => pressCard(e, b.s)} onContextMenu={onMove ? (e) => e.preventDefault() : undefined} data-move-origin={drag?.id === b.s.id ? "" : undefined} data-move-pending={b.s.movePending ? "" : undefined} onClick={(e) => { e.stopPropagation(); if (suppressClickRef.current) { suppressClickRef.current = false; return; } onOpen(b.s, e.currentTarget); }}
                     className="absolute left-0.5 right-0.5 flex min-w-0 flex-col justify-center overflow-hidden text-left"
                     style={{ top: b.top + 1, height: Math.max(18, b.h - 1), borderRadius: 4,
                       /* 확정된 수업은 회색 카드 + 초록 체크 (2026-11-15 강사 제보: "수업 확정된 회원은 회색 처리나
@@ -4606,7 +4800,8 @@ function WeekGrid({ days, byDate, nameOf, memberOf, briefingOf, cursor, onOpen, 
                       color: b.settled ? "var(--sub)" : b.noshow ? "var(--bad)" : b.done || b.cancelled ? "var(--ink2)" : "var(--ink)",
                       padding: "1px 2px 1px 3px", fontSize: labelLen >= 6 ? 8 : labelLen === 5 ? 9 : labelLen === 4 ? 9.5 : 10.5,
                       letterSpacing: labelLen >= 4 ? "-0.35px" : "-0.15px", lineHeight: 1.08, fontWeight: b.next || (focusedMemberId && memberMatch) ? 700 : 600,
-                      opacity: memberMatch ? (b.done && !b.settled ? 0.74 : 1) : 0.22, boxShadow: focusedMemberId && memberMatch ? `0 0 0 2px ${RING}` : "none", transition: "opacity .18s ease, box-shadow .18s ease" }}>
+                      opacity: drag?.id === b.s.id ? 0.35 : b.s.movePending ? 0.55 : memberMatch ? (b.done && !b.settled ? 0.74 : 1) : 0.22, boxShadow: focusedMemberId && memberMatch ? `0 0 0 2px ${RING}` : "none", transition: "opacity .18s ease, box-shadow .18s ease",
+                      ...(onMove ? { WebkitTouchCallout: "none", WebkitUserSelect: "none", userSelect: "none" } : {}) }}>
                     {b.next && <Play size={7} fill={BRAND} className="absolute left-0.5 top-0.5" />}
                     {memberDot && !tall && <span className="absolute" aria-hidden="true" style={{ left: 2, bottom: 2, width: 5, height: 5, borderRadius: 3, backgroundColor: memberDot, opacity: b.done ? .45 : 1 }} />}
                     <span className="flex w-full min-w-0 items-center" style={{ paddingLeft: b.next ? 8 : 0 }}>
@@ -4629,11 +4824,79 @@ function WeekGrid({ days, byDate, nameOf, memberOf, briefingOf, cursor, onOpen, 
                   </button>
                   );
                 })}
+                {drag && drag.date === d && (() => {
+                  /* 놓일 자리 -- 원래 색 그대로, 막힌 자리는 빨간 점선, 다른 일정과 겹치면 주황 테두리. */
+                  const tone = typeTones[lessonTypeKeyOf(drag.lesson)] || typeTones.private;
+                  const top = topOf(minOf(drag.start));
+                  const height = Math.max(18, topOf(minOf(drag.end)) - top - 3);
+                  const edge = !drag.ok ? BAD : drag.needsConfirm ? WARN : "var(--brand)";
+                  const people = attendeesOf(drag.lesson).filter((a) => a.status !== "cancel");
+                  const name = isPersonalEvt(drag.lesson) ? (drag.lesson.title || "내 일정") : isEquipGroup(drag.lesson) ? groupHeadcountText(drag.lesson)
+                    : people.length > 1 ? `${nameOf(people[0]?.memberId)}+${people.length - 1}` : nameOf(people[0]?.memberId);
+                  return (
+                    <div aria-hidden="true" data-move-ghost={drag.ok ? (drag.needsConfirm ? "warn" : "ok") : "blocked"} className="pointer-events-none absolute left-0.5 right-0.5 z-20 flex flex-col justify-center overflow-hidden"
+                      style={{ top: top + 1, height, borderRadius: 4, background: drag.ok ? tone.surface : "var(--bad-s)", border: `1.5px ${drag.ok ? "solid" : "dashed"} ${edge}`,
+                        borderLeft: `3px solid ${drag.ok ? tone.edge : BAD}`, boxShadow: "0 8px 18px rgba(15,23,42,.22)", transition: "top 90ms ease-out, height 90ms ease-out",
+                        padding: "1px 2px 1px 3px", fontWeight: 800, lineHeight: 1.1, color: drag.ok ? "var(--ink)" : BAD }}>
+                      <span className="truncate" style={{ fontSize: TYPE.caption }}>{name}</span>
+                      {height >= 30 && <span className="pt-week-time truncate tabular-nums">{drag.start}</span>}
+                    </div>
+                  );
+                })()}
               </div>
             ))}
           </div>
           </div>
+          {drag && !moveAsk && createPortal(
+            /* 손가락 · 마우스 위의 글자: 옮길 날짜 · 시간, 못 놓는 자리면 왜. 위치는 그리기 없이 transform 으로만 따라간다. */
+            <div ref={(el) => { chipRef.current = el; if (el) placeChip(); }} role="status" aria-live="polite" data-move-chip={drag.ok ? "ok" : "blocked"}
+              className="pointer-events-none fixed left-0 top-0 whitespace-nowrap rounded-full px-3 py-1.5 tabular-nums"
+              style={{ zIndex: 90, backgroundColor: drag.ok ? INK : BAD, color: "#fff", fontSize: TYPE.caption, fontWeight: 800, boxShadow: "0 6px 18px rgba(0,0,0,.25)" }}>
+              {slotLabel(drag.date, drag.start, drag.end)}
+              {!drag.ok ? ` · ${MOVE_COPY[drag.reason] || ""}` : drag.needsConfirm ? " · 다른 일정과 겹쳐요" : ""}
+            </div>,
+            document.body,
+          )}
+          {moveAsk && <LessonMoveConfirm ask={moveAsk} nameOf={nameOf} onCancel={closeMoveAsk} onConfirm={confirmMove} />}
     </div>
+  );
+}
+
+/* 끌어 놓은 뒤 확인창 (2026-12-09 대표 지시서). 취소하면 바로 제자리, [변경하기] 는 저장이 끝날 때까지 한 번만 눌린다. */
+function LessonMoveConfirm({ ask, nameOf, onCancel, onConfirm }) {
+  const [busy, setBusy] = useState(false);
+  useBackClose(true, () => { if (!busy) onCancel(); });
+  const lesson = ask.lesson;
+  const names = attendeesOf(lesson).filter((a) => a.status !== "cancel").map((a) => nameOf(a.memberId)).filter(Boolean);
+  const who = isPersonalEvt(lesson) ? (lesson.title || "내 일정") : isEquipGroup(lesson) ? groupHeadcountText(lesson) : `${names.join(" · ")} 회원`;
+  const kind = isPersonalEvt(lesson) ? "" : lessonTypeInfo(lesson).label;
+  const summary = moveSummary(lesson, { date: ask.date, start: ask.start });
+  const clash = ask.needsConfirm && ask.clash ? ask.clash : null;
+  const clashName = clash ? (isPersonalEvt(clash) ? (clash.title || "내 일정") : attendeesOf(clash).map((a) => nameOf(a.memberId)).filter(Boolean).join(" · ")) : "";
+  return createPortal(
+    <div className="fixed inset-0 flex items-center justify-center p-5" style={{ zIndex: 85, backgroundColor: "rgba(15, 23, 42, 0.45)" }}
+      role="dialog" aria-modal="true" aria-label="수업 일정 변경" onClick={() => { if (!busy) onCancel(); }} data-lesson-move-confirm>
+      <div className="pt-detail-in w-full max-w-sm rounded-2xl p-5" style={{ backgroundColor: CARD, boxShadow: "0 18px 50px rgba(0,0,0,0.25)" }} onClick={(event) => event.stopPropagation()}>
+        <p style={{ fontSize: TYPE.title, fontWeight: 800, color: INK }}>{isPersonalEvt(lesson) ? "일정을 옮길까요?" : "수업 일정을 변경할까요?"}</p>
+        <p className="mt-1" style={{ fontSize: TYPE.body, fontWeight: 700, color: INK2 }}>{[who, kind].filter(Boolean).join(" · ")}</p>
+        <div className="mt-3 space-y-1.5 rounded-xl p-3 tabular-nums" style={{ backgroundColor: CANVAS }}>
+          <p className="flex gap-2" style={{ fontSize: TYPE.body, color: SUB }}><span className="shrink-0 font-bold">기존</span><span>{summary.before}</span></p>
+          <p className="flex gap-2" style={{ fontSize: TYPE.body, color: INK }}><span className="shrink-0 font-extrabold" style={{ color: BRAND_D }}>변경</span><span className="font-extrabold">{summary.after}</span></p>
+        </div>
+        {clash && (
+          <p className="mt-2 rounded-xl px-3 py-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, backgroundColor: WARN_S, color: WARN }} data-lesson-move-clash>
+            그 시간 다른 일정과 겹쳐요 · {clash.start}~{clash.end}{clashName ? ` ${clashName}` : ""}
+          </p>
+        )}
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <button type="button" disabled={busy} onClick={onCancel} className="h-12 font-extrabold disabled:opacity-40" data-lesson-move-cancel
+            style={{ borderRadius: 12, backgroundColor: CANVAS, color: INK, fontSize: TYPE.body, border: `1px solid ${LINE}` }}>취소</button>
+          <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { await onConfirm(); } finally { setBusy(false); } }} className="h-12 font-extrabold disabled:opacity-60" data-lesson-move-ok
+            style={{ borderRadius: 12, backgroundColor: BRAND, color: "#fff", fontSize: TYPE.body }}>{busy ? "변경 중…" : "변경하기"}</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -40038,6 +40301,9 @@ export default function App() {
     return () => window.removeEventListener("pilateacher:lesson-record-updated", promotePendingNote);
   }, [db.members]);
 
+  /* 서버가 아직 답하지 않은 옮기기 (v1.1). 화면에만 새 자리로 보이고 기기에는 아직 적지 않았다. */
+  const [pendingMoves, setPendingMoves] = useState({});
+  const moveInFlightRef = useRef(new Set());
   const saveSchedule = (edited, opened = null) => {
     const prev = db.schedule.find((s) => s.id === edited.id);
     /* 시트에서 바뀐 칸만 지금 일정에 얹는다 -- 수정 번호를 지키고, 시트를 연 사이 다른
@@ -40064,7 +40330,8 @@ export default function App() {
       attendeesOf(prev).forEach((a) => { if (a.deductFrom && !keep.has(a.memberId)) members = restoreOne(members, a.memberId, a.deductFrom); });
     }
     const next = { ...db, members, schedule: prev ? db.schedule.map((s) => (s.id === item.id ? item : s)) : [...db.schedule, item] };
-    Promise.resolve(saveDb(
+    /* 저장 결과를 돌려준다 -- 시간표 끌어 옮기기가 실패를 알아야 한다 (2026-12-09). 다른 호출은 false 만 본다. */
+    const saving = Promise.resolve(saveDb(
       next,
       {
         entityType: "lesson", entityId: item.id, operation: prev ? "update" : "create",
@@ -40075,10 +40342,86 @@ export default function App() {
         syncLessonNotifications({ schedule: next.schedule, members: next.members }).catch(() => {});
         if (!prev && !item.personal && attendeesOf(item).some((attendee) => db.members.find((memberItem) => memberItem.id === attendee.memberId)?.isSample !== true)) offerNotificationSoftPrompt();
       }
+      return saved;
     });
     setToast({ ok: true, msg: item.personal
       ? (prev ? "일정을 수정했습니다." : "일정을 등록했습니다.")
       : prev ? "수업을 수정했습니다." : "수업을 등록했습니다." });
+    return saving;
+  };
+  /* 시간표 끌어 옮기기 (2026-12-09 대표 지시서). 같은 수업의 날짜 · 시간만 바꾼다 -- 저장은 위 saveSchedule(바뀐 칸만
+     얹는 mergeFormEdit · 확정 잠금 · 홀딩 · 서버 수정 번호 · 회원 앱 · 알림 재예약)를 그대로 탄다. 지우고 새로 만들지 않는다.
+     놓기 직전 지금 일정으로 다시 본다 -- 끄는 사이 다른 기기에서 바뀌었을 수 있다. 결과: { ok, msg }. */
+  const moveSchedule = async (lessonId, target, { undoable = true } = {}) => {
+    const current = lessonRecordDbRef.current || db;
+    const prev = current.schedule.find((s) => s.id === lessonId);
+    const fail = (reason, msg = MOVE_COPY[reason] || MOVE_COPY[MOVE_BLOCK.GONE]) => {
+      deviceLog("lesson_move_blocked", { feature: "lesson_move", stage: "check", errorDomain: "app", errorCode: reason });
+      setToast({ ok: false, msg });
+      return { ok: false, msg };
+    };
+    if (!prev) return fail(MOVE_BLOCK.GONE);
+    /* 저장 중인 수업은 다시 옮기지 않는다 -- 늦게 온 앞 요청의 답이 뒤 요청을 덮지 않게. */
+    if (moveInFlightRef.current.has(lessonId)) return fail("in_flight", "아직 옮기는 중이에요. 잠시만 기다려 주세요.");
+    const movable = movableLesson(prev);
+    if (!movable.ok) return fail(movable.reason);
+    const spot = moveTargetState({ lesson: prev, schedule: current.schedule, date: target.date, start: target.start });
+    if (spot.same) return { ok: true, msg: "" };
+    if (!spot.ok) return fail(spot.reason);
+    const moved = movedLesson(prev, target);
+    if (organizationRoster && !prev.personal) {
+      const planAt = (lesson) => planPassSelection({ lesson, members: rosterMembers, passes: rosterPasses,
+        requireAttendance: false, now: settlementTime(lesson) || new Date() });
+      if (newlySkippedMembers(planAt(prev), planAt(moved)).length) return fail(MOVE_BLOCK.PASS);
+    }
+    const label = moveSummary(prev, target).after;
+    const undoAction = undoable ? { action: { label: "되돌리기", run: () => { moveSchedule(lessonId, { date: prev.date, start: prev.start }, { undoable: false }); } } } : {};
+    /* 센터 서버에 있는 수업은 서버가 다시 검증하고 옮긴다 (v1.1). 기기에는 서버가 받아 준 뒤에만 적는다 -- 그 전엔 화면에만
+       새 자리로 보인다(pendingMoves). 개인 일정 · 센터 회원이 없는 일정 · 서버로 안 보내는 기기는 기기에만 있으니 기존 길. */
+    const onServer = organizationRoster && organizationContext.organizationId && publishAllowedRef.current
+      && Boolean(scheduledLessonDocument({ entry: prev, members: rosterMembersRef.current, organizationId: organizationContext.organizationId, instructorId: account?.id }));
+    if (!onServer) {
+      const saved = await saveSchedule(moved, prev);
+      if (saved === false) return { ok: false, msg: "" };
+      deviceLog("lesson_moved", { feature: "lesson_move", stage: "saved_local", dayChanged: prev.date !== moved.date });
+      setToast({ ok: true, msg: `수업을 옮겼어요 · ${label}`, ...undoAction });
+      return { ok: true, msg: "" };
+    }
+    if (publishingLessonIdsRef.current.has(lessonId) || unpublishedLessonsRef.current.has(lessonId)) {
+      return fail("publishing", "방금 고친 내용을 센터 서버에 올리는 중이에요. 잠시 뒤 다시 옮겨 주세요.");
+    }
+    const baseRevision = Math.max(0, Number(prev.syncRevision) || 0);
+    moveInFlightRef.current.add(lessonId);
+    setPendingMoves((map) => ({ ...map, [lessonId]: { date: moved.date, start: moved.start, end: moved.end } }));
+    const clearPending = () => {
+      moveInFlightRef.current.delete(lessonId);
+      setPendingMoves((map) => { const next = { ...map }; delete next[lessonId]; return next; });
+    };
+    try {
+      const timeout = new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error("move timeout"), { code: "deadline-exceeded" })), 20000));
+      const result = await Promise.race([fbMoveScheduledLesson({
+        organizationId: organizationContext.organizationId, lessonId, date: target.date, start: target.start, baseRevision, deviceId: deviceIdentity(),
+      }), timeout]);
+      const latest = lessonRecordDbRef.current || db;
+      const mine = latest.schedule.find((s) => s.id === lessonId);
+      const applied = result?.unchanged ? null : applyServerMove(mine, { baseRevision, revision: result?.revision, date: target.date, start: target.start });
+      if (applied) {
+        const next = { ...latest, schedule: latest.schedule.map((s) => (s.id === lessonId ? applied : s)) };
+        /* 서버에 이미 썼다 -- 다시 보내지 않는다(fromServer). 기기 알림만 새 시각으로. */
+        await saveDb(next, undefined, { fromServer: true });
+        syncLessonNotifications({ schedule: next.schedule, members: next.members }).catch(() => {});
+      }
+      clearPending();
+      deviceLog("lesson_moved", { feature: "lesson_move", stage: "saved_server", revision: Number(result?.revision) || 0, notices: Number(result?.notices) || 0, dayChanged: prev.date !== moved.date });
+      setToast({ ok: true, msg: `수업을 옮겼어요 · ${label}`, ...undoAction });
+      return { ok: true, msg: "" };
+    } catch (error) {
+      clearPending();
+      const failure = moveFailure(error);
+      deviceLog("lesson_move_failed", { feature: "lesson_move", stage: "server", errorDomain: "functions", errorCode: failure.code, reason: failure.reason || failure.kind, message: String(error?.message || "").slice(0, 160) });
+      setToast({ ok: false, msg: failure.msg });
+      return { ok: false, msg: failure.msg, failure };
+    }
   };
   const deleteSchedule = (id) => {
     const s0 = db.schedule.find((x) => x.id === id);
@@ -41606,7 +41949,7 @@ export default function App() {
         ) : null}
         <div key={tab} data-tab-dir={tabDirRef.current.dir} className="app-motion-content relative min-h-0 flex-1 overflow-hidden">
           <ServerNotesContext.Provider value={serverNotesValue}><Guard>
-            {tab === "schedule" && <ScheduleManager db={rosterDb} draftAccountId={account?.id} photos={photos} readQueueLessonStates={organizationRoster && organizationContext.organizationId ? queueLessonStatesReader : null} onToast={setToast} onSettings={(next) => saveDb({ ...db, settings: next })} onSave={saveSchedule} onDelete={deleteSchedule} onStatus={setStatus} onStatusAll={setStatusAll} onCareGrade={setCareGrade} onNoshowFee={setNoshowFee} onGroupDone={setGroupDone} onNoComment={noComment} onSaveNote={saveScheduleComment} memberPresetId={scheduleMemberId} onConsumeMemberPreset={() => setScheduleMemberId(null)} quickAddRequest={scheduleQuickAddRequest} onConsumeQuickAdd={() => setScheduleQuickAddRequest(0)} openLessonId={scheduleOpenLessonId} onConsumeOpenLesson={() => setScheduleOpenLessonId(null)} onAddMember={canRegisterInMemberTab || canOpenCentreRegistration ? requestMemberRegistration : undefined} organizationMode={organizationRoster} firstLoading={scheduleLoading} rateOf={previewRatesFor} careOptionsOf={careOptionsFor} onSettleLesson={settleLesson} onUnsettleLesson={unsettleLesson} onReadMemberNote={readMemberNoteFor} onSaveMemberNote={saveMemberNoteFor} canUnsettle={organizationRoster && isOwnerLevelRole(organizationContext.role)} memberCancelOn={organizationRoster && memberCancelEnabledFor(scheduleSyncConfig, account?.id)} inbox={inboxProps} fcManagerOn={fcManagerOn} onFcChecked={syncFcFromSchedule} onOpenAttendance={canCheckAttendance ? () => setAttendanceOpen(true) : undefined} ownerMessage={organizationRoster ? ownerMessage : ""} syncStatus={syncStatus} payCard={canSeeOwnPay ? <InstructorPayCard pay={instructorPay} loading={payLoading} error={payError} upcoming={upcomingPay} extras={payMonth === monthKey(todayISO()) ? payExtras : null} statement={payMonth === monthKey(todayISO()) ? myStatement : null} statementNote={payMonth === monthKey(todayISO()) ? myStatementNote : ""} month={payMonth} previous={payMonth === monthKey(todayISO()) ? previousSlip : null}
+            {tab === "schedule" && <ScheduleManager db={rosterDb} draftAccountId={account?.id} photos={photos} readQueueLessonStates={organizationRoster && organizationContext.organizationId ? queueLessonStatesReader : null} onToast={setToast} onSettings={(next) => saveDb({ ...db, settings: next })} onSave={saveSchedule} onMove={moveSchedule} pendingMoves={pendingMoves} onDelete={deleteSchedule} onStatus={setStatus} onStatusAll={setStatusAll} onCareGrade={setCareGrade} onNoshowFee={setNoshowFee} onGroupDone={setGroupDone} onNoComment={noComment} onSaveNote={saveScheduleComment} memberPresetId={scheduleMemberId} onConsumeMemberPreset={() => setScheduleMemberId(null)} quickAddRequest={scheduleQuickAddRequest} onConsumeQuickAdd={() => setScheduleQuickAddRequest(0)} openLessonId={scheduleOpenLessonId} onConsumeOpenLesson={() => setScheduleOpenLessonId(null)} onAddMember={canRegisterInMemberTab || canOpenCentreRegistration ? requestMemberRegistration : undefined} organizationMode={organizationRoster} firstLoading={scheduleLoading} rateOf={previewRatesFor} careOptionsOf={careOptionsFor} onSettleLesson={settleLesson} onUnsettleLesson={unsettleLesson} onReadMemberNote={readMemberNoteFor} onSaveMemberNote={saveMemberNoteFor} canUnsettle={organizationRoster && isOwnerLevelRole(organizationContext.role)} memberCancelOn={organizationRoster && memberCancelEnabledFor(scheduleSyncConfig, account?.id)} inbox={inboxProps} fcManagerOn={fcManagerOn} onFcChecked={syncFcFromSchedule} onOpenAttendance={canCheckAttendance ? () => setAttendanceOpen(true) : undefined} ownerMessage={organizationRoster ? ownerMessage : ""} syncStatus={syncStatus} payCard={canSeeOwnPay ? <InstructorPayCard pay={instructorPay} loading={payLoading} error={payError} upcoming={upcomingPay} extras={payMonth === monthKey(todayISO()) ? payExtras : null} statement={payMonth === monthKey(todayISO()) ? myStatement : null} statementNote={payMonth === monthKey(todayISO()) ? myStatementNote : ""} month={payMonth} previous={payMonth === monthKey(todayISO()) ? previousSlip : null}
               onOpenPrevious={() => { if (previousSlip?.month) { setPayMonth(previousSlip.month); setPayOpen(true); } }} onOpen={() => setPayOpen(true)} /> : null} onOpenMember={(id, options) => { if (options?.consult) setConsultIntentId(id); setSelectedId(id); setDetailTab("summary"); setMobileView("detail"); setTab("members"); }} />}
             {tab === "members" && <div className={`h-full min-h-0 ${mobileView === "detail" && member ? "pt-member-detail-active" : ""}`}>
               <div className="pt-member-list-pane h-full min-h-0"><ReferenceMemberList passSummaryOf={passSummaryFor} locations={rosterLocations} members={rosterMembers} schedule={db.schedule} settings={db.settings} organizationMode={organizationRoster} rosterError={rosterError} rosterLoading={rosterLoading} onRetryRoster={() => setRosterRevision((value) => value + 1)} currentUserId={account?.id || ""} myMembersDefault={organizationRoster} canBrowseAll={!organizationRoster || canBrowseAllClients(organizationContext.role)} viewerRole={organizationContext.role} viewerLocationId={organizationContext.locationId || ""} viewerLocationIds={organizationContext.locationIds || []} registerRequest={memberRegistrationRequest} onConsumeRegisterRequest={() => setMemberRegistrationRequest(0)} onDeleteSamples={deleteSampleMembers} onAdd={addMember} canRegister={canRegisterInMemberTab} centreAccount={centreAccount} onOpenCentreRegistration={canOpenCentreRegistration ? openCentreRegistration : undefined} unlinkedLocal={centreAccount && roster ? roster.unlinkedLocal || [] : []} onUploadUnlinked={canOpenCentreRegistration ? uploadUnlinkedMember : undefined} onLinkUnlinked={linkUnlinkedMember} hiddenCount={roster?.hiddenCount || 0} onShowHidden={showAllRosterMembers} journeyOf={organizationRoster ? journeyFor : undefined} onSelect={(id) => { setSelectedId(id); setMobileView("detail"); }} /></div>

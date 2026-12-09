@@ -2139,6 +2139,43 @@ exports.closePayMonth = onCall(CLIENT_PHONE_OPTIONS, async (request) => {
   }
 });
 
+/* ── 시간표 끌어 옮기기 서버 검증 (2026-12-09 대표 지시서 v1.1) ── 권한 · 수정 번호 · 확정/출석 · 같은 회원 겹침 · 회원권(만료 · 홀딩)을
+   한 트랜잭션에서 다시 보고 옮긴다. (회원, 날짜) 잠금으로 두 기기 동시 옮기기를 막는다. 일정 변경 알림은 저장 뒤 따로 (lesson-move.js 머리말). */
+const { createLessonMoveService } = require("./lesson-move");
+const lessonMoveService = createLessonMoveService({
+  firestore, membershipId, isOwnerLevel,
+  serverTimestamp: () => FieldValue.serverTimestamp(),
+  deliver: async (noticeIds) => {
+    const { getMessaging } = require("firebase-admin/messaging");
+    const { deliverLessonMoveNotice } = require("./member-push");
+    const results = [];
+    for (const id of noticeIds) results.push(await deliverLessonMoveNotice(firestore, getMessaging(), id, { log: logger, serverTimestamp: () => FieldValue.serverTimestamp() }));
+    return results;
+  },
+  log: (level, event, fields) => logger[level]?.(event, fields),
+});
+exports.moveScheduledLesson = onCall(CLIENT_PHONE_OPTIONS, async (request) => {
+  const data = request?.data || {};
+  const organizationId = String(data.organizationId || "").trim();
+  const lessonId = String(data.lessonId || "").trim();
+  const fields = { feature: "lesson_move", organizationId, correlationId: lessonId.slice(-8) };
+  try {
+    const result = await lessonMoveService.move({
+      callerUid: request?.auth?.uid, organizationId, lessonId,
+      date: data.date, start: data.start, baseRevision: data.baseRevision, deviceId: data.deviceId,
+    });
+    logger.info("lesson_moved", { ...fields, stage: "move", revision: result.revision, unchanged: result.unchanged, notices: result.notices });
+    return result;
+  } catch (error) {
+    if (error?.httpsCode) {
+      logger.warn("lesson_move_refused", { ...fields, stage: "move", errorDomain: "lesson_move", errorCode: error.reason, details: error.details || {} });
+      throw new HttpsError(error.httpsCode, error.reason, { reason: error.reason, ...(error.details || {}) });
+    }
+    logger.error("lesson_move_failed", { ...fields, stage: "move", errorDomain: "firestore", errorCode: String(error?.code || "unknown"), message: String(error?.message || "").slice(0, 200) });
+    throw new HttpsError("unavailable", "lesson_move_failed", { reason: "lesson_move_failed" });
+  }
+});
+
 /* ── 강사 FC 복지 수업료 확정 (2026-11-21 대표 결정) ── 지정 강사 · FC 별 한 달 8회 · 받은 FC 본인 확정 금지를 서버가 다시 보고 확정. FC 가 확정하면 대표 알림. */
 const { createFcLessonConfirmService } = require("./fc-lesson-confirm");
 const fcLessonConfirmService = createFcLessonConfirmService({ firestore, membershipId, isOwnerLevel, log: (level, event, fields) => logger[level]?.(event, fields) });

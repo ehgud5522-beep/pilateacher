@@ -181,6 +181,30 @@ test("한 번만 — 같은 칸을 다시 돌아도, 기록이 이미 있어도 
   assert.equal(again.duplicate, 1);
 });
 
+test("옮긴 수업 (2026-12-09) — 옛 시각으로 리마인드를 받았으면 새 시각으로 한 번 더, 같은 시각은 여전히 한 번", async () => {
+  const startsAt = new Date(NOW + 3 * HOUR - 2 * MIN);
+  const firestore = world({ lessons: { L1: lesson({ startsAt }) } });
+  // 어제 다른 시각(내일 같은 때)으로 3시간 전 알림을 이미 보냈다 -- 그 뒤 시간표에서 오늘로 옮겼다.
+  firestore.store.set(`notificationSends/${sendKey("L1", "c1", PUSH_KIND.LESSON_3H)}`, { status: "sent", startsAt: new Date(NOW + 27 * HOUR) });
+  const messaging = fakeMessaging();
+  const first = await run(firestore, messaging);
+  assert.equal(first.sent, 1);
+  assert.ok(firestore.store.has(`notificationSends/${sendKey("L1", "c1", PUSH_KIND.LESSON_3H)}_${startsAt.getTime()}`));
+  firestore.store.set("notificationState/memberPush", { sweptUntil: new Date(NOW - 5 * MIN) });
+  const again = await run(firestore, messaging);
+  assert.equal(messaging.sent.length, 1, "새 시각으로도 한 번만");
+  assert.equal(again.duplicate, 1);
+});
+
+test("같은 시각으로 이미 보낸 기록이면 보내지 않는다 (옮기지 않은 수업)", async () => {
+  const startsAt = new Date(NOW + 3 * HOUR - 2 * MIN);
+  const firestore = world({ lessons: { L1: lesson({ startsAt }) } });
+  firestore.store.set(`notificationSends/${sendKey("L1", "c1", PUSH_KIND.LESSON_3H)}`, { status: "sent", startsAt });
+  const messaging = fakeMessaging();
+  assert.equal((await run(firestore, messaging)).duplicate, 1);
+  assert.equal(messaging.sent.length, 0);
+});
+
 test("듀엣은 회원마다 따로 · 계정이 없는 회원은 건너뛴다", async () => {
   const firestore = world({ lessons: { L1: lesson({ clientIds: ["c1", "c2", "c3"] }) } });
   const messaging = fakeMessaging();

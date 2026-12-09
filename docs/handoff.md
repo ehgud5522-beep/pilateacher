@@ -1,3 +1,37 @@
+## 2026-12-09 — 끌어 옮기기 v1.1: 서버 검증 · 변경 알림 (PR #395 에 추가, 대표 승인 전 병합 · 배포 금지)
+
+- 센터 수업 옮기기는 이제 서버 함수 `moveScheduledLesson` (functions/src/lesson-move.js) 하나로만 서버 문서를 바꾼다.
+  한 트랜잭션에서 권한(강사 본인 · 대표 · 지점 FC) · 수정 번호 · 확정/취소 · 출석/노쇼 · 같은 회원 겹침 · 회원권 만료/홀딩을 다시 본다.
+  (회원, 날짜) 잠금 문서 `lessonClientLocks/{clientId}_{date}` 로 두 기기 동시 옮기기를 막는다. 다른 회원과 겹침은 그대로 허용.
+- 앱: 서버가 받아 준 뒤에만 기기에 적는다(`saveDb(..., {fromServer:true})`). 기다리는 동안 카드는 새 자리에 흐리게(`pendingMoves`) ·
+  다시 못 끎. 거절 · 연결 실패 · 20초 넘김 → 원래 자리 + 이유별 문구(`moveFailure`). 되돌리기도 같은 서버 길.
+  개인 일정 · 서버로 안 보내는 기기는 예전처럼 기기에만.
+- 회원 변경 알림: 저장과 같은 트랜잭션에서 `notificationSends/{lessonId}_{clientId}_lessonMoved_r{번호}` 를 pending 으로 적고, 저장 뒤
+  보낸다(member-push.js `deliverLessonMoveNotice`). 그 뒤 또 옮겼거나 취소 · 지난 수업이면 안 보냄. 실패는 `moveRetry:true` 로 남아
+  `sendMemberLessonReminders` 가 1분마다 3번까지. 앱 연결 없는 회원 · 지난 시각으로 옮기기 · 거절된 옮기기는 기록도 없음.
+- 끄는 중 다른 손가락 · 앱 뒤로 감(전화) · 창 떠남 · 화면 돌림 → 원래 자리.
+- 배포 순서(승인 시): Functions `moveScheduledLesson` + `sendMemberLessonReminders` → 웹. 웹이 먼저 나가면 센터 수업 옮기기가 전부
+  "연결 불안정" 으로 실패한다(되돌리기 안전 · 데이터 무손상). 되돌리기: 웹을 이전 버전으로 → 함수는 남겨도 무해.
+- 실기기 미확인: 진동 · 실제 전화 수신 · iOS 길게 누르기 메뉴 · 실제 회원 앱 알림 수신.
+
+## 2026-12-09 — 시간표 수업 카드 끌어 옮기기 (PR 대기, 웹 + 다음 앱 버전 · Functions sendMemberLessonReminders)
+
+- 대표 지시서: PC 는 끌어서, 폰 · 태블릿은 0.4초 꾹 눌러서 수업을 다른 날짜 · 시간으로. 놓으면 확인창 → [변경하기].
+- 기존에 끌기 기능은 없었다(새로 만듦). 판정은 `src/features/schedule/lesson-move.js`(순수), 그리기는 App.jsx WeekGrid · LessonMoveConfirm,
+  저장은 App 의 `moveSchedule` → **기존 saveSchedule**(mergeFormEdit 로 date · start · end 만 얹음 · 확정 잠금 · 홀딩 · 서버 수정 번호 ·
+  회원 앱 lessons 문서 · 강사 기기 알림 재예약). 지우고 새로 만들지 않는다 -- id · 회원 · 강사 · 종류 · 길이 · deductFrom · 메모 그대로.
+- 못 옮김: 출석 · 노쇼 · 차감(deductFrom) · 확정 · 다른 기기 확정 · 취소 · 지운 일정 · 진행/캔슬 체크한 FC매니저 수업 → 회차 중복 차감 · 급여 중복 없음.
+- 겹침: 등록과 같은 규칙(registerClashState) -- 같은 회원 수업과 겹치면 빨간 점선 · 못 놓음, 다른 일정과 겹치면 주황 · 확인창에 "겹쳐요" 한 줄.
+  센터 모드면 planPassSelection 으로 원래 시각엔 회원권이 잡히던 회원이 새 날짜에 빠지면(기간 끝 · 홀딩) 막는다.
+- 단위 10분(등록 분 선택과 같음), 08~24시 안, 가장자리 자동 스크롤, 끄는 동안 옆으로 넘기기(week swipe) 쉼, 손가락 위에 날짜 · 시간 글자.
+  옮긴 뒤 토스트 [되돌리기]. 실패(기기 저장 실패)는 saveDb 가 되돌리고 안내. 서버 쓰기 충돌은 기존 [내 수정 다시 적용] 흐름 그대로.
+- 회원 알림: 리마인드를 보낸 뒤 수업을 다른 시각으로 옮기면 새 시각으로 한 번 더(`notificationSends/{..}_{kind}_{startsAt ms}`), 같은 시각은 한 번.
+  일정 변경 안내 푸시는 기존 정책에 없어 안 만들었다(회원 앱 일정은 lessons 문서로 바로 바뀜).
+- 남은 위험: 겹침 · 회원권 판정은 기기에서만(서버 트랜잭션은 수정 번호 · 확정만 본다 -- 두 기기가 동시에 같은 회원을 같은 시간에 옮기면 둘 다 들어갈 수 있음).
+  기구 · 방 겹침 규칙은 원래 없다. 다음 주로 넘겨 옮기기는 안 됨(그 주 안에서만). iOS 실기기 롱프레스는 아직 못 봄(Chrome 터치 에뮬레이션으로만 확인).
+- 확인: test:node 4275 · Functions 513 · 스모크 519 통과, 실제 화면(Chrome) PC 11 · 폰 터치 6 시나리오 통과. 영상 outputs/drag-move/ (커밋 안 함).
+- 배포: Functions `sendMemberLessonReminders` → 웹. 폰 앱은 다음 빌드부터.
+
 ## 2026-12-09 — 회원 수업 알림: 30분 전 → 하루 전 · 3시간 전 두 번 (PR 대기, Functions 만으로 동작)
 
 - 대표: "30분 전이면 다른 일 하다 까먹는다, 3시간 전으로", "24시간 전에도 한 번 더".

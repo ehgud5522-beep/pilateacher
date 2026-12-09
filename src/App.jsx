@@ -33830,7 +33830,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
             <ScheduleSyncAdmin organization={organization} instructorStore={instructorStore}
               onLoadConfig={onLoadRuntimeConfig} onSaveConfig={onSaveRuntimeConfig}
               document="memberPush" title="회원 수업 알림" allowListed={false}
-              description="켜면 회원 앱으로 수업 30시간 전(취소 마감 안내) · 30분 전(수업 리마인드) 알림이 나갑니다. 회원이 앱에서 끈 알림은 보내지 않습니다. 회원 이름은 알림에 들어가지 않습니다. 회원 앱 새 버전이 깔린 폰부터 받습니다." />
+              description="켜면 회원 앱으로 수업 하루 전 · 3시간 전(수업 리마인드)과 수업 후 평가 알림이 나갑니다. 회원이 앱에서 끈 알림은 보내지 않습니다. 회원 이름은 알림에 들어가지 않습니다. 회원 앱 새 버전이 깔린 폰부터 받습니다." />
           </div>
         )}
         {view === "instructor-scope" && showAudit && (

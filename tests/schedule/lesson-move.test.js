@@ -146,3 +146,13 @@ test("App (v1.1): 센터 수업은 서버 함수로만 옮기고, 받아 준 뒤
   assert.ok(move.indexOf("fbMoveScheduledLesson(") < move.indexOf("saveDb(next"), "서버가 먼저");
   assert.match(move, /setPendingMoves/);
 });
+
+test("끌기 확인창: 회원 수업은 [복사하기] 도 -- 복사는 새 수업 저장 길(saveSchedule(plan.lesson, null)), 원본은 그대로", () => {
+  const app = readFileSync(new URL("../../src/App.jsx", import.meta.url), "utf8");
+  assert.match(app, /data-lesson-move-copy/);
+  assert.match(app, /수업을 변경하거나 복사할까요\?/);
+  const copy = app.slice(app.indexOf("const copySchedule = "), app.indexOf("const moveSchedule = "));
+  assert.match(copy, /planLessonCopy\(/);
+  assert.match(copy, /saveSchedule\(plan\.lesson, null\)/);
+  assert.doesNotMatch(copy, /deleteSchedule|fbMoveScheduledLesson/);
+});

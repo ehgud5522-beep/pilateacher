@@ -249,7 +249,7 @@ import {
   BACKUP_SIZE, BACKUP_TOO_LARGE_CODE, BACKUP_WARN_BYTES, buildMigrationSnapshot, describeBackups,
 } from "./features/backup/backup-safety.js";
 import { deviceIdentity } from "./features/backup/device-identity.js";
-import { addDaysISO, planNextWeekLesson, REPEAT_BLOCK } from "./features/schedule/repeat-lesson.js";
+import { addDaysISO, planLessonCopy, planNextWeekLesson, REPEAT_BLOCK } from "./features/schedule/repeat-lesson.js";
 import {
   DELETE_MODE, DELETE_BLOCK_REASON, CONFIRM_STATE, lessonConfirmState, canEditLessonInfo, isLockedBySettlement, isSettledElsewhere, lessonDeletePolicy,
   opensEditingFirst, restoreDeletedLesson, settledLockNotice,
@@ -4698,10 +4698,11 @@ function WeekGrid({ days, byDate, nameOf, memberOf, briefingOf, cursor, onOpen, 
   }, [onMove]);
   const closeMoveAsk = () => { setMoveAsk(null); dragLiveRef.current = null; setDrag(null); };
   /* [변경하기] 는 바로 닫는다 -- 카드는 새 자리에 흐리게(저장 중) 있다가 서버가 받으면 그대로, 거절하면 원래 자리로 (v1.1). */
-  const confirmMove = () => {
+  /* mode: "move" 는 그 수업을 옮기고, "copy" 는 같은 수업을 새 자리에 하나 더 만든다 (2026-12-09 대표: "변경 or 복사"). */
+  const confirmMove = (mode = "move") => {
     const ask = moveAsk;
     closeMoveAsk();
-    if (ask && onMove) onMove(ask.id, { date: ask.date, start: ask.start });
+    if (ask && onMove) onMove(ask.id, { date: ask.date, start: ask.start }, { mode });
   };
   const blocksOf = (d) => byDate(d).filter((s) => {
     const a = minOf(s.start), b = minOf(s.end) || a + 50;
@@ -4858,14 +4859,16 @@ function WeekGrid({ days, byDate, nameOf, memberOf, briefingOf, cursor, onOpen, 
             </div>,
             document.body,
           )}
-          {moveAsk && <LessonMoveConfirm ask={moveAsk} nameOf={nameOf} onCancel={closeMoveAsk} onConfirm={confirmMove} />}
+          {moveAsk && <LessonMoveConfirm ask={moveAsk} nameOf={nameOf} onCancel={closeMoveAsk} onConfirm={() => confirmMove("move")} onCopy={() => confirmMove("copy")} />}
     </div>
   );
 }
 
 /* 끌어 놓은 뒤 확인창 (2026-12-09 대표 지시서). 취소하면 바로 제자리, [변경하기] 는 저장이 끝날 때까지 한 번만 눌린다. */
-function LessonMoveConfirm({ ask, nameOf, onCancel, onConfirm }) {
+function LessonMoveConfirm({ ask, nameOf, onCancel, onConfirm, onCopy = null }) {
   const [busy, setBusy] = useState(false);
+  /* 회원 수업만 복사할 수 있다 -- 내 일정 · 회원 없는 수업은 옮기기만 (repeat-lesson.js planLessonCopy). */
+  const copyable = Boolean(onCopy) && !isPersonalEvt(ask.lesson) && attendeesOf(ask.lesson).some((a) => a.status !== "cancel" && a.memberId);
   useBackClose(true, () => { if (!busy) onCancel(); });
   const lesson = ask.lesson;
   const names = attendeesOf(lesson).filter((a) => a.status !== "cancel").map((a) => nameOf(a.memberId)).filter(Boolean);
@@ -4878,20 +4881,24 @@ function LessonMoveConfirm({ ask, nameOf, onCancel, onConfirm }) {
     <div className="fixed inset-0 flex items-center justify-center p-5" style={{ zIndex: 85, backgroundColor: "rgba(15, 23, 42, 0.45)" }}
       role="dialog" aria-modal="true" aria-label="수업 일정 변경" onClick={() => { if (!busy) onCancel(); }} data-lesson-move-confirm>
       <div className="pt-detail-in w-full max-w-sm rounded-2xl p-5" style={{ backgroundColor: CARD, boxShadow: "0 18px 50px rgba(0,0,0,0.25)" }} onClick={(event) => event.stopPropagation()}>
-        <p style={{ fontSize: TYPE.title, fontWeight: 800, color: INK }}>{isPersonalEvt(lesson) ? "일정을 옮길까요?" : "수업 일정을 변경할까요?"}</p>
+        <p style={{ fontSize: TYPE.title, fontWeight: 800, color: INK }}>{isPersonalEvt(lesson) ? "일정을 옮길까요?" : copyable ? "수업을 변경하거나 복사할까요?" : "수업 일정을 변경할까요?"}</p>
         <p className="mt-1" style={{ fontSize: TYPE.body, fontWeight: 700, color: INK2 }}>{[who, kind].filter(Boolean).join(" · ")}</p>
         <div className="mt-3 space-y-1.5 rounded-xl p-3 tabular-nums" style={{ backgroundColor: CANVAS }}>
           <p className="flex gap-2" style={{ fontSize: TYPE.body, color: SUB }}><span className="shrink-0 font-bold">기존</span><span>{summary.before}</span></p>
-          <p className="flex gap-2" style={{ fontSize: TYPE.body, color: INK }}><span className="shrink-0 font-extrabold" style={{ color: BRAND_D }}>변경</span><span className="font-extrabold">{summary.after}</span></p>
+          <p className="flex gap-2" style={{ fontSize: TYPE.body, color: INK }}><span className="shrink-0 font-extrabold" style={{ color: BRAND_D }}>{copyable ? "새 시간" : "변경"}</span><span className="font-extrabold">{summary.after}</span></p>
         </div>
         {clash && (
           <p className="mt-2 rounded-xl px-3 py-2" style={{ fontSize: TYPE.caption, lineHeight: 1.5, backgroundColor: WARN_S, color: WARN }} data-lesson-move-clash>
             그 시간 다른 일정과 겹쳐요 · {clash.start}~{clash.end}{clashName ? ` ${clashName}` : ""}
           </p>
         )}
-        <div className="mt-4 grid grid-cols-2 gap-2">
+        <div className={`mt-4 grid gap-2 ${copyable ? "grid-cols-3" : "grid-cols-2"}`}>
           <button type="button" disabled={busy} onClick={onCancel} className="h-12 font-extrabold disabled:opacity-40" data-lesson-move-cancel
             style={{ borderRadius: 12, backgroundColor: CANVAS, color: INK, fontSize: TYPE.body, border: `1px solid ${LINE}` }}>취소</button>
+          {copyable ? (
+            <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { await onCopy(); } finally { setBusy(false); } }} className="h-12 font-extrabold disabled:opacity-60" data-lesson-move-copy
+              style={{ borderRadius: 12, backgroundColor: TINT, color: BRAND_D, fontSize: TYPE.body }}>복사하기</button>
+          ) : null}
           <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { await onConfirm(); } finally { setBusy(false); } }} className="h-12 font-extrabold disabled:opacity-60" data-lesson-move-ok
             style={{ borderRadius: 12, backgroundColor: BRAND, color: "#fff", fontSize: TYPE.body }}>{busy ? "변경 중…" : "변경하기"}</button>
         </div>
@@ -40361,7 +40368,40 @@ export default function App() {
   /* 시간표 끌어 옮기기 (2026-12-09 대표 지시서). 같은 수업의 날짜 · 시간만 바꾼다 -- 저장은 위 saveSchedule(바뀐 칸만
      얹는 mergeFormEdit · 확정 잠금 · 홀딩 · 서버 수정 번호 · 회원 앱 · 알림 재예약)를 그대로 탄다. 지우고 새로 만들지 않는다.
      놓기 직전 지금 일정으로 다시 본다 -- 끄는 사이 다른 기기에서 바뀌었을 수 있다. 결과: { ok, msg }. */
-  const moveSchedule = async (lessonId, target, { undoable = true } = {}) => {
+  /* 끌어 복사 (2026-12-09 대표: "수업 변경 or 복사"). 다음 주 복사와 같은 판정(planLessonCopy)과 같은 저장 길(saveSchedule 새 수업)
+     -- 홀딩 검사 · 서버 동기화 · 알림이 거기 있다. 원래 수업은 그대로. 같은 회원이 새 자리에 이미 있으면(원본 포함) 막는다. */
+  const copySchedule = async (lessonId, target) => {
+    const current = lessonRecordDbRef.current || db;
+    const prev = current.schedule.find((s) => s.id === lessonId);
+    const fail = (code, msg) => {
+      deviceLog("lesson_copy_blocked", { feature: "lesson_move", stage: "copy_check", errorDomain: "app", errorCode: code });
+      setToast({ ok: false, msg });
+      return { ok: false, msg };
+    };
+    if (!prev || prev.deletedAt) return fail(MOVE_BLOCK.GONE, MOVE_COPY[MOVE_BLOCK.GONE]);
+    const spot = moveTargetState({ lesson: prev, schedule: current.schedule, date: target.date, start: target.start });
+    if (!spot.ok && spot.reason !== MOVE_BLOCK.SAME_MEMBER) return fail(spot.reason, MOVE_COPY[spot.reason] || MOVE_COPY[MOVE_BLOCK.GONE]);
+    const plan = planLessonCopy({ lesson: prev, schedule: current.schedule, newId: uid(), date: target.date, start: target.start,
+      remainingOf: (id) => left(current.members.find((m) => m.id === id)) });
+    if (plan.block === REPEAT_BLOCK.NO_REMAINING) {
+      const names = plan.blockedMemberIds.map((id) => current.members.find((m) => m.id === id)?.name || "회원").join(", ");
+      return fail(plan.block, `${names}님 잔여 횟수가 없어 복사할 수 없어요. (코드 copy_${plan.block})`);
+    }
+    if (plan.block === REPEAT_BLOCK.ALREADY_BOOKED || plan.sameMemberClashes?.length) return fail("same_member", "그 시간에 같은 회원 수업이 이미 있어 복사할 수 없어요.");
+    if (plan.block || !plan.lesson) return fail(plan.block || "unknown", `이 수업은 복사할 수 없어요. (코드 copy_${plan.block || "unknown"})`);
+    if (organizationRoster) {
+      const planAt = (lesson) => planPassSelection({ lesson, members: rosterMembers, passes: rosterPasses,
+        requireAttendance: false, now: settlementTime(lesson) || new Date() });
+      if (newlySkippedMembers(planAt(prev), planAt(plan.lesson)).length) return fail(MOVE_BLOCK.PASS, MOVE_COPY[MOVE_BLOCK.PASS]);
+    }
+    const saved = await saveSchedule(plan.lesson, null);
+    if (saved === false) return { ok: false, msg: "" };
+    deviceLog("lesson_copied", { feature: "lesson_move", stage: "copied", dayChanged: prev.date !== plan.lesson.date });
+    setToast({ ok: true, msg: `수업을 복사했어요 · ${moveSummary(prev, target).after}` });
+    return { ok: true, msg: "" };
+  };
+  const moveSchedule = async (lessonId, target, { undoable = true, mode = "move" } = {}) => {
+    if (mode === "copy") return copySchedule(lessonId, target);
     const current = lessonRecordDbRef.current || db;
     const prev = current.schedule.find((s) => s.id === lessonId);
     const fail = (reason, msg = MOVE_COPY[reason] || MOVE_COPY[MOVE_BLOCK.GONE]) => {

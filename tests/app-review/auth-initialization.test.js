@@ -456,7 +456,7 @@ test("profile read failure preserves the authenticated session instead of showin
 test("웹은 창을 닫으면 로그아웃: 남아 있던 localStorage 로그인만 지운다", async () => {
   const source = await readFile(new URL("../../src/lib/firebase.js", import.meta.url), "utf8");
   assert.match(source, /const webSession = !Capacitor\.isNativePlatform\(\)/);
-  const body = source.slice(source.indexOf("export function clearStoredWebLogins"), source.indexOf("export function clearStoredWebLogins") + 600);
+  const body = source.slice(source.indexOf("export function clearStoredWebLogins")).replace(/\r\n/g, "\n");
   const clear = new Function(`${body.replace("export ", "").split("\n}\n")[0]}\n}\nreturn clearStoredWebLogins;`)();
   const map = new Map([["firebase:authUser:key:[DEFAULT]", "{}"], ["pt-db", "{}"], ["firebase:other", "x"]]);
   const storage = { get length() { return map.size; }, key: (i) => [...map.keys()][i], removeItem: (k) => map.delete(k) };

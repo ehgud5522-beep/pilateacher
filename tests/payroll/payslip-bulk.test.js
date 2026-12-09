@@ -23,10 +23,12 @@ test("보낼 필요가 있는 확정 강사만 -- 안 보냄 · 바뀜 · 정정
 
 test("화면: 한 번에 보내기 칸 · 저장 뒤 다시 읽기는 조용히 (불러오는 중으로 갈아 끼우지 않는다)", () => {
   const app = readFileSync(new URL("../../src/App.jsx", import.meta.url), "utf8");
-  assert.match(app, /<PayslipBulkSend key=\{month\} candidates=\{bulkSlip\} busy=\{payBusy\} onSend=\{sendSlipsBulk\} \/>/);
+  assert.match(app, /<PayslipBulkSend key=\{month\} candidates=\{bulkSlip\} branches=\{slipBranches\} busy=\{payBusy\} onSend=\{sendSlipsBulk\} \/>/);
+  assert.match(app, /data-payslip-bulk-branch=/, "지점별로 보낸다 (2026-12-09)");
   assert.match(app, /data-payslip-bulk-all/);
   assert.match(app, /if \(!quiet\) setLoading\(true\);/);
   assert.match(app, /const refresh = useCallback\(\(\) => reload\(\{ quiet: true \}\), \[reload\]\);/);
   const payroll = app.slice(app.indexOf("const refresh = useCallback"), app.indexOf("const statementSlotFor"));
   assert.doesNotMatch(payroll, /\.then\(reload\)|await reload\(\)/, "저장 뒤에는 refresh 만");
 });
+

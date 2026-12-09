@@ -1,3 +1,10 @@
+## 2026-12-09 — 웹은 창을 닫으면 로그아웃 (PR 대기, 웹만)
+
+- 대표: "계속 로그인되어 있어서 다른 직원들이 보는 경우가 많음 · 모바일은 개인이 쓰니까 문제없는데 웹페이지에서".
+- src/lib/firebase.js: 웹은 browserSessionPersistence (탭 · 창을 닫으면 끝, 새로고침은 유지). 폰 앱은 그대로 browserLocalPersistence.
+  처음 열 때 localStorage 에 남은 예전 로그인(firebase:authUser:…)을 지운다 -- 배포 뒤 첫 접속에서 모두 한 번 로그인해야 한다.
+- 한계: 크롬 "이전 탭 복원" 으로 다시 열면 sessionStorage 가 돌아와 로그인이 남을 수 있다. 새 탭으로 열면 다시 로그인.
+
 ## 2026-12-09 — 끌어 옮기기 v1.1: 서버 검증 · 변경 알림 (PR #395 에 추가, 대표 승인 전 병합 · 배포 금지)
 
 - 센터 수업 옮기기는 이제 서버 함수 `moveScheduledLesson` (functions/src/lesson-move.js) 하나로만 서버 문서를 바꾼다.

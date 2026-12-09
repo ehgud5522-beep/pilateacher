@@ -576,7 +576,7 @@ function Member({ userId, initialTab = "home", pendingPhotoShare = null }) {
     return () => { alive = false; };
   }, [ready, plugin, recordPush]);
 
-  /* 수업 30분 전 알림으로 들어오면 그 수업 상세를 연다. 지점이 여럿이면 그 센터의 화면으로 옮긴다.
+  /* 수업 전 알림(하루 전 · 3시간 전)으로 들어오면 그 수업 상세를 연다. 지점이 여럿이면 그 센터의 화면으로 옮긴다.
      일정에 없으면(이미 확정 · 취소됨) 홈에 머문다. */
   const loadedPlaces = state.stage === "ready" && Array.isArray(state.places) ? state.places : [];
   const requestedPlaceIndex = requestedLesson ? loadedPlaces.findIndex((item) => item.link?.organizationId === requestedLesson.organizationId
@@ -601,7 +601,7 @@ function Member({ userId, initialTab = "home", pendingPhotoShare = null }) {
       setTab(tapTarget(event?.notification));
       const target = ratingTarget(event?.notification);
       setRequestedRating(target ? { ...target, openedAt: Date.now() } : null);
-      /* 수업 30분 전 알림 → 그 수업 상세(몸 상태 칸). 일정이 들어오면 아래 effect 가 연다. */
+      /* 수업 전 알림 → 그 수업 상세(몸 상태 칸). 일정이 들어오면 아래 effect 가 연다. */
       setRequestedLesson(conditionTarget(event?.notification));
       window.scrollTo?.({ top: 0, behavior: "instant" });
     }))

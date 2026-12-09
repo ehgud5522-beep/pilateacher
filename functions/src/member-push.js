@@ -7,15 +7,16 @@
  * 잠금 화면에 그대로 뜬다.
  *
  *   수업 종료 10분 뒤: 실제 출석한 회원에게 평가 요청 한 번. 30시간 알림은 폐지.
- *   수업 30분 전    "잠시 후 수업이 시작됩니다. 수업 준비를 부탁드립니다."
+ *   수업 24시간 전 · 3시간 전  수업 리마인드 두 번 (2026-12-09 대표: "30분 전이면 다른 일 하다 까먹는다").
+ *                              전에는 30분 전 한 번이었다.
  *
  * ── 언제 보내는가 ──
  * 1분마다 돈다. 지난번에 훑은 곳(sweptUntil)부터 지금까지를 한 칸으로 보고,
- * 수업 시작이 그 칸 + 30분, 또는 수업 종료가 그 칸 - 10분 안에 드는 것만 고른다. 칸이 이어 붙어서
+ * 수업 시작이 그 칸 + 24시간 · + 3시간, 또는 수업 종료가 그 칸 - 10분 안에 드는 것만 고른다. 칸이 이어 붙어서
  * 겹침도 빈틈도 없다. 함수가 한동안 못 돌았으면 최대 15분까지만 거슬러 간다 --
  * 오래 멈췄다 깨어나 지난 알림을 한꺼번에 쏟지 않게.
  *
- * 그래서 **늦게 잡힌 수업은 놓친다**: 30분 안쪽에 새로 넣은 수업, 시작 시각을 이미
+ * 그래서 **늦게 잡힌 수업은 놓친다**: 3시간(24시간) 안쪽에 새로 넣은 수업, 시작 시각을 이미
  * 훑은 칸 안쪽으로 옮긴 수업. 기본 기능의 한계이고 PR 에 적었다.
  *
  * ── 보내기 직전에 다시 본다 ──
@@ -42,9 +43,16 @@ const crypto = require("node:crypto");
 
 const MINUTE = 60 * 1000;
 
-const PUSH_KIND = Object.freeze({ LESSON_RATING: "lessonRating", LESSON_30M: "lesson30m" });
+/* LESSON_30M 은 이제 보내는 종류가 아니라 **수업 리마인드 스위치와 알림 표시의 이름**이다.
+   회원 앱(1.1.11)이 알림 설정의 "수업 리마인드" 를 lesson30m 으로 저장하고, 누르면 data.kind ===
+   "lesson30m" 일 때 그 수업 상세를 연다. 이름을 바꾸면 깔린 앱에서 둘 다 끊기므로 그대로 둔다. */
+const PUSH_KIND = Object.freeze({
+  LESSON_RATING: "lessonRating", LESSON_30M: "lesson30m", LESSON_24H: "lesson24h", LESSON_3H: "lesson3h",
+});
 
-/** 종류마다 문구와 "시작 몇 분 전" . 문구는 대표 확정(2026-11-07) 그대로다. */
+const HOUR = 60 * MINUTE;
+
+/** 종류마다 문구와 "시작 몇 분 전". pref: 따르는 회원 설정 · dataKind: 회원 앱이 읽는 알림 표시. */
 const PUSH_COPY = Object.freeze({
   [PUSH_KIND.LESSON_RATING]: Object.freeze({
     title: "오늘 수업은 어떠셨나요?",
@@ -53,12 +61,22 @@ const PUSH_COPY = Object.freeze({
     field: "endsAt",
     lead: -10 * MINUTE,
   }),
-  [PUSH_KIND.LESSON_30M]: Object.freeze({
-    title: "수업 30분 전",
+  [PUSH_KIND.LESSON_24H]: Object.freeze({
+    title: "내일 수업이 있어요",
+    body: (time) => `내일 ${time} 수업이에요. 일정을 한 번 확인해 주세요.`,
+    label: "수업 리마인드 (하루 전)",
+    lead: 24 * HOUR,
+    pref: PUSH_KIND.LESSON_30M,
+    dataKind: PUSH_KIND.LESSON_30M,
+  }),
+  [PUSH_KIND.LESSON_3H]: Object.freeze({
+    title: "오늘 수업 3시간 전",
     /* 2026-11-28 대표: 몸 상태를 미리 전하도록. 누르면 그 수업 상세(몸 상태 칸)가 열린다. */
-    body: "30분 뒤 수업이에요. 오늘 몸 상태를 강사에게 미리 전해 주세요.",
-    label: "수업 리마인드",
-    lead: 30 * MINUTE,
+    body: (time) => `오늘 ${time} 수업이에요. 오늘 몸 상태를 강사에게 미리 전해 주세요.`,
+    label: "수업 리마인드 (3시간 전)",
+    lead: 3 * HOUR,
+    pref: PUSH_KIND.LESSON_30M,
+    dataKind: PUSH_KIND.LESSON_30M,
   }),
 });
 
@@ -145,13 +163,23 @@ function tokensOf(doc) {
     .filter((item) => item.token);
 }
 
+/** 수업 시각 "오후 2:00" (한국 시간). 이름 · 장소는 싣지 않는다 -- 시각만. */
+function lessonTimeLabel(startsAt) {
+  const at = toMillis(startsAt);
+  if (!Number.isFinite(at)) return "";
+  return new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(at));
+}
+
 /** FCM 에 보낼 한 통. 이름 없음 -- 데이터는 수업 id 와 종류뿐이다. */
-function messageFor({ kind, organizationId, lessonId, clientId, tokens }) {
+function messageFor({ kind, organizationId, lessonId, clientId, tokens, startsAt = null }) {
   const copy = PUSH_COPY[kind];
+  const time = lessonTimeLabel(startsAt) || "예정된";
+  const body = typeof copy.body === "function" ? copy.body(time) : copy.body;
+  const reminder = copy.pref === PUSH_KIND.LESSON_30M;
   return {
     tokens,
-    notification: { title: copy.title, body: copy.body },
-    data: { kind, organizationId: text(organizationId), lessonId: text(lessonId), open: kind === PUSH_KIND.LESSON_RATING ? "rating" : kind === PUSH_KIND.LESSON_30M ? "condition" : "home", ...(kind === PUSH_KIND.LESSON_RATING ? { clientId: text(clientId) } : {}) },
+    notification: { title: copy.title, body },
+    data: { kind: copy.dataKind || kind, organizationId: text(organizationId), lessonId: text(lessonId), open: kind === PUSH_KIND.LESSON_RATING ? "rating" : reminder ? "condition" : "home", ...(kind === PUSH_KIND.LESSON_RATING ? { clientId: text(clientId) } : {}) },
     android: { priority: "high", notification: { channelId: ANDROID_CHANNEL } },
     apns: { payload: { aps: { sound: "default" } } },
   };
@@ -233,7 +261,7 @@ async function sendOne(firestore, messaging, input) {
   const device = await firestore.collection("memberPush").doc(userId).get();
   reads += 1;
   const data = device.exists ? device.data() : null;
-  if (!prefsOf(data)[kind]) return { result: "skipped", reads };
+  if (!prefsOf(data)[PUSH_COPY[kind]?.pref || kind]) return { result: "skipped", reads };
   const tokens = tokensOf(data);
   if (tokens.length === 0) return { result: "skipped", reads };
 
@@ -275,7 +303,7 @@ async function sendOne(firestore, messaging, input) {
   let response;
   try {
     response = await messaging.sendEachForMulticast(messageFor({
-      kind, organizationId, lessonId, clientId, tokens: tokens.map((item) => item.token),
+      kind, organizationId, lessonId, clientId, tokens: tokens.map((item) => item.token), startsAt: lesson.startsAt,
     }));
   } catch (error) {
     const errorCode = text(error?.code) || "unknown";

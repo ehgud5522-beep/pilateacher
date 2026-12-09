@@ -127,7 +127,7 @@ export function LessonSheet({ lesson, place, offline = false, api, conditionApi 
         <p className="num" style={{ fontSize: TYPE.body }}>{whenLabel(lesson?.startsAt)}</p>
         {tags.length ? <p className="muted" style={{ fontSize: TYPE.caption }}>{tags.join(" · ")}</p> : null}
 
-        {/* 수업 전 몸 상태 (2026-11-28 대표) -- 취소보다 위. 수업 30분 전 알림을 누르면 이 칸이 열린다. */}
+        {/* 수업 전 몸 상태 (2026-11-28 대표) -- 취소보다 위. 수업 전 알림을 누르면 이 칸이 열린다. */}
         {phase !== "done" ? <ConditionBox lessonId={lessonId} place={place} api={conditionApi} offline={offline} onSent={close} /> : null}
 
         {phase === "loading" ? <div className="mt"><Spinner label="취소 가능 여부를 확인하는 중" /></div> : null}

@@ -1,7 +1,8 @@
 /**
  * 수업 알림 (2026-11-07 대표, 지시서 2차 기본 기능). 회원 앱에서만 받는다.
  *
- * 두 가지를 따로 켜고 끈다: 수업 종료 10분 뒤(평가) · 수업 30분 전(수업 리마인드).
+ * 두 가지를 따로 켜고 끈다: 수업 종료 10분 뒤(평가) · 수업 하루 전과 3시간 전(수업 리마인드, 2026-12-09 -- 전에는 30분 전).
+ * 리마인드의 kind 이름은 lesson30m 그대로다 -- 저장된 설정 · 알림을 눌렀을 때의 길이 그 이름에 걸려 있다.
  * 보내는 것은 서버다 (functions/src/member-push.js). 이 파일은 기기 쪽 셋만 한다:
  *   1. 알림 권한을 묻고, 기기 토큰을 받아 서버 통로(memberPushSettings)로 넘긴다
  *   2. 알림 설정 두 개를 읽고 쓴다 (같은 통로)
@@ -24,7 +25,7 @@ export const PUSH_ROWS = Object.freeze([
   /* 이 한 줄이 평가 전체를 켜고 끈다 (2026-11-15 대표: "귀찮아하는 사람이 있을 수 있으니 끄는 버튼") --
      끄면 알림도, 홈의 평가 카드도 멈춘다. */
   Object.freeze({ kind: PUSH_KIND.LESSON_RATING, title: "수업 후 평가", label: "수업 끝나고 한 번 묻기 · 끄면 알림과 홈의 평가 카드가 모두 멈춰요" }),
-  Object.freeze({ kind: PUSH_KIND.LESSON_30M, title: "수업 30분 전", label: "수업 리마인드" }),
+  Object.freeze({ kind: PUSH_KIND.LESSON_30M, title: "수업 리마인드", label: "수업 하루 전 · 3시간 전, 두 번 알려 드려요" }),
 ]);
 
 /** 안드로이드 알림 채널. 서버가 같은 id 로 보낸다 (member-push.js ANDROID_CHANNEL). */
@@ -99,7 +100,7 @@ export function tapTarget(_notification) {
 }
 
 /**
- * 수업 30분 전 알림을 누르면 그 수업 상세(몸 상태 칸)를 연다 (2026-11-28). 옛 알림(open: home)은 null.
+ * 수업 전 알림(하루 전 · 3시간 전)을 누르면 그 수업 상세(몸 상태 칸)를 연다 (2026-11-28). 옛 알림(open: home)은 null.
  * @returns {{ organizationId: string, lessonId: string } | null}
  */
 export function conditionTarget(notification) {

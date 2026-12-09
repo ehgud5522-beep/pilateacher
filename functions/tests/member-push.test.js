@@ -83,7 +83,7 @@ function fakeMessaging({ fail = {} } = {}) {
 }
 
 const lesson = (overrides = {}) => ({
-  status: "scheduled", clientIds: ["c1"], startsAt: new Date(NOW + 30 * MIN - 2 * MIN), ...overrides,
+  status: "scheduled", clientIds: ["c1"], startsAt: new Date(NOW + 3 * HOUR - 2 * MIN), ...overrides,
 });
 
 function world({ lessons = {}, mode = "all", userIds = [], prefs = null, tokens = { t1: "tok-1" }, sweptUntil = NOW - 5 * MIN } = {}) {
@@ -111,8 +111,8 @@ test("칸은 지난번 끝에서 지금까지 — 이어 붙어 겹침도 빈틈
   const second = sweepWindow({ now: NOW + 5 * MIN, sweptUntil: first.to });
   assert.equal(second.from, first.to);
   // 경계의 수업은 정확히 한 칸에만 든다.
-  const edge = first.to + 30 * MIN;
-  assert.deepEqual(dueKinds(edge, first), [PUSH_KIND.LESSON_30M]);
+  const edge = first.to + 3 * HOUR;
+  assert.deepEqual(dueKinds(edge, first), [PUSH_KIND.LESSON_3H]);
   assert.deepEqual(dueKinds(edge, second), []);
 });
 
@@ -121,32 +121,47 @@ test("오래 멈췄다 깨어나면 15분까지만 거슬러 간다 · 처음이
   assert.equal(sweepWindow({ now: NOW, sweptUntil: null }).from, NOW - MAX_CATCH_UP);
 });
 
-test("30시간 · 30분 칸 — 이미 시작한 수업은 아무것도 받지 않는다", () => {
+test("24시간 · 3시간 칸 (2026-12-09 대표) — 30분 전은 없다 · 이미 시작한 수업은 아무것도 받지 않는다", () => {
   const window = { from: NOW - 5 * MIN, to: NOW };
+  assert.deepEqual(dueKinds(NOW + 24 * HOUR - MIN, window), [PUSH_KIND.LESSON_24H]);
+  assert.deepEqual(dueKinds(NOW + 3 * HOUR - MIN, window), [PUSH_KIND.LESSON_3H]);
+  assert.deepEqual(dueKinds(NOW + 30 * MIN - MIN, window), [], "30분 전 알림은 없앴다");
   assert.deepEqual(dueKinds(NOW + 30 * HOUR - MIN, window), []);
-  assert.deepEqual(dueKinds(NOW + 30 * MIN - MIN, window), [PUSH_KIND.LESSON_30M]);
   assert.deepEqual(dueKinds(NOW + 2 * HOUR, window), []);
   assert.deepEqual(dueKinds(NOW - MIN, window), []);
 });
 
 /* ── 보내기 ──────────────────────────────────────────────────────────── */
 
-test("30분 전 한 통 · 문구는 대표 확정 그대로 · 이름 없음 · 기록이 남는다", async () => {
+test("3시간 전 한 통 · 수업 시각만 · 이름 없음 · 기록이 남는다", async () => {
   const firestore = world({ lessons: { L1: lesson() } });
   const messaging = fakeMessaging();
   const tally = await run(firestore, messaging);
   assert.equal(tally.sent, 1);
   const [message] = messaging.sent;
-  assert.equal(message.notification.title, "수업 30분 전");
-  /* 2026-11-28 대표: 몸 상태를 미리 전하도록 문구를 바꿨다. 누르면 그 수업 상세(몸 상태 칸)가 열린다. */
-  assert.equal(message.notification.body, "30분 뒤 수업이에요. 오늘 몸 상태를 강사에게 미리 전해 주세요.");
+  assert.equal(message.notification.title, "오늘 수업 3시간 전");
+  /* 11/7 12:00 KST 에서 2시간 58분 뒤. 몸 상태를 미리 전하도록 (2026-11-28 대표). */
+  assert.equal(message.notification.body, "오늘 오후 2:58 수업이에요. 오늘 몸 상태를 강사에게 미리 전해 주세요.");
   assert.equal(message.data.open, "condition");
+  /* 깔린 회원 앱(1.1.11)은 이 표시를 보고 그 수업 상세를 연다 -- 그래서 이름을 바꾸지 않는다. */
+  assert.equal(message.data.kind, "lesson30m");
   assert.deepEqual(message.tokens, ["tok-1"]);
   assert.deepEqual(Object.keys(message.data).sort(), ["kind", "lessonId", "open", "organizationId"]);
-  const record = firestore.store.get(`notificationSends/${sendKey("L1", "c1", PUSH_KIND.LESSON_30M)}`);
+  const record = firestore.store.get(`notificationSends/${sendKey("L1", "c1", PUSH_KIND.LESSON_3H)}`);
   assert.equal(record.status, "sent");
   assert.equal(record.successCount, 1);
   assert.equal(JSON.stringify(record).includes("tok-1"), false, "기록에 토큰 값이 없다");
+});
+
+test("24시간 전 한 통 -- 하루 전 같은 시각 · 같은 수업에 3시간 전과 따로 기록", async () => {
+  const firestore = world({ lessons: { L1: lesson({ startsAt: new Date(NOW + 24 * HOUR - 2 * MIN) }) } });
+  const messaging = fakeMessaging();
+  await run(firestore, messaging);
+  assert.equal(messaging.sent.length, 1);
+  assert.equal(messaging.sent[0].notification.title, "내일 수업이 있어요");
+  assert.equal(messaging.sent[0].notification.body, "내일 오전 11:58 수업이에요. 일정을 한 번 확인해 주세요.");
+  assert.equal(messaging.sent[0].data.kind, "lesson30m");
+  assert.equal(firestore.store.get(`notificationSends/${sendKey("L1", "c1", PUSH_KIND.LESSON_24H)}`).status, "sent");
 });
 
 test("30시간 전 문구", async () => {
@@ -193,22 +208,26 @@ test("보내기 직전에 다시 본다 — 그사이 취소됐거나 시각이 
     const ref = original(name);
     if (name !== "memberPush") return ref;
     return { ...ref, doc: (id) => { const doc = ref.doc(id); return { ...doc, get: async () => {
-      firestore.store.set("organizations/org/lessons/L1", lesson({ startsAt: new Date(NOW + 3 * HOUR) }));
+      firestore.store.set("organizations/org/lessons/L1", lesson({ startsAt: new Date(NOW + 5 * HOUR) }));
       return doc.get();
     } }; } };
   };
   const tally = await run(firestore, messaging);
   assert.equal(messaging.sent.length, 0);
   assert.equal(tally.skipped, 1);
-  assert.equal(firestore.store.has(`notificationSends/${sendKey("L1", "c1", PUSH_KIND.LESSON_30M)}`), false,
+  assert.equal(firestore.store.has(`notificationSends/${sendKey("L1", "c1", PUSH_KIND.LESSON_3H)}`), false,
     "기록을 남기지 않는다 -- 새 시각이 칸에 들어오면 그때 보낸다");
 });
 
-test("회원이 끈 알림은 보내지 않는다 (종류별)", async () => {
+test("회원이 끈 알림은 보내지 않는다 (종류별) -- 수업 리마인드 스위치 하나가 24시간 · 3시간 둘 다", async () => {
   const firestore = world({ lessons: { L1: lesson() }, prefs: { lesson30m: false } });
   const messaging = fakeMessaging();
   await run(firestore, messaging);
   assert.equal(messaging.sent.length, 0);
+  const dayBefore = world({ lessons: { L1: lesson({ startsAt: new Date(NOW + 24 * HOUR - 2 * MIN) }) }, prefs: { lesson30m: false } });
+  const messaging3 = fakeMessaging();
+  await run(dayBefore, messaging3);
+  assert.equal(messaging3.sent.length, 0);
   const on30h = world({ lessons: { L1: lesson({ startsAt: new Date(NOW + 30 * HOUR - MIN) }) }, prefs: { lesson30m: false } });
   const messaging2 = fakeMessaging();
   await run(on30h, messaging2);
@@ -236,7 +255,7 @@ test("실패는 원본 코드로 남기고, 죽은 토큰은 지운다", async (
   const firestore = world({ lessons: { L1: lesson() }, tokens: { t1: "tok-1", t9: "tok-dead" } });
   const messaging = fakeMessaging({ fail: { "tok-dead": "messaging/registration-token-not-registered" } });
   await run(firestore, messaging);
-  const record = firestore.store.get(`notificationSends/${sendKey("L1", "c1", PUSH_KIND.LESSON_30M)}`);
+  const record = firestore.store.get(`notificationSends/${sendKey("L1", "c1", PUSH_KIND.LESSON_3H)}`);
   assert.equal(record.status, "sent");
   assert.deepEqual(record.errorCodes, ["messaging/registration-token-not-registered"]);
   assert.equal(record.removedTokens, 1);
@@ -244,8 +263,12 @@ test("실패는 원본 코드로 남기고, 죽은 토큰은 지운다", async (
 });
 
 test("문구 · 메시지에 회원 이름이 들어갈 자리가 없다", () => {
-  for (const copy of Object.values(PUSH_COPY)) assert.doesNotMatch(`${copy.title}${copy.body}`, /님|\{|\$/);
-  const message = messageFor({ kind: PUSH_KIND.LESSON_30M, organizationId: "org", lessonId: "L1", tokens: ["x"] });
+  for (const copy of Object.values(PUSH_COPY)) {
+    const body = typeof copy.body === "function" ? copy.body("오후 2:00") : copy.body;
+    assert.doesNotMatch(`${copy.title}${body}`, /님|\{|\$/);
+  }
+  const message = messageFor({ kind: PUSH_KIND.LESSON_3H, organizationId: "org", lessonId: "L1", tokens: ["x"] });
+  assert.match(message.notification.body, /^오늘 예정된 수업이에요/, "시각을 모르면 '예정된'");
   assert.deepEqual(Object.keys(message.data).sort(), ["kind", "lessonId", "open", "organizationId"]);
 });
 

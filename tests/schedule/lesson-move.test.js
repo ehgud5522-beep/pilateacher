@@ -155,4 +155,5 @@ test("끌기 확인창: 회원 수업은 [복사하기] 도 -- 복사는 새 수
   assert.match(copy, /planLessonCopy\(/);
   assert.match(copy, /saveSchedule\(plan\.lesson, null\)/);
   assert.doesNotMatch(copy, /deleteSchedule|fbMoveScheduledLesson/);
+  assert.match(copy, /FC_MANAGER_MEMBER_ID/, "FC매니저 수업은 복사로 만들지 않는다(월 횟수 확인은 등록 화면에만)");
 });

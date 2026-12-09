@@ -4868,7 +4868,8 @@ function WeekGrid({ days, byDate, nameOf, memberOf, briefingOf, cursor, onOpen, 
 function LessonMoveConfirm({ ask, nameOf, onCancel, onConfirm, onCopy = null }) {
   const [busy, setBusy] = useState(false);
   /* 회원 수업만 복사할 수 있다 -- 내 일정 · 회원 없는 수업은 옮기기만 (repeat-lesson.js planLessonCopy). */
-  const copyable = Boolean(onCopy) && !isPersonalEvt(ask.lesson) && attendeesOf(ask.lesson).some((a) => a.status !== "cancel" && a.memberId);
+  const copyable = Boolean(onCopy) && !isPersonalEvt(ask.lesson) && attendeesOf(ask.lesson).some((a) => a.status !== "cancel" && a.memberId)
+    && !attendeesOf(ask.lesson).some((a) => a.memberId === FC_MANAGER_MEMBER_ID);
   useBackClose(true, () => { if (!busy) onCancel(); });
   const lesson = ask.lesson;
   const names = attendeesOf(lesson).filter((a) => a.status !== "cancel").map((a) => nameOf(a.memberId)).filter(Boolean);
@@ -40379,6 +40380,8 @@ export default function App() {
       return { ok: false, msg };
     };
     if (!prev || prev.deletedAt) return fail(MOVE_BLOCK.GONE, MOVE_COPY[MOVE_BLOCK.GONE]);
+    /* FC매니저 수업은 달마다 횟수가 정해져 있다 -- 그 확인은 등록 화면에만 있어 복사로는 만들지 않는다. */
+    if (attendeesOf(prev).some((a) => a.memberId === FC_MANAGER_MEMBER_ID)) return fail("fc_manager", "FC매니저 수업은 복사할 수 없어요. 수업 등록에서 만들어 주세요.");
     const spot = moveTargetState({ lesson: prev, schedule: current.schedule, date: target.date, start: target.start });
     if (!spot.ok && spot.reason !== MOVE_BLOCK.SAME_MEMBER) return fail(spot.reason, MOVE_COPY[spot.reason] || MOVE_COPY[MOVE_BLOCK.GONE]);
     const plan = planLessonCopy({ lesson: prev, schedule: current.schedule, newId: uid(), date: target.date, start: target.start,

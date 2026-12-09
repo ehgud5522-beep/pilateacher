@@ -5,6 +5,26 @@
 - 확인: test:node 4278 · test:member 330 · test:android-release 11 · screen-smoke 519 · build · cap sync · validate_release_source.py · gradlew assembleDebug 통과.
 - 서버(moveScheduledLesson · sendMemberLessonReminders)는 이미 배포됨 -- 앱이 나가면 바로 서버 검증 길로 옮긴다.
 - 스토어 업로드는 대표 지시 때만.
+## 2026-12-09 — 시간표 끌기: 변경 또는 복사 (PR 대기, 웹 · 다음 앱 버전)
+
+- 대표: "수업 변경 or 복사하기로 되야함, 변경만 되는 걸로 말고".
+- 끌어 놓으면 확인창이 [취소] [복사하기] [변경하기] (회원 수업만. 내 일정은 예전처럼 변경만).
+- 복사는 다음 주 복사와 같은 판정 `planLessonCopy` (repeat-lesson.js, planNextWeekLesson 이 이것을 부른다) + 같은 저장 길 `saveSchedule(새 수업, null)`.
+  원본 그대로 · 새 수업은 예약 상태 · 메모 · 출석 · 차감 없이. 같은 회원이 새 자리에 있으면(원본 포함) · 잔여 0 · 그 날 회원권 못 쓰면 막는다.
+- 복사는 새 수업 등록이라 서버 옮기기 함수(moveScheduledLesson)를 거치지 않는다 -- 등록 화면과 같은 길.
+- 앱 1.2.02 (release/1-2-02) 에 합쳐 넣음.
+
+## 2026-12-09 — 웹은 창을 닫으면 로그아웃 (PR 대기, 웹만)
+
+- 대표: "계속 로그인되어 있어서 다른 직원들이 보는 경우가 많음 · 모바일은 개인이 쓰니까 문제없는데 웹페이지에서".
+- src/lib/firebase.js: 웹은 browserSessionPersistence (탭 · 창을 닫으면 끝, 새로고침은 유지). 폰 앱은 그대로 browserLocalPersistence.
+  처음 열 때 localStorage 에 남은 예전 로그인(firebase:authUser:…)을 지운다 -- 배포 뒤 첫 접속에서 모두 한 번 로그인해야 한다.
+- 한계: 크롬 "이전 탭 복원" 으로 다시 열면 sessionStorage 가 돌아와 로그인이 남을 수 있다. 새 탭으로 열면 다시 로그인.
+## 2026-12-09 — 회원권 상품 추가: 서비스 수업료 기준 한 줄 (PR 대기, 웹만)
+
+- 대표: "재등록 이벤트 수강권 설정하고 서비스 1회 수업료 나간다는 표시가 없음". 상품 추가 화면에서 급여 카테고리를 고르면 그 아래에
+  서비스 수업료 기준을 보인다 (src/features/membership/product-service-rule.js, 발급 화면과 같은 규칙 paidServiceSessionsFor).
+  재등록(이벤트) → "첫 1회만 수업료 1만원", 20 · 30 · 40 · 50회 일반 → 기준표대로. 저장 값 · 급여 계산은 바뀌지 않는다.
 
 ## 2026-12-09 — 끌어 옮기기 v1.1: 서버 검증 · 변경 알림 (PR #395 에 추가, 대표 승인 전 병합 · 배포 금지)
 

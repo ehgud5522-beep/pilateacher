@@ -14,7 +14,7 @@ import { initializeApp } from "firebase/app";
 import { Capacitor } from "@capacitor/core";
 import { FirebaseAuthentication } from "@capacitor-firebase/authentication";
 import {
-  initializeAuth, browserLocalPersistence, browserPopupRedirectResolver,
+  initializeAuth, browserLocalPersistence, browserSessionPersistence, browserPopupRedirectResolver,
   onAuthStateChanged, signOut,
   GoogleAuthProvider, OAuthProvider, signInWithPopup,
   EmailAuthProvider, createUserWithEmailAndPassword, signInWithEmailAndPassword,
@@ -54,6 +54,19 @@ let authReadyPromise = Promise.resolve(false);
    reloads the web view, which must never happen while the teacher is looking
    at the Apple authorization sheet. */
 let authRequestsInFlight = 0;
+/** localStorage 에 남은 Firebase 로그인(firebase:authUser:…)을 지운다. 지운 개수. */
+export function clearStoredWebLogins(storage) {
+  try {
+    if (!storage) return 0;
+    const keys = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const key = storage.key(i);
+      if (typeof key === "string" && key.startsWith("firebase:authUser:")) keys.push(key);
+    }
+    keys.forEach((key) => storage.removeItem(key));
+    return keys.length;
+  } catch (_error) { return 0; }
+}
 const authInitLog = (stage, details = {}) => recordAuthInitEvent(stage, {
   feature: AUTH_FEATURES.INITIALIZATION, provider: "firebase", ...details,
 });
@@ -70,9 +83,14 @@ if (fbReady) {
      reports: 45 seconds of silence, no HTTP request and no Firebase code.
      Native sign-in comes from the Capacitor plugin, so neither is needed here,
      and localStorage is the store this device measured as working. */
-  auth = initializeAuth(app, { persistence: browserLocalPersistence });
+  /* 웹(PC)은 창을 닫으면 로그아웃 (2026-12-09 대표: "계속 로그인되어 있어서 다른 직원들이 보는 경우가 많음").
+     sessionStorage 는 그 탭이 살아 있는 동안만 -- 새로고침은 그대로, 탭 · 창을 닫으면 끝난다.
+     폰 앱은 개인 기기라 그대로 둔다. 예전에 localStorage 에 남은 로그인은 지운다 -- 남겨 두면 토큰이 기기에 계속 있다. */
+  const webSession = !Capacitor.isNativePlatform();
+  if (webSession) clearStoredWebLogins(globalThis.localStorage);
+  auth = initializeAuth(app, { persistence: webSession ? browserSessionPersistence : browserLocalPersistence });
   authInitLog(AUTH_STAGES.AUTH_INSTANCE_CREATED);
-  authInitLog(AUTH_STAGES.PERSISTENCE_CONFIGURED, { message: "browserLocalPersistence" });
+  authInitLog(AUTH_STAGES.PERSISTENCE_CONFIGURED, { message: webSession ? "browserSessionPersistence" : "browserLocalPersistence" });
   setAuthInstance(auth);
   attachAuthFetchBridge();
   authReadyPromise = measureAuthInitialization(auth, {

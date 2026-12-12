@@ -23,6 +23,7 @@
    내주는지 다시 재 보고 바꾼다. */
 import { doc, getDoc } from "firebase/firestore/lite";
 import { MEMBER_NOTICE_DOC_ID } from "../../functions/shared/member-notice.mjs";
+import { WEIGHFREE_PROMO_DOC_ID } from "../../functions/shared/weighfree-promo.mjs";
 
 const text = (value) => String(value ?? "").trim();
 
@@ -86,5 +87,16 @@ export async function readMemberNotice(db, organizationId) {
   const organization = text(organizationId);
   if (!db || !organization) return null;
   const snapshot = await getDoc(doc(db, "organizations", organization, "memberNotices", MEMBER_NOTICE_DOC_ID));
+  return snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null;
+}
+
+/**
+ * 웨이프리 설치 홍보 설정 (2026-12-12 지시서 v1.3). 센터마다 문서 하나 -- 공지 팝업과 같은 칸.
+ * 없으면 null(= 꺼짐). 못 읽어도 화면은 그대로 -- 부르는 쪽이 진단에 남기고 꺼진 것으로 본다.
+ */
+export async function readWeighFreePromo(db, organizationId) {
+  const organization = text(organizationId);
+  if (!db || !organization) return null;
+  const snapshot = await getDoc(doc(db, "organizations", organization, "memberNotices", WEIGHFREE_PROMO_DOC_ID));
   return snapshot.exists() ? { id: snapshot.id, ...snapshot.data() } : null;
 }

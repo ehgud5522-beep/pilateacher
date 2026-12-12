@@ -157,3 +157,19 @@ test("끌기 확인창: 회원 수업은 [복사하기] 도 -- 복사는 새 수
   assert.doesNotMatch(copy, /deleteSchedule|fbMoveScheduledLesson/);
   assert.match(copy, /FC_MANAGER_MEMBER_ID/, "FC매니저 수업은 복사로 만들지 않는다(월 횟수 확인은 등록 화면에만)");
 });
+
+test("끌어 복사의 잔여는 센터 명부에서 -- 회원권 두 장이면 합쳐서, 기기 목록 0 으로 막지 않는다 (2026-12-12 양산 제보)", async () => {
+  const { planLessonCopy } = await import("../../src/features/schedule/repeat-lesson.js");
+  /* 명부의 잔여(orgRemaining)는 쓸 수 있는 회원권을 모두 더한 값 -- 앞 회원권 0 + 다음 회원권 8 = 8. */
+  const roster = new Map([["m1", { id: "m1", orgRemaining: 8, regular: 0, service: 0 }]]);
+  const device = new Map([["m1", { id: "m1" }]]);
+  const left = (m) => (Number(m?.orgRemaining) || 0) + (Number(m?.regular) || 0) + (Number(m?.service) || 0);
+  const base = { lesson: lesson(), schedule: [lesson()], newId: "N1", date: "2026-12-17", start: "08:30" };
+  assert.equal(planLessonCopy({ ...base, remainingOf: (id) => left(device.get(id)) }).block, "no_remaining", "예전: 기기 목록이라 0");
+  assert.equal(planLessonCopy({ ...base, remainingOf: (id) => left(roster.get(id) || device.get(id)) }).block, null, "이제: 명부");
+  const app = readFileSync(new URL("../../src/App.jsx", import.meta.url), "utf8");
+  const copy = app.slice(app.indexOf("const copySchedule = "), app.indexOf("const moveSchedule = "));
+  assert.match(copy, /const memberForCopy = \(id\) => \(organizationRoster \? rosterMembersRef\.current\.find/);
+  assert.match(copy, /remainingOf: \(id\) => left\(memberForCopy\(id\)\)/);
+  assert.doesNotMatch(copy, /left\(current\.members/);
+});

@@ -40390,10 +40390,16 @@ export default function App() {
     if (attendeesOf(prev).some((a) => a.memberId === FC_MANAGER_MEMBER_ID)) return fail("fc_manager", "FC매니저 수업은 복사할 수 없어요. 수업 등록에서 만들어 주세요.");
     const spot = moveTargetState({ lesson: prev, schedule: current.schedule, date: target.date, start: target.start });
     if (!spot.ok && spot.reason !== MOVE_BLOCK.SAME_MEMBER) return fail(spot.reason, MOVE_COPY[spot.reason] || MOVE_COPY[MOVE_BLOCK.GONE]);
+    /* 잔여는 센터 명부(rosterMembers)에서 읽는다 (2026-12-12 양산 팀장 제보: "폰에서 복사하면 잔여가 없어 복사할 수 없어요,
+       횟수 많이 남았고 노트북 수업 등록은 됨"). 기기 목록(db.members)에는 센터 회원권 잔여(orgRemaining)가 없어 0 으로 읽혔다.
+       명부의 잔여는 쓸 수 있는 회원권을 모두 더한 것이라 앞 회원권이 다 떨어져도 다음 회원권으로 이어진다
+       -- 실제 차감도 만료가 이른 것부터 다음 회원권으로 넘어간다(pickPassForClient). */
+    const memberForCopy = (id) => (organizationRoster ? rosterMembersRef.current.find((m) => m.id === id) : null)
+      || current.members.find((m) => m.id === id);
     const plan = planLessonCopy({ lesson: prev, schedule: current.schedule, newId: uid(), date: target.date, start: target.start,
-      remainingOf: (id) => left(current.members.find((m) => m.id === id)) });
+      remainingOf: (id) => left(memberForCopy(id)) });
     if (plan.block === REPEAT_BLOCK.NO_REMAINING) {
-      const names = plan.blockedMemberIds.map((id) => current.members.find((m) => m.id === id)?.name || "회원").join(", ");
+      const names = plan.blockedMemberIds.map((id) => memberForCopy(id)?.name || "회원").join(", ");
       return fail(plan.block, `${names}님 잔여 횟수가 없어 복사할 수 없어요. (코드 copy_${plan.block})`);
     }
     if (plan.block === REPEAT_BLOCK.ALREADY_BOOKED || plan.sameMemberClashes?.length) return fail("same_member", "그 시간에 같은 회원 수업이 이미 있어 복사할 수 없어요.");

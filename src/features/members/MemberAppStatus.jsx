@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { APP_STATUS, APP_STATUS_COPY, countByStatus, memberAppGroups, memberAppRows, shortSeen } from './member-app-status.js';
 import './member-app-status.css';
+import { nameMatchesSearch } from './name-search.js';
 
 /* 더보기 › 보니따 앱 설치 현황 (대표 · 총괄). 명부와 서버의 앱 사용 기록을 잇는다 (member-app-status.js).
    명부를 못 읽으면 아무것도 지어내지 않고 말한다. 서버만 못 읽으면 "연결 여부" 까지는 명부로 보여 준다. */
@@ -34,7 +35,7 @@ export default function MemberAppStatus({ organizationId, loadClients, loadLocat
   const rows = useMemo(() => memberAppRows(clients, usageError ? [] : usage), [clients, usage, usageError]);
   const scoped = rows.filter((row) => !place || row.locationId === place);
   const counts = countByStatus(scoped);
-  const shown = scoped.filter((row) => (filter === 'all' || row.status === filter) && (!query.trim() || row.name.includes(query.trim())));
+  const shown = scoped.filter((row) => (filter === 'all' || row.status === filter) && (!query.trim() || nameMatchesSearch(row.name, query)));
   const placeName = (id) => locations.find((item) => item.id === id)?.name || '';
   const groups = memberAppGroups(shown, { locations, instructors });
   const row = (item, withPlace) => <li key={item.id}>

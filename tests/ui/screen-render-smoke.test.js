@@ -219,6 +219,7 @@ test("all primary tabs and detail surfaces render without a ReferenceError", asy
   const { createAppScreenSmokeCases } = await screenModule();
   const cases = createAppScreenSmokeCases();
   assert.deepEqual(cases.map((item) => item.name), [
+    "일정 탭 · 처음 불러오는 중",
     "일정 탭",
     "일정 탭 · 하루 11건 혼합",
     "일정 탭 · 소속 · 확정 전",
@@ -393,9 +394,11 @@ test("all primary tabs and detail surfaces render without a ReferenceError", asy
     "회원 목록 · 소속 강사 · 명부 조회 실패",
     "회원 목록 · 소속 강사 · 명부 조회 실패 · 네트워크",
     "회원 목록 · 강사 · 비어 있음",
+    "회원 목록 · 소속 강사 · 처음 불러오는 중",
     "회원권 발급",
     "회원권 발급 · 같은 이름 여러 회차",
     "회원권 발급 · 같은 이름 여러 회차 · 펼침",
+  "회원권 발급 · 바로 적기",
     "회원권 발급 · 상품 검색",
     "회원권 발급 · 상품 관리",
     /* 복합결제 (2026-10-27). 금액 칸 넷 · 결제 합계 · 잔금이 한 화면에 선다. */
@@ -522,6 +525,7 @@ test("all primary tabs and detail surfaces render without a ReferenceError", asy
     "급여 집계 · 정산 모드 · 강사 줄",
     "급여 집계 · 계좌 · PC",
     "급여 집계 · 두 지점 · 확정 보류",
+    "급여 집계 · 두 지점 · 명세서 지점별",
     "급여 집계 · 수업료 외 · PC",
     "급여 집계 · 수업료 외",
     "급여 집계 · 명세 · PC",
@@ -707,17 +711,10 @@ test("the payroll summary is the owner's, and says out loud what it did not coun
   for (const missing of ["바우처 조정", "노쇼"]) {
     assert.match(summary, new RegExp(missing), missing);
   }
-  // 숫자를 본 뒤에 읽는 단서는 이미 늦다. 안내가 합계보다 앞에 있어야 한다.
-  assert.ok(
-    summary.indexOf("별도 정산입니다") < summary.indexOf("수업료 합계"),
-    "안내가 합계보다 앞에 와야 한다",
-  );
+  // 합계 숫자는 뺐다 (2026-12-09 대표: "토탈은 중요하지 않음").
+  assert.doesNotMatch(summary, /수업료 합계/);
 
-  // 정산은 월이 끝난 뒤에 한다. 10월 3일에 열면 9월이 떠야 한다.
-  assert.match(summary, /2026년 9월/);
-  assert.match(summary, /₩665,000/);
-  // 정산은 횟수로 맞춘다 (2026-10-27 대표). "건" 은 무엇의 건인지 말하지 않는다.
-  assert.match(summary, /수업 25회 · 강사 2명/);
+  /* 합계(₩665,000 · 수업 25회 · 강사 2명) 줄은 뺐다 (2026-12-09). */
   assert.match(summary, /센터 전체 CSV/);
 
   /* 펼치기 전에는 아무 내역도 없다. */
@@ -819,7 +816,7 @@ test("the payroll summary is the owner's, and says out loud what it did not coun
   // 이름을 못 읽어도 금액은 보여준다. 이름 때문에 그날 정산을 못 하면 안 된다.
   const noNames = markupOf("급여 집계 · 이름 조회 실패");
   assert.match(noNames, /이름을 불러오지 못해 일부가 코드로 보입니다/);
-  assert.match(noNames, /₩665,000/);
+  assert.match(noNames, /₩[1-9][\d,]*/, "강사별 금액은 그대로");
 
   // 다른 센터의 급여를 볼 수 있는 상태는 잠근다.
   const locked = markupOf("급여 집계 · 소속 확인 실패");
@@ -1437,6 +1434,25 @@ test("상품 고르기는 종류 → 구분 → 상품, 단계마다 버튼 몇 
   assert.match(search, /10회 · 100만원/);
 });
 
+test("회원권은 상품 없이 횟수 · 금액을 바로 적어 발급한다 (2026-12-08 대표)", async (t) => {
+  const markupOf = await issueScreens(t);
+  const direct = markupOf("회원권 발급 · 바로 적기");
+  assert.match(direct, /data-product-step="direct"/);
+  assert.doesNotMatch(direct, /data-product-step="product"/, "상품 카드를 늘어놓지 않는다");
+  for (const kind of ["일반", "깍두기", "공동구매", "이벤트", "전환", "세션업"]) assert.match(direct, new RegExp(`>${kind}<`));
+  assert.match(direct, /등록된 상품에서 고르기/);
+  /* 이름은 구분 · 횟수 · 종류로 짓는다 -- 깍두기라는 단어가 서비스 수업료를 가른다. */
+  assert.match(direct, /data-issue-name[^>]*>1:1 신규 20회 깍두기</);
+  assert.match(direct, /data-service-guide[^>]*>깍두기 회원권은 등록 횟수별 서비스 기준이 적용되지 않아요/);
+  /* 계약 내용 한 카드: 수업 · 서비스 · 금액 · 만료일. */
+  assert.match(direct, /data-issue-terms/);
+  for (const term of ["sessions", "service", "price", "expires"]) assert.match(direct, new RegExp(`data-issue-term="${term}"`));
+  assert.match(direct, /1,300,000원 · 회당 65,000원/);
+  assert.match(direct, />오늘부터<[\s\S]*>3개월</);
+  /* 상품 목록을 펼친 화면에서는 바로 적기로 돌아가는 길이 있다. */
+  assert.match(markupOf("회원권 발급 · 같은 이름 여러 회차 · 펼침"), /횟수 · 금액 바로 적기/);
+});
+
 test("발급 화면의 [상품 관리]는 넘겨준 화면에만 선다", async (t) => {
   /* 대표·총괄만 (2026-10-27 대표 결정). 권한은 한 곳에서만 판단한다 --
      부르는 쪽이 넘겨주지 않으면 그려지지 않는다. */
@@ -1487,7 +1503,7 @@ test("payment method sits outside the fold and has no default", async (t) => {
   assert.match(blank, /현금/);
   assert.doesNotMatch(blank, /· 서비스 · 차수</, "접는 글자 버튼은 없다");
   assert.match(blank, /data-issue-service-round/);
-  assert.match(blank, />서비스 세션</, "서비스 칸이 처음부터 보인다");
+  assert.match(blank, /aria-label="서비스"/, "서비스 칸이 처음부터 보인다");
   /* 차수 입력 칸은 없앴다 (2026-11-28 대표: "차수 칸 빼 줘") -- 번호는 저절로, 차감은 만료일 순. */
   assert.doesNotMatch(blank, /<input[^>]*placeholder="1"/, "차수 입력 칸이 없다");
   assert.match(blank, /data-issue-round[^>]*>이 회원의 \d+번째 회원권으로 저장돼요\. 회원권이 여럿이면 만료일이 이른 것부터 차감돼요\./);
@@ -1821,7 +1837,7 @@ test("the issue form asks for the expiry from the contract", async (t) => {
   const markupOf = await issueScreens(t);
   const add = markupOf("회원권 발급 · 기준값과 다름");
   assert.match(add, /만료일/);
-  assert.match(add, /계약서에 적힌 날짜입니다/);
+  assert.match(add, /계약서에 적힌 날짜예요/);
   assert.match(add, /type="date"/);
 });
 
@@ -1895,7 +1911,7 @@ test("the member detail says how many sessions are left, and each pass in one li
   /* 1차 20 · 2차 30 다 씀, 3차 30+서비스 2 중 18 남음, 이관 기록 74 − 64 = 10 회. */
   assert.match(journey, /이번 회원권 · 3번째 등록/);
   assert.match(journey, /data-pass-remaining="[^"]*"><span[^>]*>18<\/span><span[^>]*>회 남음/, "남은 횟수가 크게");
-  assert.match(journey, /data-pass-cells="32"/, "40회 이하는 한 회 = 한 칸");
+  assert.doesNotMatch(journey, /data-pass-cells/, "칸 · 막대는 없다 -- 숫자만 (2026-12-06 대표)");
   assert.match(journey, /aria-label="32회 중 14회 사용, 18회 남음"/);
   assert.match(journey, /사용 14회/);
   assert.match(journey, /전체 32회/);
@@ -3998,24 +4014,18 @@ test("수업료 외: 확정된 매출 인센 · FC 수업료가 강사 급여와
   assert.doesNotMatch(markupOf("이달 예상 급여"), /data-pay-extras-section/, "없으면 칸도 없다");
 
   const pc = markupOf("급여 집계 · 수업료 외 · PC");
-  assert.match(pc, /data-summary-tile="payroll_gross"/);
-  assert.match(pc, /data-summary-tile="payroll_net"/);
-  /* 세금 3.3%: u1 865,000 → 28,540 · u2 200,000 → 6,600 · smoke-u9 160,000 → 5,280 = 40,420 → 실수령 1,184,580 */
-  assert.match(pc, /₩40,420/);
-  assert.match(pc, /₩1,184,580/);
+  /* 전 지점 합계 칸 · 합계 줄은 뺐다 (2026-12-09 대표: "토탈은 중요하지 않음"). */
+  assert.doesNotMatch(pc, /data-summary-tile="payroll_gross"|data-summary-tile="payroll_net"/);
+  assert.doesNotMatch(pc, /세전 ₩[\d,]+ · 세금 ₩[\d,]+ · 실수령 ₩/);
   assert.match(pc, /data-pay-close/);
-  assert.match(pc, /₩560,000/, "수업료 외 = u1 40만 + smoke-u9 16만");
-  assert.match(pc, /₩1,225,000/, "지급 합계 = 수업료 665,000 + 560,000");
   assert.match(pc, /확정 전 1/);
   assert.match(pc, /data-table-row="smoke-u9"/, "수업 없이 인센만 있어도 줄이 선다");
   assert.match(pc, /data-payroll-detail="u1"[\s\S]*data-pay-extras-section/);
   const phone = markupOf("급여 집계 · 수업료 외");
   assert.match(phone, /\+ 인센 ₩400,000/);
-  assert.match(phone, /data-payroll-payout/);
-  assert.match(phone, /₩1,065,000/);
-  assert.match(phone, /₩1,029,860/, "실수령 합계 = 1,065,000 − (28,540 + 6,600)");
-  /* 인센이 없는 달도 세금 3.3% 가 있어 세전 · 세금 · 실수령이 선다 (665,000 → 세금 21,940 → 643,060). */
-  assert.match(markupOf("급여 집계"), /실수령 합계[\s\S]*₩643,060/);
+  /* 폰 합계(세전 · 세금 · 실수령 합계)는 뺐다 (2026-12-09 대표: "토탈은 중요하지 않음"). */
+  assert.doesNotMatch(phone, /data-payroll-payout/);
+  assert.doesNotMatch(markupOf("급여 집계"), /실수령 합계/);
 });
 
 /* 2026-11-21 대표: "대표급만 급여 집계 최종에 추가 · 빼기", "급여는 15일에 나감, 세전 세후 금액 나눠서 강사가 한 번에" */
@@ -4043,7 +4053,6 @@ test("급여 명세: 조정 · 세전 → 세금 → 실수령 · 다음 달 15�
   assert.match(owner, /data-pay-adjust-editor/);
   assert.match(owner, /조정 · 대타 정산 차감/);
   assert.match(owner, /₩807,450/, "u1: 465,000 + 400,000 − 30,000 = 835,000 → 세금 27,550");
-  assert.match(owner, /₩1,007,450/, "실수령 합계: u2 는 공제 없음");
   assert.match(owner, /aria-pressed="true"[^>]*>3\.3%/);
   assert.match(owner, /공제 없음/);
   const closed = markupOf("급여 집계 · 확정됨");
@@ -4226,7 +4235,11 @@ test("급여 집계: 강사 계좌가 표와 상세에 (2026-12-02 대표)", asy
   const markupOf = await issueScreens(t);
   const pay = markupOf("급여 집계 · 계좌 · PC");
   assert.match(pay, /국민 123-4567-8901/, "표 · 상세에 계좌");
-  assert.match(pay, /data-pay-account-cell="none"/, "계좌 없는 강사는 계좌 없음");
+  /* 2026-12-08 대표 "깔끔하게 -- 이름만 주황, 행 색칠 · 내용 늘어놓기 없음, 내용은 눌렀을 때". u2 는 계좌 없이 특이사항만. */
+  assert.match(pay, /data-pay-account-cell="note"/);
+  assert.match(pay, /data-pay-name-flagged="true"/, "이름 주황");
+  assert.doesNotMatch(pay, /data-row-flagged|data-pay-note-badge|data-pay-note-summary|특이사항 있는 강사/);
+  assert.doesNotMatch(pay, /data-table-row="u2"[^]*?현금 지급[^]*?data-table-row/, "표 안에 내용을 늘어놓지 않는다");
   assert.match(pay, /data-pay-account="set"/);
   assert.match(pay, /data-pay-month-period/, "어느 달 급여인지 한 줄 더");
 });
@@ -4264,4 +4277,14 @@ test("긴 설명은 [자세히] 안에 접혀 있다 (2026-12-05 대표 \"글자
   assert.match(fcMine, /<details class="pt-more" data-more-info="true"><summary[^>]*>자세히/);
   assert.doesNotMatch(fcMine, /<details[^>]* open/, "처음엔 접혀 있다");
   assert.match(fcMine, /매출 인센과 따로 정산돼요/);
+});
+
+test("급여명세서 보내기는 지점별: 지점 칩 · 고른 지점 강사만 (2026-12-09 대표)", async () => {
+  const { createAppScreenSmokeCases } = await screenModule();
+  const html = renderToStaticMarkup(createAppScreenSmokeCases().find((item) => item.name === "급여 집계 · 두 지점 · 명세서 지점별").element);
+  assert.match(html, /data-payslip-bulk-branches/);
+  assert.equal((html.match(/data-payslip-bulk-branch="/g) || []).length, 2);
+  assert.match(html, /급여명세서 보낼 강사 1명/);
+  assert.match(html, /1명 한 번에 보내기/);
+  assert.doesNotMatch(html, /data-pay-check=/, "차단 없으면 정산 점검 카드는 숨김");
 });

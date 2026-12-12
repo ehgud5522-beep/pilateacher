@@ -6808,7 +6808,7 @@ describe("재등록 후보 -- 서버만 쓰고 지점 범위로 읽는다", () =
 });
 
 /* ── 회원 목표 · 주의사항 서버 사본 (설계 결정 2) ── 동의한 회원만, 강사 이상이 자기 이름 · 서버 시각으로. */
-describe("회원 목표 · 주의사항(careNotes) -- 동의한 회원만", () => {
+describe("회원 목표 · 주의사항(careNotes) -- 동의는 보지 않는다 (2026-12-08)", () => {
   const ref = (userId) => doc(dbFor(userId), "organizations", ORG_A, "clients", "client-member");
   const notes = (userId, extra = {}) => ({ careNotes: { goal: "허리 편하게", focus: ["왼쪽 무릎"], updatedAt: serverTimestamp(), updatedBy: userId, ...extra } });
   const consentWith = async (status) => testEnv.withSecurityRulesDisabled(async (context) => {
@@ -6818,9 +6818,11 @@ describe("회원 목표 · 주의사항(careNotes) -- 동의한 회원만", () =
     await consentWith("granted");
     await assertSucceeds(updateDoc(ref(users.instructor), notes(users.instructor)));
   });
-  test("동의 없음 · 직원 · 남의 이름 · 기기 시각 · 모르는 칸은 거부", async () => {
+  test("동의가 없거나 철회된 회원도 강사가 자기 이름으로 쓴다", async () => {
     await consentWith("revoked");
-    await assertFails(updateDoc(ref(users.instructor), notes(users.instructor)), "동의 없음");
+    await assertSucceeds(updateDoc(ref(users.instructor), notes(users.instructor)));
+  });
+  test("직원 · 남의 이름 · 기기 시각 · 모르는 칸은 거부", async () => {
     await consentWith("granted");
     await assertFails(updateDoc(ref(users.staff), notes(users.staff)), "직원");
     await assertFails(updateDoc(ref(users.instructor), notes(users.owner)), "남의 이름");
@@ -7226,6 +7228,10 @@ describe("강사 급여 명세 -- 대표급 조정 · 취소 기록 · 서버 �
     await assertFails(setDoc(accountRef(users.owner), account(users.owner, { accountNumber: "12 34" })), "숫자와 - 만");
     await assertFails(setDoc(accountRef(users.owner), account(users.owner, { memo: "x" })), "모르는 칸");
     await assertSucceeds(setDoc(accountRef(users.owner), account(users.owner, { bankName: "", accountNumber: "", holder: "" })), "비우기");
+    /* 특이사항 (2026-12-08, 예: 현금 지급) -- 계좌 없이도, 100자까지. */
+    await assertSucceeds(setDoc(accountRef(users.owner), account(users.owner, { bankName: "", accountNumber: "", holder: "", note: "현금 지급" })), "특이사항만");
+    await assertFails(setDoc(accountRef(users.owner), account(users.owner, { note: "가".repeat(101) })), "특이사항 100자");
+    await assertFails(setDoc(accountRef(users.owner), account(users.owner, { note: 1 })), "특이사항은 글자");
     await assertFails(deleteDoc(accountRef(users.owner)));
     await assertSucceeds(getDoc(accountRef(users.owner)));
     await assertFails(getDoc(accountRef(users.instructor)), "강사는 못 본다");

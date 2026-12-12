@@ -63,3 +63,36 @@ test("the screen wires the hint, the detach button (instructor only) and the two
   assert.match(source, /memberSidesOf\(pair, nameOf\)/);
   assert.match(source, /data-sales-member-sides/);
 });
+
+/* 2026-12-06 (다시): 강사가 [넣기] 로 앱 기록에서 가져온 줄은 [다른 회원이에요] 가 안 떠 줄이 그대로 남았다. */
+test("a line taken from an app record can be turned into a name-only line", async () => {
+  const { detachFromRecord } = await import("../../src/features/sales/sales-board.js");
+  const fromRecord = { id: "i1", side: "instructor", clientId: "c-daebang", memberLabel: "", recordId: "p1_issue", passId: "p1", ...line };
+  const fixed = detachFromRecord(fromRecord, "김민정");
+  assert.deepEqual([fixed.recordId, fixed.passId, fixed.clientId, fixed.memberLabel], ["", "", "", "김민정"]);
+  assert.equal(fixed.amount, 454545, "금액 · 날짜 · 구분은 그대로");
+  const office = { id: "o1", side: "office", clientId: "c-other", memberLabel: "", ...line };
+  assert.equal(pairSalesEntries([fixed, office], { nameOf }).pairs[0].code, PAIR.AGREED);
+});
+
+test("the office can take the instructor's member in one tap", async () => {
+  const { officeDraftWithInstructorMember } = await import("../../src/features/sales/sales-board.js");
+  const instructor = { id: "i1", side: "instructor", clientId: "c-daebang", memberLabel: "", recordId: "p1_issue", ...line };
+  const office = { id: "o1", side: "office", clientId: "c-other", memberLabel: "", ...line };
+  const before = pairSalesEntries([instructor, office], { nameOf }).pairs[0];
+  assert.equal(before.code, PAIR.DIFFERS);
+  const draft = officeDraftWithInstructorMember(before);
+  assert.equal(draft.id, "o1", "사무실 줄을 고친다");
+  assert.equal(draft.clientId, "c-daebang");
+  assert.equal(pairSalesEntries([instructor, draft], { nameOf }).pairs[0].code, PAIR.AGREED);
+  const nameOnly = officeDraftWithInstructorMember({ instructor: { ...instructor, clientId: "", memberLabel: "김민정" }, office });
+  assert.deepEqual([nameOnly.clientId, nameOnly.memberLabel], ["", "김민정"]);
+  assert.equal(officeDraftWithInstructorMember({ instructor, office: null }), null);
+});
+
+test("the screen wires the record detach (instructor only), the office take button and both sides' app records", async () => {
+  const source = await readFile(new URL("../../src/App.jsx", import.meta.url), "utf8");
+  assert.match(source, /nameOfInstructor === undefined \? <button[^>]*data-sales-detach-record/);
+  assert.match(source, /setDraft\(officeDraftWithInstructorMember\(pair\)\)/);
+  assert.match(source, /data-sales-evidence="instructor"/);
+});

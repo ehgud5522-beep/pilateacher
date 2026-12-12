@@ -7,6 +7,7 @@
  * 저장하면 급여 집계의 그 지점 명세 "간부 인센" 에 들어가고 3.3% 가 같이 잡힌다. 급여 확정된 달은 못 바꾼다 (규칙).
  */
 import { useEffect, useMemo, useState } from "react";
+import LoadingWorm from "../ui/LoadingWorm.jsx";
 import { EXECUTIVE_BONUS_MAX_ROWS, EXECUTIVE_TEAM_LEADS_MAX, achievementOf, executiveLinesOfBranch } from "../../../functions/shared/executive-pay.mjs";
 import { readExecutiveMonth, saveExecutiveMonth } from "../../data/repositories/executive-pay-repository.js";
 import { readPayMonth } from "../../data/repositories/pay-statement-repository.js";
@@ -171,7 +172,7 @@ export default function ExecutivePayAdmin({ organization, locationStore, instruc
     <p role="alert">{loadError}</p>
     <button type="button" className={inputClass} onClick={() => { setLoadError(""); setRetry((value) => value + 1); }}>다시 시도</button>
   </section>;
-  if (!directory || draft == null) return <p className="text-sm">간부 인센을 불러오는 중…</p>;
+  if (!directory || draft == null) return <p className="text-sm"><LoadingWorm />간부 인센을 불러오는 중…</p>;
 
   const locations = directory.locations.length ? directory.locations : [{ id: "all", name: "센터" }];
   const update = (locationId) => (branch) => {

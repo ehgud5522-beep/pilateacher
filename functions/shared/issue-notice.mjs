@@ -32,12 +32,17 @@ export function issueWatchPoints(pass) {
  */
 export function passIssuedNotice({ issuerName, instructorName, clientName, locationName = "", productName = "", pass }) {
   const watch = issueWatchPoints(pass);
-  const sessions = `${intOf(pass?.totalSessions)}회${intOf(pass?.serviceSessions) ? ` + 서비스 ${intOf(pass.serviceSessions)}회` : ""}`;
+  /* 바로 적기(2026-12-08)는 이름에 횟수가 이미 있다 ("1:1 신규 20회 깍두기") -- 두 번 쓰지 않는다. */
+  const countInName = ` ${text(productName)} `.includes(` ${intOf(pass?.totalSessions)}회 `);
+  const service = intOf(pass?.serviceSessions) ? `서비스 ${intOf(pass.serviceSessions)}회` : "";
+  const sessions = countInName
+    ? (service ? `+ ${service}` : "")
+    : `${intOf(pass?.totalSessions)}회${service ? ` + ${service}` : ""}`;
   const payment = PAYMENT_LABEL[text(pass?.paymentMethod)] || text(pass?.paymentMethod) || "결제수단 없음";
   const where = text(locationName) ? `${text(locationName)} · ` : "";
   return {
     title: watch.length ? `[FC 회원권 발급 · 확인] ${watch.join(" · ")}` : "[FC 회원권 발급]",
-    body: `${text(issuerName)} 님이 ${where}${text(clientName) || "회원"} 님께 ${text(productName) || "회원권"} ${sessions} · ${won(pass?.contractPrice)} (${payment}) 을 발급했어요 · 담당 ${text(instructorName) || "강사"}`,
+    body: `${text(issuerName)} 님이 ${where}${text(clientName) || "회원"} 님께 ${[text(productName) || "회원권", sessions].filter(Boolean).join(" ")} · ${won(pass?.contractPrice)} (${payment}) 을 발급했어요 · 담당 ${text(instructorName) || "강사"}`,
     watch,
   };
 }

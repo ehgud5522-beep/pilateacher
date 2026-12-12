@@ -109,3 +109,11 @@ test("the linter holds the floor rather than a reviewer", async () => {
   assert.match(config, /text-\\\\\[\(\[0-9\]\|1\[0-2\]\)/, "an arbitrary class up to 12px is an error");
   assert.match(config, /src\/features\/posture\/BodyViewSheet\.jsx/, "the disabled screen is excused, on the record");
 });
+
+test("text-xs is held at the 13px floor, not Tailwind's 12px", async () => {
+  /* 655 places still say text-xs. Until they move to text-caption, the name
+     itself has to sit on the floor -- otherwise most small text on the phone
+     is 12px. */
+  const tailwind = await read("tailwind.config.js");
+  assert.match(tailwind, /xs: \["var\(--t-caption\)"/);
+});

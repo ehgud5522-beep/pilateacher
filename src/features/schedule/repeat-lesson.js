@@ -45,16 +45,28 @@ export const REPEAT_BLOCK = Object.freeze({
  *   (등록 화면도 "겹쳐서 등록됩니다" 경고만 한다).
  */
 export function planNextWeekLesson({ lesson, schedule = [], newId, remainingOf = null }) {
+  return planLessonCopy({ lesson, schedule, newId, remainingOf, date: lesson?.date ? addDaysISO(lesson.date, 7) : "", start: lesson?.start });
+}
+
+const hhmm = (total) => `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+
+/**
+ * 같은 수업을 아무 날 · 시각으로 복사 (2026-12-09 대표: "시간표 끌기는 변경 or 복사"). 다음 주 복사와 같은 판정 · 같은 모양.
+ * 길이는 원래 수업 그대로. sameMemberClashes: 새 자리에서 같은 회원과 겹치는 수업(원본 포함) -- 끌어 복사는 이것을 막는다.
+ */
+export function planLessonCopy({ lesson, schedule = [], newId, remainingOf = null, date, start: startAt }) {
   const ids = attendeeIds(lesson);
-  const empty = { lesson: null, blockedMemberIds: [], clashes: [] };
-  if (!lesson || lesson.personal || !ids.length || !text(lesson.date) || !text(lesson.start)) {
+  const empty = { lesson: null, blockedMemberIds: [], clashes: [], sameMemberClashes: [] };
+  if (!lesson || lesson.personal || !ids.length || !text(lesson.date) || !text(lesson.start) || !text(date) || !text(startAt)) {
     return { ...empty, block: REPEAT_BLOCK.NOT_MEMBER_LESSON };
   }
-  const date = addDaysISO(lesson.date, 7);
-  const start = text(lesson.start);
-  const end = text(lesson.end) || start;
+  const start = text(startAt);
+  const srcStart = minutes(lesson.start);
+  const srcEnd = minutes(lesson.end);
+  const duration = Number.isFinite(srcEnd) && srcEnd > srcStart ? srcEnd - srcStart : 50;
   const myStart = minutes(start);
-  const myEnd = Number.isFinite(minutes(end)) && minutes(end) > myStart ? minutes(end) : myStart + 50;
+  const myEnd = myStart + duration;
+  const end = text(lesson.end) ? hhmm(myEnd) : "";
   const sameDay = (Array.isArray(schedule) ? schedule : []).filter((item) => text(item?.date) === date && !freesSlot(item));
 
   /* 같은 회원이 같은 시각에 이미 있으면 두 번 만들지 않는다 -- 버튼을 두 번 누른 경우가 대부분이다. */
@@ -72,8 +84,9 @@ export function planNextWeekLesson({ lesson, schedule = [], newId, remainingOf =
   });
 
   const isGroup = lesson.groupCount !== undefined && lesson.groupCount !== null;
+  const sameMemberClashes = clashes.filter((item) => attendeeIds(item).some((id) => ids.includes(id)));
   const copy = {
-    id: newId, date, start, end: text(lesson.end) || undefined,
+    id: newId, date, start, end: end || undefined,
     type: lesson.type, instructor: lesson.instructor || "", room: lesson.room || "", memo: "",
     ...(Array.isArray(lesson.equipmentIds) ? { equipmentIds: [...lesson.equipmentIds] } : {}),
     ...(lesson.equip ? { equip: lesson.equip } : {}),
@@ -83,5 +96,5 @@ export function planNextWeekLesson({ lesson, schedule = [], newId, remainingOf =
     attendees: ids.map((memberId) => ({ memberId, status: "booked", deductFrom: null, noshowFee: null })),
   };
   Object.keys(copy).forEach((key) => { if (copy[key] === undefined) delete copy[key]; });
-  return { lesson: copy, block: null, blockedMemberIds: [], clashes };
+  return { lesson: copy, block: null, blockedMemberIds: [], clashes, sameMemberClashes };
 }

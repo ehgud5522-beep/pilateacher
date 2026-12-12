@@ -25,5 +25,5 @@ test("탭은 옮긴 방향에서, 알약이 따라가고, 회원 · 일정은 �
   assert.match(app, /className="pt-member-card-grid pt-stagger"/);
   assert.match(css, /\.pt-stagger > :nth-child\(n\+13\) \{ animation: none; \}/, "긴 목록은 기다리게 하지 않는다");
   assert.match(app, /className="pt-member-detail-pane pt-detail-in h-full min-h-0"/);
-  assert.match(app, /data-week-dir=\{weekDirRef\.current\} className="pt-week-in h-full min-h-0"/);
+  assert.match(app, /data-week-dir=\{weekDirRef\.current\} data-week-swipe className="pt-week-in h-full min-h-0"/);
 });

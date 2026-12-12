@@ -6,7 +6,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-import { addDaysISO, planNextWeekLesson, REPEAT_BLOCK } from "../../src/features/schedule/repeat-lesson.js";
+import { addDaysISO, planLessonCopy, planNextWeekLesson, REPEAT_BLOCK } from "../../src/features/schedule/repeat-lesson.js";
 
 const lesson = (overrides = {}) => ({
   id: "L1", date: "2026-11-15", start: "10:00", end: "10:50", type: "개인레슨", instructor: "강사", room: "A",
@@ -81,4 +81,23 @@ test("화면: 수업 상세에 버튼, 저장은 일정 등록과 같은 길, �
   assert.match(source, /다음 주 같은 시간 등록/);
   assert.match(source, /\(코드 repeat_\$\{plan\.block\}\)/);
   assert.match(source, /data-repeat-confirm/);
+});
+
+test("끌어 복사 (planLessonCopy): 새 날짜 · 시각, 길이 그대로, 원본은 그대로, 출석 · 차감 · 메모는 새로", () => {
+  const source = lesson({ start: "10:00", end: "11:00" });
+  const plan = planLessonCopy({ lesson: source, schedule: [source], newId: "N9", date: "2026-11-18", start: "14:30", remainingOf: plenty });
+  assert.equal(plan.block, null);
+  assert.deepEqual([plan.lesson.id, plan.lesson.date, plan.lesson.start, plan.lesson.end, plan.lesson.memo], ["N9", "2026-11-18", "14:30", "15:30", ""]);
+  assert.deepEqual(plan.lesson.attendees, [{ memberId: "m1", status: "booked", deductFrom: null, noshowFee: null }]);
+  assert.equal(source.start, "10:00", "원본은 그대로");
+});
+
+test("끌어 복사: 같은 날 원본과 겹치는 자리는 같은 회원 겹침, 원본 뒤에 붙인 자리는 된다 · 잔여 없으면 막힘", () => {
+  const source = lesson();
+  const overlap = planLessonCopy({ lesson: source, schedule: [source], newId: "N", date: source.date, start: "10:30", remainingOf: plenty });
+  assert.equal(overlap.sameMemberClashes.length, 1);
+  const after = planLessonCopy({ lesson: source, schedule: [source], newId: "N", date: source.date, start: "10:50", remainingOf: plenty });
+  assert.equal(after.sameMemberClashes.length, 0);
+  assert.equal(planLessonCopy({ lesson: source, newId: "N", date: "2026-11-20", start: "09:00", remainingOf: () => 0 }).block, REPEAT_BLOCK.NO_REMAINING);
+  assert.equal(planLessonCopy({ lesson: { ...source, personal: true }, newId: "N", date: "2026-11-20", start: "09:00" }).block, REPEAT_BLOCK.NOT_MEMBER_LESSON);
 });

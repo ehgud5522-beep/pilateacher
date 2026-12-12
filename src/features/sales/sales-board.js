@@ -378,6 +378,23 @@ export function detachToNameOnly(draft, name) {
   return { ...draft, clientId: "", memberLabel: text(name) };
 }
 
+/* 2026-12-06 대방점 곽소형 · 김민정 (다시): 강사가 [넣기] 로 앱 발급 기록에서 가져온 줄은 회원 칸이 잠겨 [다른 회원이에요] 가 뜨지 않았다.
+   FC 는 강사를 기다릴 수밖에 없었다. 이제
+     - 강사 칸: 앱 기록 줄도 [앱 기록 말고 직접 쓰기] 로 이름만 남길 수 있다.
+     - 대조 화면: 두 쪽의 앱 기록을 따로 보이고, FC 가 [사무실 줄을 강사 쪽 회원으로] 바로 맞출 수 있다. */
+
+/** [앱 기록 말고 직접 쓰기] -- 앱 기록과 회원 번호를 떼고 이름만 남긴다. 금액 · 날짜 · 구분은 그대로. */
+export function detachFromRecord(draft, name) {
+  return { ...draft, recordId: "", passId: "", clientId: "", memberLabel: text(name) };
+}
+
+/** [사무실 줄을 강사 쪽 회원으로] -- 사무실 줄의 회원만 강사 줄의 회원으로 바꾼 고칠 줄. 강사 줄이 이름만이면 이름을 옮긴다. */
+export function officeDraftWithInstructorMember(pair) {
+  if (!pair?.office || !pair?.instructor) return null;
+  const clientId = text(pair.instructor.clientId);
+  return { ...pair.office, clientId, memberLabel: clientId ? "" : text(pair.instructor.memberLabel) };
+}
+
 /** 대조 한 줄의 회원이 두 쪽에서 다를 때 (같은 이름 · 다른 기록) 두 쪽 회원 이름표. 아니면 null. */
 export function memberSidesOf(pair, labelOf) {
   if (!pair?.instructor || !pair?.office || !(pair.diffs || []).some((item) => item.field === "clientId")) return null;

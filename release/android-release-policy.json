@@ -41,7 +41,8 @@
     "^release/1-1-69$",
     "^release/1-2-00$",
     "^release/1-2-01$",
-    "^release/1-2-02$"
+    "^release/1-2-02$",
+    "^release/1-2-03$"
   ],
   "criticalSourceFile": "src/App.jsx",
   "minimumCriticalFileSizeRatio": 0.75,

@@ -348,7 +348,7 @@ const HISTORY_LABEL = {
  * 취소 버튼은 서버가 켜져 있다고 답할 때만 그린다 (lesson-sheet.jsx). 수업 id 가 없는
  * 옛 회원 데이터(서버가 다시 만들기 전)는 누를 수 없다.
  */
-export function Home({ view, now = new Date(), monthsBack = 0, onOpenRecords, onOpenLesson, beforeAfter = null, onOpenBeforeAfter, requestPlace = null, requestApi = null }) {
+export function Home({ view, now = new Date(), monthsBack = 0, onOpenRecords, onOpenLesson, beforeAfter = null, onOpenBeforeAfter, requestPlace = null, requestApi = null, promo = null }) {
   const history = Array.isArray(view?.history) ? view.history : [];
   const dates = useMemo(() => attendedDates(history), [history]);
   const planned = useMemo(() => plannedDates(view?.schedule), [view?.schedule]);
@@ -515,6 +515,9 @@ export function Home({ view, now = new Date(), monthsBack = 0, onOpenRecords, on
           </Card>
         )}
       </section>
+
+      {/* 웨이프리 추천 (2026-12-12) -- 주요 회원관리 칸 아래 작은 카드 한 장. 꺼져 있거나 링크가 없으면 아무것도 그리지 않는다. */}
+      {promo}
     </div>
   );
 }
@@ -612,7 +615,7 @@ export function Records({ view, now = new Date() }) {
  * 계정 삭제가 맨 아래인 것은 뜻이 있다 -- 되돌릴 수 없는 버튼은 지나가다 누를
  * 자리에 두지 않는다.
  */
-export function MyPage({ view, now = new Date(), onSignOut, onDeleteAccount, push = null }) {
+export function MyPage({ view, now = new Date(), onSignOut, onDeleteAccount, push = null, recommend = null }) {
   const passes = Array.isArray(view?.passes) ? view.passes : [];
   const using = passes.filter((pass) => isUsable(pass, now));
   const held = passes.filter((pass) => isPassHeld(pass, now));
@@ -643,6 +646,9 @@ export function MyPage({ view, now = new Date(), onSignOut, onDeleteAccount, pus
       ))}
 
       {push ? <PushSettings push={push} /> : null}
+
+      {/* 식단관리 추천 앱 (웨이프리, 2026-12-12) -- 의견 보내기 바로 위. 홍보가 꺼져 있으면 null. */}
+      {recommend}
 
       {/* 의견 보내기. 회원이 센터에 말을 거는 자리라 카드 한 장을 준다. */}
       <Card className="say">

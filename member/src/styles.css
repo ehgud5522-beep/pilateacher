@@ -714,3 +714,24 @@ a.btn span { opacity: .7; }
 /* 몸 상태 보냄 -- 체크가 그려진다 */
 .condition-sent { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 22px 14px; }
 .condition-check { color: #16a34a; margin-bottom: 8px; }
+
+/* ── 웨이프리 추천 (2026-12-12 지시서 v1.3) ── 작게. 웨이프리 색(연회색 · 검정 · 핑크 · 라임)은 아이콘과 띠에만. */
+.wf-card { position: relative; padding: 16px 16px 12px; }
+.wf-card::before { content: ""; position: absolute; left: 16px; right: 16px; top: 0; height: 3px; border-radius: 0 0 3px 3px;
+  background: linear-gradient(90deg, #FF1F8E 0 50%, #C8F51E 50% 100%); }
+.wf-x { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; border: 0; background: transparent; color: var(--faint); font-size: 22px; line-height: 1; cursor: pointer; }
+.wf-main { display: flex; flex-direction: column; gap: 8px; color: inherit; text-decoration: none; }
+.wf-eyebrow { font-size: var(--t-caption); color: var(--sub); padding-right: 32px; }
+.wf-head { display: flex; align-items: center; gap: 12px; }
+.wf-icon { width: 52px; height: 52px; border-radius: 12px; flex: none; }
+.wf-title { display: flex; flex-direction: column; font-size: var(--t-title); font-weight: 800; line-height: 1.35; color: var(--ink); }
+.wf-body { font-size: var(--t-body); color: var(--sub); line-height: 1.5; word-break: keep-all; }
+.wf-cta { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; padding: 0 16px; border-radius: 999px;
+  background: #111; color: #fff; font-size: var(--t-body); font-weight: 700; }
+.wf-never { display: block; margin: 6px 0 0 auto; min-height: 36px; padding: 0 4px; border: 0; background: transparent; color: var(--faint); font-size: 12px; text-decoration: underline; cursor: pointer; }
+.wf-row { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
+.wf-row-icon { width: 40px; height: 40px; border-radius: 10px; flex: none; }
+.wf-row-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.wf-row-title { font-size: var(--t-body); font-weight: 700; color: var(--ink); }
+.wf-row-sub { font-size: var(--t-caption); color: var(--sub); margin-top: 2px; word-break: keep-all; }
+.wf-row-arrow { color: var(--faint); font-size: 18px; }

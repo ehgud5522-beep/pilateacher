@@ -34,7 +34,9 @@ import { LINK_RESULT, linkResultScreen, needsLinkCall } from "./link-result.js";
 import {
   MEMBER_FEATURE, MEMBER_STAGE, clearDiagnostics, readDiagnostics, recordDiagnostic,
 } from "./diagnostics.js";
-import { readMemberLink, readMemberNotice, readMemberViews } from "./member-data.js";
+import { readMemberLink, readMemberNotice, readMemberViews, readWeighFreePromo } from "./member-data.js";
+import { WeighFreeHomeCard, WeighFreeMyRow } from "./weighfree-promo.jsx";
+import { hideWeighFreeForever, weighFreeHidden, weighFreePromoFor } from "../../functions/shared/weighfree-promo.mjs";
 import { MemberNoticePopup } from "./member-extras.jsx";
 import { memberNoticeLive, memberNoticeSnoozed, snoozeMemberNotice } from "../../functions/shared/member-notice.mjs";
 import { recoverMemberViews } from "./view-recovery.js";
@@ -413,6 +415,33 @@ function Member({ userId, initialTab = "home", pendingPhotoShare = null }) {
   const noticeOrg = baLink?.organizationId || "";
   const noticeScope = `${text(userId)}_${noticeOrg}`;
   const noticeShownRef = useRef(new Set());
+  /* 웨이프리 추천 (2026-12-12 지시서 v1.3). 센터 문서 하나를 연결될 때 읽는다. 못 읽거나 · 꺼져 있거나 ·
+     이 폰(Android/iOS)의 공식 링크가 없으면 아무것도 그리지 않는다 (= 기본 꺼짐). 오프라인 사본에서는 읽지 않는다.
+     X 는 이번 실행 동안만, 다시 보지 않기는 이 폰에 계정별로 -- 대표가 껐다 켜도 지우지 않는다. MY 한 줄은 그대로. */
+  const [weighFreeDoc, setWeighFreeDoc] = useState(null);
+  const [weighFreeClosed, setWeighFreeClosed] = useState(false);
+  const [weighFreeNever, setWeighFreeNever] = useState(() => weighFreeHidden(deviceBox(), userId));
+  useEffect(() => { setWeighFreeNever(weighFreeHidden(deviceBox(), userId)); }, [userId]);
+  useEffect(() => {
+    setWeighFreeDoc(null);
+    if (!noticeOrg || state.offlineAt) return undefined;
+    let active = true;
+    readWeighFreePromo(db, noticeOrg).then((found) => { if (active) setWeighFreeDoc(found); }).catch((error) => {
+      if (active) setWeighFreeDoc(null);
+      recordDiagnostic({
+        feature: MEMBER_FEATURE.WEIGHFREE_PROMO, stage: MEMBER_STAGE.WEIGHFREE_READ,
+        errorDomain: "firestore", errorCode: text(error?.code) || "unknown", message: text(error?.message),
+      });
+    });
+    return () => { active = false; };
+  }, [noticeOrg, state.offlineAt]);
+  const weighFree = weighFreePromoFor(state.offlineAt ? null : weighFreeDoc, platformOf());
+  const weighFreeOpened = () => recordDiagnostic({ feature: MEMBER_FEATURE.WEIGHFREE_PROMO, stage: MEMBER_STAGE.WEIGHFREE_OPEN, platform: platformOf() });
+  const weighFreeHomeCard = weighFree.show && !weighFreeClosed && !weighFreeNever ? (
+    <WeighFreeHomeCard url={weighFree.url} onOpen={weighFreeOpened} onClose={() => setWeighFreeClosed(true)}
+      onHideForever={() => { hideWeighFreeForever(deviceBox(), userId); setWeighFreeNever(true); }} />
+  ) : null;
+  const weighFreeMyRow = weighFree.show ? <WeighFreeMyRow url={weighFree.url} onOpen={weighFreeOpened} /> : null;
   useEffect(() => {
     if (!noticeOrg || state.offlineAt || noticeShownRef.current.has(noticeOrg)) return undefined;
     let active = true;
@@ -715,7 +744,7 @@ function Member({ userId, initialTab = "home", pendingPhotoShare = null }) {
   else if (tab === "mypage") {
     /* 오프라인 사본을 보는 중에는 계정 삭제를 내지 않는다. 누르면 실패할
        뿐이고, 되돌릴 수 없는 버튼이 실패하는 것은 회원을 불안하게 한다. */
-    body = <MyPage view={current.view} onSignOut={signOutNow}
+    body = <MyPage view={current.view} onSignOut={signOutNow} recommend={weighFreeMyRow}
       onDeleteAccount={state.offlineAt ? undefined : removeAccount}
       push={{
         ...push, guide: permissionGuide(platformOf()),
@@ -742,7 +771,8 @@ function Member({ userId, initialTab = "home", pendingPhotoShare = null }) {
         <Home view={{ ...current.view, schedule }} onOpenRecords={() => setTab("records")}
           requestPlace={current.link} requestApi={state.offlineAt ? null : callMemberRequest}
           onOpenLesson={setOpenLesson}
-          beforeAfter={sharingEnabled ? beforeAfterSummaryState : null} onOpenBeforeAfter={() => setTab("beforeAfter")} />
+          beforeAfter={sharingEnabled ? beforeAfterSummaryState : null} onOpenBeforeAfter={() => setTab("beforeAfter")}
+          promo={weighFreeHomeCard} />
       </div>
     );
   }

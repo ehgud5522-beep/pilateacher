@@ -203,6 +203,7 @@ import { hideToday as hideDailySentenceToday, isHiddenToday as dailySentenceHidd
 import {
   MEMBER_NOTICE_BODY_MAX, MEMBER_NOTICE_ERROR_TEXT, MEMBER_NOTICE_TITLE_MAX, memberNoticeError, readMemberNotice, saveMemberNotice,
 } from "./data/repositories/member-notice-repository.js";
+import { WEIGHFREE_DEFAULT, WEIGHFREE_ERROR_TEXT, readWeighFreePromoSetting, saveWeighFreePromoSetting, weighFreePromoError } from "./data/repositories/weighfree-promo-repository.js";
 import { shrinkNoticeImage } from "./features/member-notice/shrink-image.js";
 import { registerTeacherDevice } from "./features/notifications/teacher-push-client.js";
 import { conditionHeadline, readLessonCondition } from "./data/repositories/lesson-condition-repository.js";
@@ -18562,15 +18563,37 @@ function PayslipSheet({ slip, title = "급여명세서" }) {
 /** 대표 · 총괄: 강사별 [확정] 아래 -- 보내기 / 다시 보내기 · 강사 답 · 정정 사유. */
 /* 급여명세서 한 번에 보내기 (2026-12-08 대표 "한번에 전체 체크해서 보내기"). 보낼 필요가 있는 강사만 목록에 -- 처음엔 전부 체크.
    [N명 보내기] 한 번이면 차례로 보내고, 실패한 사람은 이름 · 코드로 남는다. 판정은 payslip-bulk.js. */
-function PayslipBulkSend({ candidates, busy = false, onSend }) {
-  const { items, alreadySent, notConfirmed } = candidates;
+function PayslipBulkSend({ candidates, branches = null, busy = false, onSend }) {
   const [open, setOpen] = useState(false);
   const [unchecked, setUnchecked] = useState(() => new Set());
   const [progress, setProgress] = useState(null);
   const [result, setResult] = useState(null);
+  /* 지점별 (2026-12-09 대표). 지점이 여럿이면 지점을 먼저 고르고 그 지점 강사만 보낸다 -- 전 지점 한 번에는 없다. */
+  const branchList = (Array.isArray(branches) ? branches : []).map((branch) => {
+    const ids = new Set(branch.instructorIds);
+    return { ...branch, items: candidates.items.filter((item) => ids.has(String(item.instructorId))) };
+  });
+  const [branchId, setBranchId] = useState(() => (branchList.find((branch) => branch.items.length) || branchList[0])?.id || "");
+  const branch = branchList.length ? (branchList.find((entry) => entry.id === branchId) || branchList[0]) : null;
+  const items = branch ? branch.items : candidates.items;
+  const { alreadySent, notConfirmed } = candidates;
   const chosen = items.filter((item) => !unchecked.has(item.instructorId));
   const allOn = chosen.length === items.length;
-  if (!items.length && !result) {
+  const branchChips = branchList.length > 1 ? (
+    <div className="mt-2 flex flex-wrap gap-1.5" data-payslip-bulk-branches>
+      {branchList.map((entry) => (
+        <button key={entry.id} type="button" onClick={() => { setBranchId(entry.id); setUnchecked(new Set()); setOpen(false); setResult(null); }}
+          className="h-9 px-3 font-bold tabular-nums" data-payslip-bulk-branch={entry.id}
+          style={{ borderRadius: 999, fontSize: TYPE.caption, backgroundColor: entry.id === branch?.id ? TINT : CARD, color: entry.id === branch?.id ? BRAND_D : SUB, border: `1px solid ${entry.id === branch?.id ? TINT : LINE}` }}>
+          {entry.name} {entry.items.length}
+        </button>
+      ))}
+    </div>
+  ) : null;
+  if (branch && !candidates.items.length && !result) {
+    return alreadySent ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }} data-payslip-bulk="none">확정한 강사 급여명세서는 다 보냈어요 ({alreadySent}명){notConfirmed ? ` · 미확인 · 보류 ${notConfirmed}명은 확정하면 보낼 수 있어요` : ""}</p> : null;
+  }
+  if (!branch && !items.length && !result) {
     return alreadySent ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }} data-payslip-bulk="none">확정한 강사 급여명세서는 다 보냈어요 ({alreadySent}명){notConfirmed ? ` · 미확인 · 보류 ${notConfirmed}명은 확정하면 보낼 수 있어요` : ""}</p> : null;
   }
   const send = async () => {
@@ -18584,10 +18607,11 @@ function PayslipBulkSend({ candidates, busy = false, onSend }) {
   };
   return (
     <div className="mt-2 rounded-lg p-3" style={{ backgroundColor: CANVAS }} data-payslip-bulk={items.length}>
-      <div className="flex flex-wrap items-center gap-2">
+      {branchChips}
+      <div className={`${branchChips ? "mt-2 " : ""}flex flex-wrap items-center gap-2`}>
         <p className="min-w-0 flex-1 font-bold" style={{ fontSize: TYPE.caption, color: INK }}>
-          급여명세서 보낼 강사 {items.length}명
-          <span className="font-normal" style={{ color: SUB }}>{alreadySent ? ` · 이미 보낸 ${alreadySent}명 빼고` : ""}{notConfirmed ? ` · 미확인 · 보류 ${notConfirmed}명 빼고` : ""}</span>
+          {branch ? `${branch.name} ` : ""}급여명세서 보낼 강사 {items.length}명
+          <span className="font-normal" style={{ color: SUB }}>{branch ? (items.length ? "" : " · 이 지점은 다 보냈어요") : `${alreadySent ? ` · 이미 보낸 ${alreadySent}명 빼고` : ""}${notConfirmed ? ` · 미확인 · 보류 ${notConfirmed}명 빼고` : ""}`}</span>
         </p>
         {items.length ? (
           <button type="button" onClick={() => setOpen((value) => !value)} className="h-9 px-3 font-bold"
@@ -26329,6 +26353,96 @@ function MemberNoticeAdmin({ organization, store = undefined, initialNotice = un
   );
 }
 
+/* ── 웨이프리 홍보 관리 (2026-12-12 지시서 v1.3) ─────────────────────────
+   설정은 셋뿐: 홍보 켜기/끄기 · Google Play 공식 설치 링크 · App Store 공식 설치 링크.
+   처음은 꺼짐 · 빈 링크. 켜져 있고 그 폰의 공식 링크가 있을 때만 회원 앱(홈 카드 · MY 한 줄)에 보인다.
+   저장하면 이 센터의 모든 지점 회원 앱에 바로 적용된다 -- 회원 앱 업데이트 없이.
+   대표 · 총괄만 바꾼다 (규칙이 다시 막는다). 회원이 고른 "다시 보지 않기" 는 여기서 지우지 않는다. */
+function WeighFreePromoAdmin({ organization, store = undefined, initial = undefined, onToast }) {
+  const organizationId = organization?.organizationId || "";
+  const [draft, setDraft] = useState(() => ({ ...WEIGHFREE_DEFAULT, ...(initial || {}) }));
+  const [saved, setSaved] = useState(() => ({ ...WEIGHFREE_DEFAULT, ...(initial || {}) }));
+  const [loading, setLoading] = useState(initial === undefined);
+  const [loadError, setLoadError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const sectionStyle = { backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 };
+  useEffect(() => {
+    if (initial !== undefined || !organizationId) return undefined;
+    let active = true;
+    readWeighFreePromoSetting(organizationId, store ? { store } : undefined).then((found) => {
+      if (active) { setDraft(found); setSaved(found); }
+    }).catch((failure) => {
+      if (!active) return;
+      const code = String(failure?.code || "unknown");
+      setLoadError(code);
+      deviceLog("weighfree_promo_load_failed", { feature: "weighfree_promo", stage: "read", errorDomain: "firestore", errorCode: code, message: String(failure?.message || "").slice(0, 200) });
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [organizationId, initial, store]);
+  const errorText = (code) => `${WEIGHFREE_ERROR_TEXT[code] || "저장하지 못했어요."} (코드 ${code})`;
+  const save = async (next) => {
+    setSaving(true);
+    setError("");
+    try {
+      const done = await saveWeighFreePromoSetting(organizationId, next, store ? { store } : undefined);
+      const clean = { enabled: done.enabled, androidUrl: done.androidUrl, iosUrl: done.iosUrl };
+      setDraft(clean);
+      setSaved(clean);
+      onToast?.(clean.enabled ? "웨이프리 홍보를 켰어요" : "웨이프리 홍보 설정을 저장했어요");
+    } catch (failure) {
+      const code = String(failure?.code || "unknown").replace(/^firestore\//, "");
+      setError(errorText(code));
+      deviceLog("weighfree_promo_save_failed", { feature: "weighfree_promo", stage: "write", errorDomain: "firestore", errorCode: code, message: String(failure?.message || "").slice(0, 200) });
+    } finally {
+      setSaving(false);
+    }
+  };
+  if (loading) return <p className="text-xs" style={{ color: SUB }}><LoadingWorm />설정을 불러오는 중…</p>;
+  const refused = weighFreePromoError(draft);
+  const changed = draft.enabled !== saved.enabled || draft.androidUrl.trim() !== saved.androidUrl || draft.iosUrl.trim() !== saved.iosUrl;
+  const live = saved.enabled
+    ? [saved.androidUrl ? "Android" : "", saved.iosUrl ? "iPhone" : ""].filter(Boolean).join(" · ")
+    : "";
+  const input = (key, label, placeholder) => (
+    <label className="block">
+      <span className="text-xs font-bold" style={{ color: INK2 }}>{label}</span>
+      <input value={draft[key]} placeholder={placeholder} inputMode="url" autoComplete="off" spellCheck={false} data-weighfree-input={key}
+        onChange={(event) => setDraft((value) => ({ ...value, [key]: event.target.value }))}
+        className="mt-1 h-11 w-full rounded-lg px-3 text-sm" style={{ backgroundColor: CARD, color: INK, border: `1px solid ${LINE}` }} />
+    </label>
+  );
+  return (
+    <div className="space-y-3" data-weighfree-admin>
+      {loadError ? <p className="rounded-lg px-3 py-2 text-xs font-bold" style={{ backgroundColor: CANVAS, color: BAD }}>지금 설정을 읽지 못했어요 (코드 {loadError})</p> : null}
+      <section style={sectionStyle}>
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>웨이프리 홍보</p>
+            <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB, lineHeight: 1.5 }}>보니따 앱 홈의 작은 추천 카드와 MY의 "식단관리 추천 앱" 한 줄. 누르면 공식 스토어로 가요.</p>
+          </div>
+          <button type="button" role="switch" aria-checked={draft.enabled} aria-label="웨이프리 홍보 켜기" data-weighfree-toggle
+            disabled={saving} onClick={() => setDraft((value) => ({ ...value, enabled: !value.enabled }))}
+            className="relative shrink-0 rounded-full disabled:opacity-50"
+            style={{ width: 52, height: 32, backgroundColor: draft.enabled ? PRIMARY : LINE, transition: "background-color 200ms ease" }}>
+            <span aria-hidden="true" className="absolute rounded-full" style={{ top: 3, left: 3, width: 26, height: 26, backgroundColor: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.25)", transform: draft.enabled ? "translateX(20px)" : "none", transition: "transform 220ms cubic-bezier(.2,.8,.2,1)" }} />
+          </button>
+        </div>
+        <div className="mt-3 space-y-2">
+          {input("androidUrl", "Google Play 공식 설치 링크", "https://play.google.com/store/apps/details?id=…")}
+          {input("iosUrl", "App Store 공식 설치 링크", "https://apps.apple.com/kr/app/…/id…")}
+          <div style={{ fontSize: TYPE.caption, color: SUB, lineHeight: 1.5 }}>출시 전에는 비워 두세요.<MoreInfo>링크가 있는 폰에만 보여요 -- Android 링크만 넣으면 Android 회원에게만, App Store 링크만 넣으면 iPhone 회원에게만. 회원이 "다시 보지 않기" 를 누른 홈 카드는 다시 켜도 그대로 숨겨져요 (MY 한 줄은 남아요).</MoreInfo></div>
+        </div>
+        {error ? <p role="alert" className="mt-2 text-xs font-bold" style={{ color: BAD }}>{error}</p>
+          : refused && changed ? <p className="mt-2 text-xs font-bold" style={{ color: BAD }}>{errorText(refused)}</p> : null}
+        <button type="button" data-weighfree-save disabled={saving || !changed || Boolean(refused)} onClick={() => save(draft)}
+          className="mt-3 min-h-11 w-full rounded-lg text-xs font-extrabold text-white disabled:opacity-40" style={{ backgroundColor: PRIMARY }}>{saving ? "저장 중" : "저장"}</button>
+        <p className="mt-2" data-weighfree-status style={{ fontSize: TYPE.caption, color: live ? GOOD : SUB }}>{live ? `지금 전 지점 보니따 앱(${live})에 보이고 있어요` : "지금은 회원에게 보이지 않아요"}</p>
+      </section>
+    </div>
+  );
+}
+
 function MemberAppAdmin({
   organization, clientStore, locationStore, links = MEMBER_APP_LINKS,
   onToast, initialState = null,
@@ -26878,6 +26992,7 @@ function PayrollSummary({
   };
   const markPaid = () => payWrite("paid", () => markPayMonthPaid(organizationId, month, { uid: currentUid }));
   /* 정산 점검: [다시 점검] 은 서버가 지금 다시 돌린다, 확인함은 대표가 사유와 함께. */
+  const payCheckView = payDocs.check ? withAcks(payDocs.check, payDocs.acks || []) : null;
   const rerunCheck = async () => {
     setPayBusy(true); setPayMessage("");
     try { await onRunCheck({ organizationId, month }); await refresh(); }
@@ -26962,6 +27077,12 @@ function PayrollSummary({
     net: statements.get(row.instructorId)?.net ?? null, doc: slipOf(row.instructorId),
     sendable: Boolean(payslipOf({ statement: statements.get(row.instructorId), month, nameOfLocation })),
   })));
+  /* 명세서 보내기는 지점별 (2026-12-09 대표: "각 지점별로 나눠줘, 한 번에 전 지점 말고"). 두 지점에서 일한 강사는 두 지점에 다 보인다
+     -- 명세서는 강사 한 장이라 한 지점에서 보내면 다른 지점에서는 "이미 보냄" 으로 빠진다. */
+  const slipBranches = (summary?.byLocation?.length || 0) > 1 ? summary.byLocation.map((location) => ({
+    id: location.locationId || "none", name: nameOfLocation(location.locationId),
+    instructorIds: (location.byInstructor || []).map((row) => String(row.instructorId)),
+  })) : null;
   const sendSlipsBulk = async (ids, onProgress) => {
     setPayBusy(true); setPayMessage("");
     const failed = [];
@@ -27001,14 +27122,11 @@ function PayrollSummary({
         <p className="min-w-0 flex-1 font-bold" style={{ fontSize: TYPE.body, color: INK }}>{payPeriodLabel(month)}</p>
         {salesPill(payStatus.tone, payStatus.label)}
       </div>
-      <p className="mt-1 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>
-        세전 ₩{won(statementTotals.gross)} · 세금 ₩{won(statementTotals.tax)} · 실수령 ₩{won(statementTotals.net)}
-      </p>
       <p className="mt-1 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }} data-pay-review-counts>
         강사 {allInstructorRows.length}명 · 확정 {reviewCounts.confirmed} · 보류 {reviewCounts.held}{reviewCounts.changed ? ` · 확정 뒤 바뀜 ${reviewCounts.changed}` : ""} · 미확인 {reviewCounts.open}
       </p>
       {payMessage ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: WARN }}>{payMessage}</p> : null}
-      <PayslipBulkSend key={month} candidates={bulkSlip} busy={payBusy} onSend={sendSlipsBulk} />
+      <PayslipBulkSend key={month} candidates={bulkSlip} branches={slipBranches} busy={payBusy} onSend={sendSlipsBulk} />
       {closeBlockers.length ? (
         <div className="mt-2 rounded-lg px-3 py-2" style={{ backgroundColor: WARN_S }} data-pay-close-blocked>
           <p className="font-bold" style={{ fontSize: TYPE.caption, color: WARN }}>자료를 다 읽지 못해 {payStatus.locked ? "숫자를 믿을 수 없어요" : "급여를 확정할 수 없어요"}</p>
@@ -27086,17 +27204,13 @@ function PayrollSummary({
   const payWide = wide && summary && allInstructorRows.length > 0 ? (
     <div data-payroll-wide>
       {/* 인센은 지점이 아니라 사람에게 붙는다 -- "전 지점 합계" 에서만 수업료 외 · 지급 합계를 보인다. */}
-      <SummaryTiles items={allGroup ? [
-        { label: `세전 (수업료 ₩${won(payGroup.total)} + 수업료 외 ₩${won(extraSum.confirmedTotal)}${extraSum.waiting ? ` · 확정 전 ${extraSum.waiting}` : ""})`, value: `₩${won(statementTotals.gross)}`, code: "payroll_gross" },
-        { label: "세금", value: `₩${won(statementTotals.tax)}`, code: "payroll_tax" },
-        { label: "실수령 합계", value: `₩${won(statementTotals.net)}`, code: "payroll_net" },
-        { label: `수업 · 강사 ${payGroup.rows.length}명`, value: `${payGroup.sessions}회`, code: "payroll_sessions" },
-      ] : [
+      {/* 전 지점 합계 칸은 뺐다 (2026-12-09 대표: "토탈은 중요하지 않음"). 지점을 고르면 그 지점 칸만. */}
+      {allGroup ? null : <SummaryTiles items={[
         { label: `${payGroup.name} 수업료`, value: `₩${won(payGroup.total)}`, code: "payroll_total" },
         { label: "수업", value: `${payGroup.sessions}회`, code: "payroll_sessions" },
         { label: "강사", value: `${payGroup.rows.length}명`, code: "payroll_instructors" },
         { label: "평균 회당", value: payGroup.sessions ? `₩${won(Math.round(payGroup.total / payGroup.sessions))}` : "—", code: "payroll_average" },
-      ]} />
+      ]} />}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1">
           <BranchTabs groups={payGroups} selected={payGroup.id} onSelect={(id) => { setPayBranch(id); setPaySelected(""); }} countLabel={(group) => `₩${won(group.total)}`} />
@@ -27278,9 +27392,13 @@ function PayrollSummary({
             </section>
           ) : null}
 
-          <PayCheckCard month={month} check={payDocs.check ? withAcks(payDocs.check, payDocs.acks || []) : null} errorCode={payDocs.checkErrorCode || ""}
-            busy={payBusy} nameOfInstructor={nameOfInstructor} nameOfLocation={nameOfLocation} nameOfClient={nameOfClient}
-            onRerun={rerunCheck} onAck={ackCheck} initialOpen={Boolean(initialState?.checkOpen)} />
+          {/* 정산 점검 카드는 평소엔 숨긴다 (2026-12-09 대표: "정산 점검은 굳이 이제 필요하나"). 밤 점검 · 확정 직전 재점검은 서버에서 그대로.
+              확정을 막는 차단 항목이 있을 때만 보인다 -- 그것을 확인해야 확정할 수 있으니까. */}
+          {payCheckView && (payCheckView.openBlocks || !payCheckView.complete) ? (
+            <PayCheckCard month={month} check={payCheckView} errorCode={payDocs.checkErrorCode || ""}
+              busy={payBusy} nameOfInstructor={nameOfInstructor} nameOfLocation={nameOfLocation} nameOfClient={nameOfClient}
+              onRerun={rerunCheck} onAck={ackCheck} initialOpen={Boolean(initialState?.checkOpen)} />
+          ) : null}
           {payCloseBar}
           {payWide ? <section style={sectionStyle}>{payWide}</section> : null}
           {!payWide && multiLocation ? summary.byLocation.map((location) => (
@@ -27350,37 +27468,7 @@ function PayrollSummary({
           ) : null}
 
           {payWide ? null : <section style={sectionStyle}>
-            <div className="flex items-end gap-2">
-              <p className="min-w-0 flex-1" style={{ fontSize: TYPE.caption, color: SUB }}>
-                {monthLabel(`${summary.month}-01`)} 수업료 합계
-              </p>
-              <p className="shrink-0 tabular-nums" style={{ fontSize: TYPE.title, fontWeight: 700, color: INK }}>
-                ₩{won(summary.total)}
-              </p>
-            </div>
-            <p className="mt-1 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>
-              수업 {summary.sessions}회 · 강사 {summary.byInstructor.length}명
-            </p>
-            {extras.size || payDocs.adjustments.length || statementTotals.tax ? (
-              <div className="mt-2 pt-2" style={{ borderTop: `1px solid ${LINE}` }} data-payroll-payout>
-                <div className="flex items-end gap-2">
-                  <p className="min-w-0 flex-1" style={{ fontSize: TYPE.caption, color: SUB }}>수업료 외 (확정된 매출 인센 · FC 수업료){extraSum.waiting ? ` · 확정 전 ${extraSum.waiting}건` : ""}</p>
-                  <p className="shrink-0 tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }}>₩{won(extraSum.confirmedTotal)}</p>
-                </div>
-                <div className="mt-1 flex items-end gap-2">
-                  <p className="min-w-0 flex-1" style={{ fontSize: TYPE.caption, fontWeight: 700, color: INK }}>세전 합계 (조정 포함)</p>
-                  <p className="shrink-0 tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }}>₩{won(statementTotals.gross)}</p>
-                </div>
-                <div className="mt-1 flex items-end gap-2">
-                  <p className="min-w-0 flex-1" style={{ fontSize: TYPE.caption, color: SUB }}>세금</p>
-                  <p className="shrink-0 tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 700, color: BAD }}>−₩{won(statementTotals.tax)}</p>
-                </div>
-                <div className="mt-1 flex items-end gap-2">
-                  <p className="min-w-0 flex-1" style={{ fontSize: TYPE.caption, fontWeight: 800, color: BRAND_D }}>실수령 합계</p>
-                  <p className="shrink-0 tabular-nums" style={{ fontSize: TYPE.title, fontWeight: 800, color: BRAND_D }}>₩{won(statementTotals.net)}</p>
-                </div>
-              </div>
-            ) : null}
+            {/* 합계 숫자는 뺐다 (2026-12-09 대표: "토탈은 중요하지 않음"). */}
             {/* 지난달 차감을 이번 달에 보정하면 이미 지급된 급여에서 빠진다.
                 말하지 않으면 대표가 이번 달 합계를 보고 계산이 틀렸다고 읽는다. */}
             {summary.corrections?.priorMonth?.sessions ? (
@@ -32769,7 +32857,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
      보게 되고, 그 차이는 아무 데도 적히지 않는다. 지난달 원장만 이 화면을
      열었을 때 따로 읽는다. */
   currentUserId = "", rosterClients = [], rosterPasses = [], monthReportState = null, onOpenPay,
-  onChangeSettings, onChangePhoto, onLogout, onDeleteAccount, onToast, themePref, onChangeTheme, textScale = "normal", onChangeTextScale, onImport, onOpenSchedule, onOpenRecords, onOpenOnboarding, onOpenLessonExamples, backupStatus, onEnablePhotoBackup, onRetryBackup, onRestorePrevious, onSnapshotBackup, snapshotBusy = false, onRosterChanged, productStore, clientStore, locationStore, instructorStore, instructorRateStore, passStore, migrationStore, payrollStore, issueStore, auditStore, ledgerStore, onRetryOrganization, onOpenClient, onClearMigratedSettlements, onLoadRuntimeConfig, onSaveRuntimeConfig, onSwapInstructorAccount, onPreviewInstructorNames, onConfirmInstructorNames, noticeStore, onManageNotice, noticeWho = null, onOwnerMessageSaved, ownerMessageState = null, initialView = "hub", initialOpenGroups = null, nameConfirmState = null, noticeState = null, prefetchRadar = false, wideLayout = undefined }) {
+  onChangeSettings, onChangePhoto, onLogout, onDeleteAccount, onToast, themePref, onChangeTheme, textScale = "normal", onChangeTextScale, onImport, onOpenSchedule, onOpenRecords, onOpenOnboarding, onOpenLessonExamples, backupStatus, onEnablePhotoBackup, onRetryBackup, onRestorePrevious, onSnapshotBackup, snapshotBusy = false, onRosterChanged, productStore, clientStore, locationStore, instructorStore, instructorRateStore, passStore, migrationStore, payrollStore, issueStore, auditStore, ledgerStore, onRetryOrganization, onOpenClient, onClearMigratedSettlements, onLoadRuntimeConfig, onSaveRuntimeConfig, onSwapInstructorAccount, onPreviewInstructorNames, onConfirmInstructorNames, noticeStore, onManageNotice, noticeWho = null, onOwnerMessageSaved, ownerMessageState = null, initialView = "hub", weighFreeStore = undefined, initialOpenGroups = null, nameConfirmState = null, noticeState = null, prefetchRadar = false, wideLayout = undefined }) {
   const aiRecording = useContext(AIRecordingStatusContext);
   const organization = useContext(OrganizationContext);
   /* PC(1024px 이상)에서는 메뉴 | 화면 두 칸 (2026-11-21 대표 승인 "현황판 웹 배치안" 1단계). 견본 화면은 wideLayout 으로 못 박는다. */
@@ -33176,6 +33264,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
     "member-app": "회원 앱",
     "member-app-status": "보니따 앱 설치 현황",
     "member-notice": "보니따 공지 팝업",
+    "weighfree-promo": "웨이프리 홍보 관리",
     audit: "감사 로그",
     "renewal-radar": "재등록 레이더",
     "record-board": "강사 기록 현황",
@@ -33266,6 +33355,8 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
       ...(showMemberApp ? [{ key: "member-app", title: "회원 앱", description: "연결 · 끊기", Icon: Users }] : []),
       /* 보니따 공지 팝업 (2026-11-28 대표). 회원 앱 연결과 같은 사람(대표 · 총괄). */
       ...(showMemberApp ? [{ key: "member-notice", title: "보니따 공지 팝업", description: "보니따 앱 공지", Icon: Megaphone }] : []),
+      /* 웨이프리 홍보 관리 (2026-12-12). 공지 팝업 바로 아래 -- 같은 사람(대표 · 총괄), 같은 회원 앱. */
+      ...(showMemberApp ? [{ key: "weighfree-promo", title: "웨이프리 홍보 관리", description: "추천 앱 켜기 · 스토어 링크", Icon: Megaphone }] : []),
     ] },
     /* 평소에 볼 것이 아니다. 셋 다 "무엇이 어긋나 있는지" 를 찾는 화면이고,
        찾을 일이 생겼을 때만 연다. */
@@ -33964,6 +34055,9 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
         )}
         {view === "member-notice" && showMemberApp && (
           <MemberNoticeAdmin organization={organization} onToast={onToast} />
+        )}
+        {view === "weighfree-promo" && showMemberApp && (
+          <WeighFreePromoAdmin organization={organization} onToast={onToast} store={weighFreeStore} />
         )}
         {view === "member-app" && showMemberApp && (
           <MemberAppAdmin organization={organization}
@@ -35184,6 +35278,9 @@ export function createAppScreenSmokeCases() {
     /* PC 두 칸 (2026-11-21 "현황판 웹 배치안" 1단계): 메뉴 | 화면. 화면을 골라도 메뉴가 남는다. */
     { name: "더보기 탭 · PC", element: settingsTab(smokeOwner, { wideLayout: true }) },
     { name: "더보기 탭 · PC · 화면 고름", element: settingsTab(smokeOwner, { wideLayout: true, initialView: "payroll" }) },
+    /* 웨이프리 홍보 관리 (2026-12-12): 처음은 꺼짐 · 빈 링크. 가짜 저장소 -- 문서가 없을 때 그리는 모양. */
+    { name: "더보기 탭 · PC · 웨이프리 홍보 관리", element: settingsTab(smokeOwner, { wideLayout: true, initialView: "weighfree-promo",
+      weighFreeStore: { read: async () => null, write: async () => {} } }) },
     /* 강사 이름 확정. 되돌리는 문이 없으므로 **무엇이 굳는지**가 누르기 전에
        화면에 있어야 한다 -- 이미 되돌아간 이름이 섞여 있으면 그것이 굳는다. */
     { name: "더보기 탭 · 강사 이름 확정", element: settingsTab(smokeOwner, {
@@ -36532,6 +36629,15 @@ export function createAppScreenSmokeCases() {
       payDocs: { adjustments: [{ id: "adj-c", instructorId: "u2", month: "2026-10", amount: 20000, reason: "대타 수업", locationId: "centum", createdAt: new Date(2026, 9, 1) }],
         payMonth: null, statements: [], tax: null, errorCode: "",
         reviews: [{ instructorId: "u2", status: "held", reason: "대타 시간 확인 중" }] },
+    }) },
+    /* 명세서 보내기는 지점별 (2026-12-09 대표). 두 지점 모두 확정 · 아직 안 보냄 -- 지점 칩이 서고 고른 지점 강사만. */
+    { name: "급여 집계 · 두 지점 · 명세서 지점별", element: payrollSummary(smokeOwner, {
+      ...smokePayrollNames,
+      summary: smokePayrollOf(smokePayrollEntries.map((entry) => (
+        entry.instructorId === "u2" ? { ...entry, locationId: "centum" } : entry
+      ))),
+      payDocs: { adjustments: [], payMonth: null, statements: [], tax: null, errorCode: "",
+        reviews: [{ instructorId: "u1", status: "confirmed" }, { instructorId: "u2", status: "confirmed" }] },
     }) },
     /* 수업료 외 (2026-11-21): u1 은 매출 인센 40만 원 확정, u2 는 FC 수업료 확정 전, smoke-u9 는 수업 없이 인센만 -- 그래도 줄이 선다. */
     { name: "급여 집계 · 수업료 외 · PC", element: payrollSummary(smokeOwner, {
@@ -40384,10 +40490,16 @@ export default function App() {
     if (attendeesOf(prev).some((a) => a.memberId === FC_MANAGER_MEMBER_ID)) return fail("fc_manager", "FC매니저 수업은 복사할 수 없어요. 수업 등록에서 만들어 주세요.");
     const spot = moveTargetState({ lesson: prev, schedule: current.schedule, date: target.date, start: target.start });
     if (!spot.ok && spot.reason !== MOVE_BLOCK.SAME_MEMBER) return fail(spot.reason, MOVE_COPY[spot.reason] || MOVE_COPY[MOVE_BLOCK.GONE]);
+    /* 잔여는 센터 명부(rosterMembers)에서 읽는다 (2026-12-12 양산 팀장 제보: "폰에서 복사하면 잔여가 없어 복사할 수 없어요,
+       횟수 많이 남았고 노트북 수업 등록은 됨"). 기기 목록(db.members)에는 센터 회원권 잔여(orgRemaining)가 없어 0 으로 읽혔다.
+       명부의 잔여는 쓸 수 있는 회원권을 모두 더한 것이라 앞 회원권이 다 떨어져도 다음 회원권으로 이어진다
+       -- 실제 차감도 만료가 이른 것부터 다음 회원권으로 넘어간다(pickPassForClient). */
+    const memberForCopy = (id) => (organizationRoster ? rosterMembersRef.current.find((m) => m.id === id) : null)
+      || current.members.find((m) => m.id === id);
     const plan = planLessonCopy({ lesson: prev, schedule: current.schedule, newId: uid(), date: target.date, start: target.start,
-      remainingOf: (id) => left(current.members.find((m) => m.id === id)) });
+      remainingOf: (id) => left(memberForCopy(id)) });
     if (plan.block === REPEAT_BLOCK.NO_REMAINING) {
-      const names = plan.blockedMemberIds.map((id) => current.members.find((m) => m.id === id)?.name || "회원").join(", ");
+      const names = plan.blockedMemberIds.map((id) => memberForCopy(id)?.name || "회원").join(", ");
       return fail(plan.block, `${names}님 잔여 횟수가 없어 복사할 수 없어요. (코드 copy_${plan.block})`);
     }
     if (plan.block === REPEAT_BLOCK.ALREADY_BOOKED || plan.sameMemberClashes?.length) return fail("same_member", "그 시간에 같은 회원 수업이 이미 있어 복사할 수 없어요.");

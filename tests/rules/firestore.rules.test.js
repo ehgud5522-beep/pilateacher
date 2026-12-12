@@ -7666,6 +7666,55 @@ describe("bonita member notice popup", () => {
   });
 });
 
+/* ── 웨이프리 설치 홍보 (2026-12-12 지시서 v1.3) ─────────────────────────
+   memberNotices/weighfree 하나. 대표 · 총괄만 쓴다. 공식 스토어 주소만 · 링크 없이 켤 수 없다. */
+describe("weighfree promo setting", () => {
+  const MEMBER = "wf-member";
+  const ref = (userId, org = ORG_A) => doc(dbFor(userId), "organizations", org, "memberNotices", "weighfree");
+  const PLAY = "https://play.google.com/store/apps/details?id=com.weighfree.app";
+  const APPLE = "https://apps.apple.com/kr/app/weighfree/id1234567890";
+  const body = (userId, overrides = {}) => ({
+    organizationId: ORG_A, enabled: false, androidUrl: "", iosUrl: "",
+    updatedAt: serverTimestamp(), updatedBy: userId, ...overrides,
+  });
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "memberLinks", MEMBER), { userId: MEMBER, status: "linked", links: [{ organizationId: ORG_A, clientId: "c-1", locationId: "location-a" }] });
+      await setDoc(doc(context.firestore(), "organizations", ORG_A, "memberNotices", "weighfree"), { ...body(users.owner), updatedAt: new Date() });
+    });
+  });
+
+  test("이어진 회원 · 직원은 읽는다, 연결 없는 로그인은 못 읽는다", async () => {
+    await assertSucceeds(getDoc(ref(MEMBER)));
+    await assertSucceeds(getDoc(ref(users.instructor)));
+    await assertFails(getDoc(ref("signed-in-nobody")));
+  });
+
+  test("대표 · 총괄만 쓴다 -- 지점 관리자 · 강사 · 회원 · 다른 센터 대표는 못 쓴다", async () => {
+    await assertSucceeds(setDoc(ref(users.owner), body(users.owner)));
+    await assertSucceeds(setDoc(ref(users.area_manager), body(users.area_manager, { enabled: true, androidUrl: PLAY })));
+    for (const userId of [users.manager, users.instructor, MEMBER, users.outsider]) {
+      await assertFails(setDoc(ref(userId), body(userId, { enabled: true, androidUrl: PLAY })), userId);
+    }
+  });
+
+  test("공식 스토어 주소만 · 링크 없이 켜지 못함 · 칸은 정해진 것만", async () => {
+    const owner = users.owner;
+    await assertSucceeds(setDoc(ref(owner), body(owner)), "기본: 꺼짐 · 빈 링크");
+    await assertSucceeds(setDoc(ref(owner), body(owner, { enabled: true, iosUrl: APPLE })), "iOS 만 출시");
+    await assertSucceeds(setDoc(ref(owner), body(owner, { enabled: true, androidUrl: PLAY, iosUrl: APPLE })));
+    await assertFails(setDoc(ref(owner), body(owner, { enabled: true })), "링크 없이 켜기");
+    await assertFails(setDoc(ref(owner), body(owner, { androidUrl: "https://bit.ly/wf" })), "단축 주소");
+    await assertFails(setDoc(ref(owner), body(owner, { androidUrl: "https://play.google.com/apps/testing/com.weighfree.app" })), "테스트 트랙");
+    await assertFails(setDoc(ref(owner), body(owner, { androidUrl: "http://play.google.com/store/apps/details?id=com.weighfree.app" })), "http");
+    await assertFails(setDoc(ref(owner), body(owner, { iosUrl: "https://testflight.apple.com/join/abc" })), "테스트플라이트");
+    await assertFails(setDoc(ref(owner), body(owner, { iosUrl: PLAY })), "칸 바꿔 넣기");
+    await assertFails(setDoc(ref(owner), { ...body(owner), extra: 1 }), "모르는 칸");
+    await assertFails(setDoc(ref(owner), body(owner, { updatedBy: users.area_manager })), "작성자 바꿔 적기");
+    await assertFails(setDoc(ref(owner), body(owner, { organizationId: ORG_B })), "다른 센터 id");
+  });
+});
+
 /* ── 수업 전 몸 상태 (2026-11-28) ──────────────────────────────────────
    건강에 관한 정보다. 그 수업의 담당 강사만 읽는다 -- 대표 · FC · 다른 강사 · 회원 모두 못 읽는다.
    쓰기는 서버(memberLessonCondition)뿐. 동의 기록은 아무도 읽지 않는다. */

@@ -43,6 +43,7 @@ export const MEMBER_FEATURE = Object.freeze({
   LESSON_RATING: "member_lesson_rating",
   /* 2026-11-28: 공지 팝업 읽기 · 강사에게 요청 (비포애프터 · 피드백). */
   MEMBER_NOTICE: "member_notice",
+  WEIGHFREE_PROMO: "weighfree_promo",
   MEMBER_REQUEST: "member_request",
   /* 수업 전 몸 상태 (2026-11-28). 부위 · 메모는 적지 않는다 -- 결과 코드와 기분 종류만. */
   LESSON_CONDITION: "lesson_condition",
@@ -64,6 +65,8 @@ export const MEMBER_STAGE = Object.freeze({
   RATING_STATUS: "rating_status",
   RATING_SUBMIT: "rating_submit",
   NOTICE_READ: "notice_read",
+  WEIGHFREE_READ: "weighfree_read",
+  WEIGHFREE_OPEN: "weighfree_open",
   REQUEST_CALL: "request_call",
   CONDITION_STATUS: "condition_status",
   CONDITION_SAVE: "condition_save",

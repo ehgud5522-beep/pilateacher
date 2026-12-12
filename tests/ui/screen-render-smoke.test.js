@@ -291,6 +291,7 @@ test("all primary tabs and detail surfaces render without a ReferenceError", asy
     "더보기 탭 · 묶음 펼침",
     "더보기 탭 · PC",
     "더보기 탭 · PC · 화면 고름",
+    "더보기 탭 · PC · 웨이프리 홍보 관리",
     "더보기 탭 · 강사 이름 확정",
     "더보기 탭 · 강사 이름 확정 · 할 것 없음",
     "더보기 탭 · 묶음 펼침 · 매니저",

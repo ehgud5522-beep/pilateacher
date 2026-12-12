@@ -109,3 +109,14 @@ test("대표 웹 견본: 더보기 → 관리 → 웨이프리 홍보 관리가 
   assert.match(html, /웨이프리 홍보 관리/);
   assert.match(html, /설정을 불러오는 중/);
 });
+
+test("부드럽게: 떠오르며 나타나고, 닫으면 접히며 사라진 뒤에 숨긴다 (움직임 줄이기면 바로)", () => {
+  const css = read("../../member/src/motion.css");
+  const block = css.slice(css.indexOf("@media (prefers-reduced-motion: no-preference)"));
+  assert.match(block, /\.wf-card, \.wf-row \{ animation: member-card-in 360ms var\(--m-glide\) backwards; \}/);
+  assert.match(block, /\.wfwrap\[data-closing\] \{ grid-template-rows: 0fr; opacity: 0; margin-top: 0; \}/);
+  const promo = read("../../member/src/weighfree-promo.jsx");
+  assert.match(promo, /const \{ closing, close \} = useMotionClose\(\(\) => \{ if \(forever\.current\) onHideForever\?\.\(\); else onClose\?\.\(\); \}\);/);
+  assert.match(promo, /inert=\{closing \? "" : undefined\}/, "접히는 동안 다시 눌리지 않는다");
+  assert.match(promo, /decoding="async"/);
+});

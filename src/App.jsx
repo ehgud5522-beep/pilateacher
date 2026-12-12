@@ -203,6 +203,7 @@ import { hideToday as hideDailySentenceToday, isHiddenToday as dailySentenceHidd
 import {
   MEMBER_NOTICE_BODY_MAX, MEMBER_NOTICE_ERROR_TEXT, MEMBER_NOTICE_TITLE_MAX, memberNoticeError, readMemberNotice, saveMemberNotice,
 } from "./data/repositories/member-notice-repository.js";
+import { WEIGHFREE_DEFAULT, WEIGHFREE_ERROR_TEXT, readWeighFreePromoSetting, saveWeighFreePromoSetting, weighFreePromoError } from "./data/repositories/weighfree-promo-repository.js";
 import { shrinkNoticeImage } from "./features/member-notice/shrink-image.js";
 import { registerTeacherDevice } from "./features/notifications/teacher-push-client.js";
 import { conditionHeadline, readLessonCondition } from "./data/repositories/lesson-condition-repository.js";
@@ -26352,6 +26353,96 @@ function MemberNoticeAdmin({ organization, store = undefined, initialNotice = un
   );
 }
 
+/* ── 웨이프리 홍보 관리 (2026-12-12 지시서 v1.3) ─────────────────────────
+   설정은 셋뿐: 홍보 켜기/끄기 · Google Play 공식 설치 링크 · App Store 공식 설치 링크.
+   처음은 꺼짐 · 빈 링크. 켜져 있고 그 폰의 공식 링크가 있을 때만 회원 앱(홈 카드 · MY 한 줄)에 보인다.
+   저장하면 이 센터의 모든 지점 회원 앱에 바로 적용된다 -- 회원 앱 업데이트 없이.
+   대표 · 총괄만 바꾼다 (규칙이 다시 막는다). 회원이 고른 "다시 보지 않기" 는 여기서 지우지 않는다. */
+function WeighFreePromoAdmin({ organization, store = undefined, initial = undefined, onToast }) {
+  const organizationId = organization?.organizationId || "";
+  const [draft, setDraft] = useState(() => ({ ...WEIGHFREE_DEFAULT, ...(initial || {}) }));
+  const [saved, setSaved] = useState(() => ({ ...WEIGHFREE_DEFAULT, ...(initial || {}) }));
+  const [loading, setLoading] = useState(initial === undefined);
+  const [loadError, setLoadError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const sectionStyle = { backgroundColor: CARD, border: `1px solid ${LINE}`, borderRadius: 12, padding: 14 };
+  useEffect(() => {
+    if (initial !== undefined || !organizationId) return undefined;
+    let active = true;
+    readWeighFreePromoSetting(organizationId, store ? { store } : undefined).then((found) => {
+      if (active) { setDraft(found); setSaved(found); }
+    }).catch((failure) => {
+      if (!active) return;
+      const code = String(failure?.code || "unknown");
+      setLoadError(code);
+      deviceLog("weighfree_promo_load_failed", { feature: "weighfree_promo", stage: "read", errorDomain: "firestore", errorCode: code, message: String(failure?.message || "").slice(0, 200) });
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [organizationId, initial, store]);
+  const errorText = (code) => `${WEIGHFREE_ERROR_TEXT[code] || "저장하지 못했어요."} (코드 ${code})`;
+  const save = async (next) => {
+    setSaving(true);
+    setError("");
+    try {
+      const done = await saveWeighFreePromoSetting(organizationId, next, store ? { store } : undefined);
+      const clean = { enabled: done.enabled, androidUrl: done.androidUrl, iosUrl: done.iosUrl };
+      setDraft(clean);
+      setSaved(clean);
+      onToast?.(clean.enabled ? "웨이프리 홍보를 켰어요" : "웨이프리 홍보 설정을 저장했어요");
+    } catch (failure) {
+      const code = String(failure?.code || "unknown").replace(/^firestore\//, "");
+      setError(errorText(code));
+      deviceLog("weighfree_promo_save_failed", { feature: "weighfree_promo", stage: "write", errorDomain: "firestore", errorCode: code, message: String(failure?.message || "").slice(0, 200) });
+    } finally {
+      setSaving(false);
+    }
+  };
+  if (loading) return <p className="text-xs" style={{ color: SUB }}><LoadingWorm />설정을 불러오는 중…</p>;
+  const refused = weighFreePromoError(draft);
+  const changed = draft.enabled !== saved.enabled || draft.androidUrl.trim() !== saved.androidUrl || draft.iosUrl.trim() !== saved.iosUrl;
+  const live = saved.enabled
+    ? [saved.androidUrl ? "Android" : "", saved.iosUrl ? "iPhone" : ""].filter(Boolean).join(" · ")
+    : "";
+  const input = (key, label, placeholder) => (
+    <label className="block">
+      <span className="text-xs font-bold" style={{ color: INK2 }}>{label}</span>
+      <input value={draft[key]} placeholder={placeholder} inputMode="url" autoComplete="off" spellCheck={false} data-weighfree-input={key}
+        onChange={(event) => setDraft((value) => ({ ...value, [key]: event.target.value }))}
+        className="mt-1 h-11 w-full rounded-lg px-3 text-sm" style={{ backgroundColor: CARD, color: INK, border: `1px solid ${LINE}` }} />
+    </label>
+  );
+  return (
+    <div className="space-y-3" data-weighfree-admin>
+      {loadError ? <p className="rounded-lg px-3 py-2 text-xs font-bold" style={{ backgroundColor: CANVAS, color: BAD }}>지금 설정을 읽지 못했어요 (코드 {loadError})</p> : null}
+      <section style={sectionStyle}>
+        <div className="flex items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <p style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>웨이프리 홍보</p>
+            <p className="mt-0.5" style={{ fontSize: TYPE.caption, color: SUB, lineHeight: 1.5 }}>보니따 앱 홈의 작은 추천 카드와 MY의 "식단관리 추천 앱" 한 줄. 누르면 공식 스토어로 가요.</p>
+          </div>
+          <button type="button" role="switch" aria-checked={draft.enabled} aria-label="웨이프리 홍보 켜기" data-weighfree-toggle
+            disabled={saving} onClick={() => setDraft((value) => ({ ...value, enabled: !value.enabled }))}
+            className="relative shrink-0 rounded-full disabled:opacity-50"
+            style={{ width: 52, height: 32, backgroundColor: draft.enabled ? PRIMARY : LINE, transition: "background-color 200ms ease" }}>
+            <span aria-hidden="true" className="absolute rounded-full" style={{ top: 3, left: 3, width: 26, height: 26, backgroundColor: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,.25)", transform: draft.enabled ? "translateX(20px)" : "none", transition: "transform 220ms cubic-bezier(.2,.8,.2,1)" }} />
+          </button>
+        </div>
+        <div className="mt-3 space-y-2">
+          {input("androidUrl", "Google Play 공식 설치 링크", "https://play.google.com/store/apps/details?id=…")}
+          {input("iosUrl", "App Store 공식 설치 링크", "https://apps.apple.com/kr/app/…/id…")}
+          <div style={{ fontSize: TYPE.caption, color: SUB, lineHeight: 1.5 }}>출시 전에는 비워 두세요.<MoreInfo>링크가 있는 폰에만 보여요 -- Android 링크만 넣으면 Android 회원에게만, App Store 링크만 넣으면 iPhone 회원에게만. 회원이 "다시 보지 않기" 를 누른 홈 카드는 다시 켜도 그대로 숨겨져요 (MY 한 줄은 남아요).</MoreInfo></div>
+        </div>
+        {error ? <p role="alert" className="mt-2 text-xs font-bold" style={{ color: BAD }}>{error}</p>
+          : refused && changed ? <p className="mt-2 text-xs font-bold" style={{ color: BAD }}>{errorText(refused)}</p> : null}
+        <button type="button" data-weighfree-save disabled={saving || !changed || Boolean(refused)} onClick={() => save(draft)}
+          className="mt-3 min-h-11 w-full rounded-lg text-xs font-extrabold text-white disabled:opacity-40" style={{ backgroundColor: PRIMARY }}>{saving ? "저장 중" : "저장"}</button>
+        <p className="mt-2" data-weighfree-status style={{ fontSize: TYPE.caption, color: live ? GOOD : SUB }}>{live ? `지금 전 지점 보니따 앱(${live})에 보이고 있어요` : "지금은 회원에게 보이지 않아요"}</p>
+      </section>
+    </div>
+  );
+}
+
 function MemberAppAdmin({
   organization, clientStore, locationStore, links = MEMBER_APP_LINKS,
   onToast, initialState = null,
@@ -32766,7 +32857,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
      보게 되고, 그 차이는 아무 데도 적히지 않는다. 지난달 원장만 이 화면을
      열었을 때 따로 읽는다. */
   currentUserId = "", rosterClients = [], rosterPasses = [], monthReportState = null, onOpenPay,
-  onChangeSettings, onChangePhoto, onLogout, onDeleteAccount, onToast, themePref, onChangeTheme, textScale = "normal", onChangeTextScale, onImport, onOpenSchedule, onOpenRecords, onOpenOnboarding, onOpenLessonExamples, backupStatus, onEnablePhotoBackup, onRetryBackup, onRestorePrevious, onSnapshotBackup, snapshotBusy = false, onRosterChanged, productStore, clientStore, locationStore, instructorStore, instructorRateStore, passStore, migrationStore, payrollStore, issueStore, auditStore, ledgerStore, onRetryOrganization, onOpenClient, onClearMigratedSettlements, onLoadRuntimeConfig, onSaveRuntimeConfig, onSwapInstructorAccount, onPreviewInstructorNames, onConfirmInstructorNames, noticeStore, onManageNotice, noticeWho = null, onOwnerMessageSaved, ownerMessageState = null, initialView = "hub", initialOpenGroups = null, nameConfirmState = null, noticeState = null, prefetchRadar = false, wideLayout = undefined }) {
+  onChangeSettings, onChangePhoto, onLogout, onDeleteAccount, onToast, themePref, onChangeTheme, textScale = "normal", onChangeTextScale, onImport, onOpenSchedule, onOpenRecords, onOpenOnboarding, onOpenLessonExamples, backupStatus, onEnablePhotoBackup, onRetryBackup, onRestorePrevious, onSnapshotBackup, snapshotBusy = false, onRosterChanged, productStore, clientStore, locationStore, instructorStore, instructorRateStore, passStore, migrationStore, payrollStore, issueStore, auditStore, ledgerStore, onRetryOrganization, onOpenClient, onClearMigratedSettlements, onLoadRuntimeConfig, onSaveRuntimeConfig, onSwapInstructorAccount, onPreviewInstructorNames, onConfirmInstructorNames, noticeStore, onManageNotice, noticeWho = null, onOwnerMessageSaved, ownerMessageState = null, initialView = "hub", weighFreeStore = undefined, initialOpenGroups = null, nameConfirmState = null, noticeState = null, prefetchRadar = false, wideLayout = undefined }) {
   const aiRecording = useContext(AIRecordingStatusContext);
   const organization = useContext(OrganizationContext);
   /* PC(1024px 이상)에서는 메뉴 | 화면 두 칸 (2026-11-21 대표 승인 "현황판 웹 배치안" 1단계). 견본 화면은 wideLayout 으로 못 박는다. */
@@ -33173,6 +33264,7 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
     "member-app": "회원 앱",
     "member-app-status": "보니따 앱 설치 현황",
     "member-notice": "보니따 공지 팝업",
+    "weighfree-promo": "웨이프리 홍보 관리",
     audit: "감사 로그",
     "renewal-radar": "재등록 레이더",
     "record-board": "강사 기록 현황",
@@ -33263,6 +33355,8 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
       ...(showMemberApp ? [{ key: "member-app", title: "회원 앱", description: "연결 · 끊기", Icon: Users }] : []),
       /* 보니따 공지 팝업 (2026-11-28 대표). 회원 앱 연결과 같은 사람(대표 · 총괄). */
       ...(showMemberApp ? [{ key: "member-notice", title: "보니따 공지 팝업", description: "보니따 앱 공지", Icon: Megaphone }] : []),
+      /* 웨이프리 홍보 관리 (2026-12-12). 공지 팝업 바로 아래 -- 같은 사람(대표 · 총괄), 같은 회원 앱. */
+      ...(showMemberApp ? [{ key: "weighfree-promo", title: "웨이프리 홍보 관리", description: "추천 앱 켜기 · 스토어 링크", Icon: Megaphone }] : []),
     ] },
     /* 평소에 볼 것이 아니다. 셋 다 "무엇이 어긋나 있는지" 를 찾는 화면이고,
        찾을 일이 생겼을 때만 연다. */
@@ -33961,6 +34055,9 @@ function ReferenceSettingsTab({ db, photos, account, savedAt, demoMode, dataRevi
         )}
         {view === "member-notice" && showMemberApp && (
           <MemberNoticeAdmin organization={organization} onToast={onToast} />
+        )}
+        {view === "weighfree-promo" && showMemberApp && (
+          <WeighFreePromoAdmin organization={organization} onToast={onToast} store={weighFreeStore} />
         )}
         {view === "member-app" && showMemberApp && (
           <MemberAppAdmin organization={organization}
@@ -35181,6 +35278,9 @@ export function createAppScreenSmokeCases() {
     /* PC 두 칸 (2026-11-21 "현황판 웹 배치안" 1단계): 메뉴 | 화면. 화면을 골라도 메뉴가 남는다. */
     { name: "더보기 탭 · PC", element: settingsTab(smokeOwner, { wideLayout: true }) },
     { name: "더보기 탭 · PC · 화면 고름", element: settingsTab(smokeOwner, { wideLayout: true, initialView: "payroll" }) },
+    /* 웨이프리 홍보 관리 (2026-12-12): 처음은 꺼짐 · 빈 링크. 가짜 저장소 -- 문서가 없을 때 그리는 모양. */
+    { name: "더보기 탭 · PC · 웨이프리 홍보 관리", element: settingsTab(smokeOwner, { wideLayout: true, initialView: "weighfree-promo",
+      weighFreeStore: { read: async () => null, write: async () => {} } }) },
     /* 강사 이름 확정. 되돌리는 문이 없으므로 **무엇이 굳는지**가 누르기 전에
        화면에 있어야 한다 -- 이미 되돌아간 이름이 섞여 있으면 그것이 굳는다. */
     { name: "더보기 탭 · 강사 이름 확정", element: settingsTab(smokeOwner, {

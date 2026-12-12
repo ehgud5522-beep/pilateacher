@@ -29,7 +29,7 @@
 @keyframes member-tab-pop { 0% { transform: scale(.82); } 60% { transform: scale(1.12); } 100% { transform: scale(1); } }
 
 /* 눌렀을 때 회색 네모가 번쩍이는 것(웹뷰 기본)을 끈다 -- 움직임 설정과 무관하게. */
-.btn, .chip, .tab, .lesson, .day, .ba-share-row, .ba-home-card, .star, .share-confirm, .ba-refresh, .ba-back, .private-share-zoom {
+.btn, .chip, .tab, .lesson, .day, .ba-share-row, .ba-home-card, .wf-main, .wf-row, .wf-x, .wf-never, .star, .share-confirm, .ba-refresh, .ba-back, .private-share-zoom {
   -webkit-tap-highlight-color: transparent;
 }
 /* 넘어오는 화면이 옆으로 삐져나와 가로 스크롤이 생기지 않게. */
@@ -108,6 +108,15 @@
   .ratewrap[data-closing] { grid-template-rows: 0fr; opacity: 0; margin-bottom: -16px; }
   .ratewrap[data-closing] .ratewrap-clip { overflow: hidden; }
 
+  /* ── 웨이프리 추천 (2026-12-12): 평가 카드처럼 떠오르고, 닫으면 접히며 사라진다. 누름은 다른 버튼과 같다 ── */
+  .wf-card, .wf-row { animation: member-card-in 360ms var(--m-glide) backwards; }
+  .wfwrap { display: grid; grid-template-rows: 1fr; transition: grid-template-rows var(--m-out) var(--m-glide), opacity var(--m-out) ease, margin-top var(--m-out) var(--m-glide); }
+  .wfwrap[data-closing] { grid-template-rows: 0fr; opacity: 0; margin-top: 0; }
+  .wfwrap[data-closing] .wfwrap-clip { overflow: hidden; }
+  .wf-cta, .wf-row, .wf-x, .wf-never { transition: transform var(--m-press) var(--m-glide), opacity 180ms ease; }
+  .wf-main:active .wf-cta, .wf-row:active { transform: scale(.97); }
+  .wf-x:active, .wf-never:active { transform: scale(.9); }
+
   /* ── 별점 ─────────────────────────────────────────────── */
   .ratecard .star svg { transform-origin: 50% 55%; transition: transform var(--m-press) var(--m-glide); }
   .ratecard .star:active:not(:disabled) svg { transform: scale(.8); }
@@ -123,4 +132,4 @@
   .ratecard .starnum.picked { animation: member-num-pop 320ms var(--m-pop); }
 }
 
-.ratewrap-clip { min-height: 0; }
+.ratewrap-clip, .wfwrap-clip { min-height: 0; }

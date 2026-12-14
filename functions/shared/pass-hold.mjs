@@ -31,6 +31,9 @@ const DAY_MS = 86400000;
 const KST_MS = 9 * 3600000;
 export const HOLD_MAX_DAYS = 365;
 
+/** 그 시각이 속한 한국 날짜의 0시. */
+export const releaseDayStart = (at) => Math.floor((at + KST_MS) / DAY_MS) * DAY_MS - KST_MS;
+
 /**
  * "이 날까지 멈춤" (2026-11-30 대표: 회원이 원하는 날짜가 있다 -- "27년 2월까지 홀딩").
  *
@@ -68,10 +71,15 @@ export function planPassHold(pass, input, now = new Date()) {
   if (!reason || reason.length > 200) fail("hold_reason_required");
   if (input.action === "release") {
     if (!isPassHeld(pass, now)) fail("hold_not_active");
-    // Undo only the unused part of the extension; already held time stays credited.
+    /* 해제한 날은 0시(한국)부터 다시 쓴다 (2026-12-14 지민 팀장: "오늘 홀딩 풀린 분들은 오늘 수업을 못 넣을까요"). 해제한 시각부터 풀면
+       그 날 해제 전 시각의 수업(오전 수업)이 홀딩으로 막혔다 -- 규칙도 수업 시각으로 같은 선을 긋는다. 홀딩을 건 날 바로 풀면
+       시작 시각(holdFrom)에서 끝나 홀딩이 없던 것과 같다. 만료일은 쓰지 않은 부분(오늘 포함)만큼 되돌린다. */
+    const from = holdTime(pass.holdFrom);
+    const dayStart = releaseDayStart(at);
     return {
-      holdFrom: new Date(holdTime(pass.holdFrom)), holdUntil: new Date(at),
-      expiresAt: new Date(expiry - (holdTime(pass.holdUntil) - at)),
+      holdFrom: new Date(from), holdUntil: new Date(Math.max(from, dayStart)),
+      /* 날짜 홀딩은 하루 단위로 늘렸으니 되돌림도 그 날 0시 기준 -- 건 날 바로 풀면 늘린 날수가 정확히 다 돌아간다. */
+      expiresAt: new Date(expiry - (holdTime(pass.holdUntil) - dayStart)),
       reason: `홀딩 해제 · ${reason}`.slice(0, 200),
     };
   }

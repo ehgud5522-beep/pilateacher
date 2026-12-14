@@ -26,9 +26,9 @@ test("duplicate hold cannot extend twice and early release credits only actual t
   assert.throws(() => planPassHold(held, { action: "hold", days: 7, reason: "중복" }, now), /hold_already_active/);
   const releaseAt = new Date(now.getTime() + 2 * 86400000);
   const release = planPassHold(held, { action: "release", reason: "복귀" }, releaseAt);
-  /* 11-10 12시(한국)에 걸고 11-12 12시에 해제 → 11-12 0시부터 다시 쓴다. 홀딩은 1.5일, 만료일도 그만큼만 뒤로. */
+  /* 11-10 12시(한국)에 걸고 11-12 12시에 해제 → 11-12 0시부터 다시 쓴다. 멈춘 날은 11-10 · 11-11 이틀 -- 만료일도 날수로 이틀만 뒤로. */
   assert.equal(release.holdUntil.toISOString(), "2026-11-11T15:00:00.000Z");
-  assert.equal(release.expiresAt - pass.expiresAt, 1.5 * 86400000);
+  assert.equal(release.expiresAt - pass.expiresAt, 2 * 86400000);
   assert.equal(isPassHeld({ ...held, ...release }, releaseAt), false);
   assert.throws(() => planPassHold({ ...held, ...release }, { action: "release", reason: "중복" }, releaseAt), /hold_not_active/);
 });
@@ -148,4 +148,13 @@ test("release on the day the hold started leaves no hold time and no extension",
   const release = planPassHold(onHold, { action: "release", reason: "취소" }, new Date("2026-12-14T06:00:00Z"));
   assert.equal(release.holdUntil.getTime(), startAt.getTime());
   assert.equal(release.expiresAt.getTime(), pass.expiresAt.getTime());
+});
+
+/* 2026-12-14 실제 사례: 일수로 건 옛 홀딩(11-30 07:54, 29일)을 12-14 에 해제 → 멈춘 날 14일(11-30 ~ 12-13), 만료 시각은 그대로 23:59. */
+test("release refunds whole days, keeping the expiry time of day", () => {
+  const base = { ...pass, expiresAt: new Date("2027-01-30T14:59:00Z") }; // 1/30 23:59 KST
+  const startAt = new Date("2026-11-29T22:54:00Z"); // 11-30 07:54 KST
+  const onHold = { ...base, ...planPassHold(base, { action: "hold", days: 29, reason: "임신" }, startAt) };
+  const release = planPassHold(onHold, { action: "release", reason: "복귀" }, new Date("2026-12-14T02:20:00Z"));
+  assert.equal(release.expiresAt.toISOString(), "2027-02-13T14:59:00.000Z"); // 2/13 23:59 KST
 });

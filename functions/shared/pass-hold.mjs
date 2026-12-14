@@ -78,8 +78,9 @@ export function planPassHold(pass, input, now = new Date()) {
     const dayStart = releaseDayStart(at);
     return {
       holdFrom: new Date(from), holdUntil: new Date(Math.max(from, dayStart)),
-      /* 날짜 홀딩은 하루 단위로 늘렸으니 되돌림도 그 날 0시 기준 -- 건 날 바로 풀면 늘린 날수가 정확히 다 돌아간다. */
-      expiresAt: new Date(expiry - (holdTime(pass.holdUntil) - dayStart)),
+      /* 홀딩은 하루 단위로 늘렸으니 되돌림도 **날수**로 -- 오늘부터 남은 날(오늘 포함)만큼. 시각으로 빼면 만료가 새벽 · 오후 같은
+         어중간한 시각이 되어 그 날 수업이 잘렸다 (2026-12-14, 일수로 건 옛 홀딩: 1/13 23:59 → 1/13 04:02). 건 날 바로 풀면 늘린 날수가 다 돌아간다. */
+      expiresAt: new Date(expiry - Math.max(0, Math.floor((holdTime(pass.holdUntil) - dayStart) / DAY_MS)) * DAY_MS),
       reason: `홀딩 해제 · ${reason}`.slice(0, 200),
     };
   }

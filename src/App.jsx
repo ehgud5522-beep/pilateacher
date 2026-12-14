@@ -25692,7 +25692,7 @@ function PayrollInstructorRow({
   row, name, badge, flagged = false, open, onToggle, extras = null, statementSlot = null, review = null,
   nameOfClient = (id) => id, nameOfPass = (passId, category) => category || passId,
   onDownload, nameOfLocation = (id) => id, initialView = PAYROLL_VIEW.PRICE, initialOpenClient = "", progressOf = () => "",
-  settleKey = "", initialSettle = false,
+  settleKey = "", initialSettle = false, net = null,
 }) {
   const [view, setView] = useState(initialView);
   /* 정산 모드 (2026-12-02 대표 "세션지와 이 화면을 비교"): 회원별 줄마다 체크, 확인 수, 전체 해제. 이 브라우저에만 남는다 (settle-checks.js). */
@@ -25739,8 +25739,20 @@ function PayrollInstructorRow({
           {row.sessions}회
         </span>
         <span className="shrink-0 text-right tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>
-          ₩{won(row.total)}
-          {extras?.confirmedTotal ? <span className="block" style={{ fontSize: TYPE.caption, fontWeight: 700, color: BRAND_D }} data-payroll-row-extras>+ 인센 ₩{won(extras.confirmedTotal)}</span> : null}
+          {/* 실수령 (2026-12-14 대표: "세후금액으로 보이게 · 최종 지급해야 하는 금액으로"). 수업료만 보이면 열었을 때의 실수령과 안 맞았다.
+              명세를 만들지 못한 줄(확정 명세에 없음 · 지점 기록 없는 예전 확정)만 예전처럼 수업료 -- 그때는 "수업료" 라고 붙인다. */}
+          {net !== null ? (
+            <>
+              ₩{won(net)}
+              <span className="block" style={{ fontSize: TYPE.caption, fontWeight: 600, color: SUB }} data-payroll-row-net>실수령</span>
+            </>
+          ) : (
+            <>
+              ₩{won(row.total)}
+              <span className="block" style={{ fontSize: TYPE.caption, fontWeight: 600, color: SUB }}>수업료</span>
+              {extras?.confirmedTotal ? <span className="block" style={{ fontSize: TYPE.caption, fontWeight: 700, color: BRAND_D }} data-payroll-row-extras>+ 인센 ₩{won(extras.confirmedTotal)}</span> : null}
+            </>
+          )}
         </span>
       </button>
       {open ? (
@@ -26952,6 +26964,30 @@ function PayrollSummary({
   const statements = new Map(allInstructorRows.map((row) => [row.instructorId, statementOf(row)]));
   const statementTotals = [...statements.values()].filter(Boolean).reduce((sum, item) => ({ gross: sum.gross + item.gross, tax: sum.tax + item.tax.total, net: sum.net + item.net }), { gross: 0, tax: 0, net: 0 });
   const missingStatements = [...statements.values()].filter((item) => !item).length;
+  /* 목록 줄의 실수령 (2026-12-14). 지점 묶음에서는 그 지점 명세 한 장의 실수령 -- 입금이 지점마다라서. 지점 기록이 없는 예전 확정 명세는
+     합친 한 장뿐이라 지점 몫을 모른다 → null (줄은 수업료로 남는다). */
+  const netOf = (instructorId, locationId = "") => {
+    const statement = statements.get(instructorId);
+    if (!statement) return null;
+    if (!locationId) return statement.net;
+    if (!Array.isArray(statement.branches)) return null;
+    const branch = statement.branches.find((item) => String(item.locationId) === String(locationId));
+    return branch ? branch.net : null;
+  };
+  /* 지점 묶음의 줄: 그 지점에서 수업한 강사 + 수업은 없지만 그 지점 명세가 있는 강사(그 지점 매출 인센 · 조정만 있는 경우).
+     뒤엣것을 빼면 지점 합계가 실제로 보낼 돈보다 작다. */
+  const locationRowsOf = (location) => {
+    const ids = new Set(location.byInstructor.map((row) => row.instructorId));
+    const more = allInstructorRows.filter((row) => !ids.has(row.instructorId)
+      && (statements.get(row.instructorId)?.branches || []).some((item) => String(item.locationId) === String(location.locationId)))
+      .map((row) => emptyRow(row.instructorId));
+    return [...location.byInstructor, ...more];
+  };
+  /* 지점 합계 = 그 지점 줄들의 실수령 합. 한 줄이라도 실수령을 모르면 null (예전처럼 수업료 합). */
+  const locationNetOf = (location) => {
+    const nets = locationRowsOf(location).map((row) => netOf(row.instructorId, location.locationId));
+    return nets.some((value) => value === null) ? null : nets.reduce((sum, value) => sum + value, 0);
+  };
   /* 확정을 막는 것: 금액에 들어가는 자료를 하나라도 못 읽었으면 (2026-11-22 검토 지적: 못 읽은 자료를 빈 값으로 두고 확정됐다). */
   const closeBlockers = [
     extraDocs.errorCode ? `매출 인센 · FC 수업료를 읽지 못했어요 (코드 ${extraDocs.errorCode})` : "",
@@ -27192,7 +27228,7 @@ function PayrollSummary({
     { id: "all", name: multiLocation ? "전 지점 합계" : "강사별", rows: allInstructorRows, sessions: summary.sessions, total: summary.total },
     ...(multiLocation ? summary.byLocation.map((location) => ({
       id: location.locationId || "none", locationId: location.locationId, name: nameOfLocation(location.locationId),
-      rows: location.byInstructor, sessions: location.sessions, total: location.total,
+      rows: locationRowsOf(location), sessions: location.sessions, total: location.total,
     })) : []),
   ] : [];
   const payGroup = payGroups.find((group) => group.id === payBranch) || payGroups[0] || null;
@@ -27229,7 +27265,7 @@ function PayrollSummary({
       ) : null}
       <AggregateSplit wide detail={payRow ? (
         <div data-payroll-detail={payRow.instructorId}>
-          <PayrollInstructorRow key={`${payGroup.id}/${payRow.instructorId}`} row={payRow} extras={allGroup ? extras.get(payRow.instructorId) || null : null}
+          <PayrollInstructorRow key={`${payGroup.id}/${payRow.instructorId}`} row={payRow} net={netOf(payRow.instructorId, allGroup ? "" : payGroup.locationId)} extras={allGroup ? extras.get(payRow.instructorId) || null : null}
             statementSlot={statementSlotFor(payRow, allGroup ? "" : payGroup.locationId)} review={reviewOf(payRow.instructorId)}
             name={nameOfInstructor(payRow.instructorId)} badge={badgeOfInstructor(payRow.instructorId)} flagged={Boolean(payAccountNote(accounts.get(payRow.instructorId)))}
             nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation} progressOf={progressOf} settleKey={settleKeyOf(payRow.instructorId)} initialSettle={Boolean(initialState?.settle)}
@@ -27258,6 +27294,11 @@ function PayrollSummary({
             return value ? <span style={{ color: value < 0 ? BAD : INK }}>{value < 0 ? "−" : "+"}₩{won(Math.abs(value))}</span> : <span style={{ color: FAINT }}>—</span>;
           } }]),
           { key: "total", label: allGroup ? "수업료" : "금액", align: "right", sortValue: (row) => row.total, render: (row) => <span className="font-bold">₩{won(row.total)}</span> },
+          /* 그 지점에서 보낼 실수령 (2026-12-14 대표 "최종 지급해야 하는 금액으로"). 전 지점 합계는 아래 실수령 칸. */
+          ...(allGroup ? [] : [{ key: "branch_net", label: "실수령", align: "right", sortValue: (row) => netOf(row.instructorId, payGroup.locationId), render: (row) => {
+            const value = netOf(row.instructorId, payGroup.locationId);
+            return value === null ? <span style={{ color: FAINT }}>—</span> : <span className="font-extrabold" data-pay-branch-net>₩{won(value)}</span>;
+          } }]),
           ...(allGroup ? [
             { key: "extras", label: "수업료 외", align: "right", sortValue: (row) => extras.get(row.instructorId)?.confirmedTotal ?? null, render: (row) => {
               const extra = extras.get(row.instructorId);
@@ -27410,13 +27451,15 @@ function PayrollSummary({
                 <span className="shrink-0 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>
                   {location.sessions}회
                 </span>
-                <span className="shrink-0 tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }}>
-                  ₩{won(location.total)}
+                {/* 지점 합계도 실수령 합 -- 그 지점에서 보낼 돈 (2026-12-14). */}
+                <span className="shrink-0 text-right tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }} data-payroll-location-net={locationNetOf(location) !== null ? "true" : undefined}>
+                  ₩{won(locationNetOf(location) ?? location.total)}
+                  <span className="block" style={{ fontSize: TYPE.caption, fontWeight: 600, color: SUB }}>{locationNetOf(location) !== null ? "실수령" : "수업료"}</span>
                 </span>
               </div>
               <div className="mt-1">
-                {location.byInstructor.map((row) => (
-                  <PayrollInstructorRow key={row.instructorId} row={row}
+                {locationRowsOf(location).map((row) => (
+                  <PayrollInstructorRow key={row.instructorId} row={row} net={netOf(row.instructorId, location.locationId)}
                     statementSlot={statementSlotFor(row, location.locationId)} review={reviewOf(row.instructorId)}
                     name={nameOfInstructor(row.instructorId)} flagged={Boolean(payAccountNote(accounts.get(row.instructorId)))}
                     badge={badgeOfInstructor(row.instructorId)}
@@ -27451,7 +27494,7 @@ function PayrollSummary({
               ) : null}
               <div className="mt-1">
                 {allInstructorRows.map((row) => (
-                  <PayrollInstructorRow key={row.instructorId} row={row} extras={extras.get(row.instructorId) || null} statementSlot={statementSlotFor(row)} review={reviewOf(row.instructorId)}
+                  <PayrollInstructorRow key={row.instructorId} row={row} net={netOf(row.instructorId)} extras={extras.get(row.instructorId) || null} statementSlot={statementSlotFor(row)} review={reviewOf(row.instructorId)}
                     name={nameOfInstructor(row.instructorId)} flagged={Boolean(payAccountNote(accounts.get(row.instructorId)))}
                     badge={badgeOfInstructor(row.instructorId)}
                     nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation} progressOf={progressOf} settleKey={settleKeyOf(row.instructorId)}

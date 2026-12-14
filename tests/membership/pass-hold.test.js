@@ -26,7 +26,9 @@ test("duplicate hold cannot extend twice and early release credits only actual t
   assert.throws(() => planPassHold(held, { action: "hold", days: 7, reason: "중복" }, now), /hold_already_active/);
   const releaseAt = new Date(now.getTime() + 2 * 86400000);
   const release = planPassHold(held, { action: "release", reason: "복귀" }, releaseAt);
-  assert.equal(release.expiresAt - pass.expiresAt, 2 * 86400000);
+  /* 11-10 12시(한국)에 걸고 11-12 12시에 해제 → 11-12 0시부터 다시 쓴다. 홀딩은 1.5일, 만료일도 그만큼만 뒤로. */
+  assert.equal(release.holdUntil.toISOString(), "2026-11-11T15:00:00.000Z");
+  assert.equal(release.expiresAt - pass.expiresAt, 1.5 * 86400000);
   assert.equal(isPassHeld({ ...held, ...release }, releaseAt), false);
   assert.throws(() => planPassHold({ ...held, ...release }, { action: "release", reason: "중복" }, releaseAt), /hold_not_active/);
 });
@@ -119,4 +121,31 @@ test("hold through date rejects the past, over a year and malformed dates", () =
     assert.throws(() => planPassHold(pass, { action: "hold", until, days: 7, reason: "사유" }, now), /hold_until_invalid/);
   }
   assert.equal(holdThrough("2027-11-09", now).days, 365);
+});
+
+/* 2026-12-14 지민 팀장: "오늘 홀딩 풀린 분들은 오늘 수업을 못 넣을까요?" -- 오후에 해제하면 그 날 오전 수업이 막혔다. */
+test("release resumes from 0시 of the release day, so that day's earlier lessons are usable", () => {
+  const startAt = new Date("2026-12-10T01:00:00Z"); // 12-10 10시(한국)
+  const hold = planPassHold(pass, { action: "hold", until: "2026-12-20", reason: "여행" }, startAt);
+  const onHold = { ...pass, ...hold };
+  const releaseAt = new Date("2026-12-14T06:00:00Z"); // 12-14 15시(한국)
+  const release = planPassHold(onHold, { action: "release", reason: "복귀" }, releaseAt);
+  const after = { ...onHold, ...release };
+  assert.equal(release.holdUntil.toISOString(), "2026-12-13T15:00:00.000Z");
+  assert.equal(holdBlocksLesson(after, new Date("2026-12-14T01:00:00Z"), releaseAt), false, "그 날 10시 수업");
+  assert.equal(holdBlocksLesson(after, new Date("2026-12-13T05:00:00Z"), releaseAt), true, "전날 수업은 여전히 홀딩");
+  /* 12-10 ~ 12-13 나흘 멈춤 -- 만료일은 나흘만 뒤로. */
+  assert.equal(release.expiresAt - pass.expiresAt, 4 * 86400000);
+  const lesson14 = { id: "s14", date: "2026-12-14", start: "10:00", end: "10:50", type: "개인레슨", attendees: [{ memberId: "m", status: "done" }] };
+  const members = [{ id: "m", name: "회원", clientId: "c" }];
+  const planned = planPassSelection({ lesson: lesson14, members, passes: [after], requireAttendance: false, now: releaseAt });
+  assert.equal(planned.skips.some((row) => row.reason === "pass_on_hold"), false);
+});
+
+test("release on the day the hold started leaves no hold time and no extension", () => {
+  const startAt = new Date("2026-12-14T01:00:00Z");
+  const onHold = { ...pass, ...planPassHold(pass, { action: "hold", until: "2026-12-20", reason: "여행" }, startAt) };
+  const release = planPassHold(onHold, { action: "release", reason: "취소" }, new Date("2026-12-14T06:00:00Z"));
+  assert.equal(release.holdUntil.getTime(), startAt.getTime());
+  assert.equal(release.expiresAt.getTime(), pass.expiresAt.getTime());
 });

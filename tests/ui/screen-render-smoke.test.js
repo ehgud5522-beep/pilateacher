@@ -316,6 +316,7 @@ test("all primary tabs and detail surfaces render without a ReferenceError", asy
     "센터 회원 상세 · 이력 · 대표",
     "센터 회원 상세 · 이력 · 총괄매니저",
     "센터 회원 상세 · 이력 · FC매니저",
+    "센터 회원 상세 · 다음 수업 수업료",
     "센터 회원 상세 · 이름 수정",
     "센터 회원 상세 · 앱 취소 횟수",
     "일정 탭 · 회원 취소 N건",
@@ -4309,4 +4310,16 @@ test("급여 집계 · 두 지점: 지점 합계와 강사 줄이 실수령이�
   }
   const pc = renderToStaticMarkup(byName.get("급여 집계 · 두 지점 · PC"));
   assert.match(pc, /실수령/);
+});
+
+/* 2026-12-15 대표: "문구 말고 이 수강권에 실제 차감되는 수업료를 자동으로 적어 놓으면". 회원권 줄에 차감과 같은 판정의 금액. */
+test("센터 회원 상세: 회원권마다 다음 수업 수업료(직급 단가 포함), 누적을 모르면 줄이 없다", async () => {
+  const { createAppScreenSmokeCases } = await screenModule();
+  const byName = new Map(createAppScreenSmokeCases().map((item) => [item.name, item.element]));
+  const withTotals = renderToStaticMarkup(byName.get("센터 회원 상세 · 다음 수업 수업료"));
+  /* 이 회원권은 서비스 2회가 남아 서비스부터 쓴다 -- 차감과 같은 순서라 다음 수업은 서비스 금액이다. */
+  assert.match(withTotals, /data-pass-next-rate="service_first"/);
+  assert.match(withTotals, /다음 수업 수업료 <b[^>]*>₩[\d,]+<\/b>/);
+  const without = renderToStaticMarkup(byName.get("센터 회원 상세 · 이력 · FC매니저"));
+  assert.doesNotMatch(without, /data-pass-next-rate/);
 });

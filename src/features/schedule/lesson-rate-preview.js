@@ -101,7 +101,9 @@ export function previewMemberRate(input = {}) {
          원장은 append-only 라 그 차이를 되돌릴 수 없다. */
       title: input.title,
       handedOver: pass.handedOver === true,
-      priorSessions: instructorClientSessionsOf(input.totals, input.instructorId, clientId),
+      /* 회원권 줄의 "다음 수업 수업료"(pass-next-rate.js)는 2:1 두 사람 중 적은 누적을 넘긴다 -- 차감(deductPass)과 같은 값. */
+      priorSessions: Number.isInteger(input.priorSessions) ? input.priorSessions
+        : instructorClientSessionsOf(input.totals, input.instructorId, clientId),
       serviceUsedCount: pass.serviceUsed,
       /* 등록 횟수별 서비스 (2026-11-28) -- 확정(deductPass)과 같은 값을 넣는다. */
       passCategory: category,

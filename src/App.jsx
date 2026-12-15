@@ -310,6 +310,7 @@ import {
   expiryOrderByClient, expiryOrderWarning, nextPurchaseRound,
 } from "./features/membership/purchase-round.js";
 import { previewLessonRates } from "./features/schedule/lesson-rate-preview.js";
+import { passNextLessonRate } from "./features/membership/pass-next-rate.js";
 import {
   issueReportCsv, loadOrganizationMonthlyIssues,
 } from "./data/repositories/issue-report-repository.js";
@@ -23093,7 +23094,7 @@ function PassSessionUpSheet({
 function ClientPassRow({
   pass, nameOfInstructor, nameOfClient = () => "", clientId = "", now,
   onCancel, cancellable = false, onTransfer, onAdjust, onExpiry, onSessionUp,
-  onHandover, canOverrideSessionUp = false,
+  onHandover, canOverrideSessionUp = false, nextRate = null,
 }) {
   const usable = isDeductablePass(pass, now);
   const held = isPassHeld(pass, now);
@@ -23133,6 +23134,18 @@ function ClientPassRow({
         {pass.expiresAt ? `${dayLabel(pass.expiresAt)} 만료${expired ? " (지남)" : ""}` : "만료일 없음"}
         {" · 담당 "}{nameOfInstructor(pass.instructorId)}
       </p>
+      {/* 다음 수업 수업료 (2026-12-14 대표: "문구 말고 이 수강권에 실제 차감되는 수업료를 자동으로"). 차감과 같은 판정
+          (pass-next-rate.js) -- 기준 단가가 아니다. 점장 · 팀장 단가처럼 차감 때 붙는 것까지 들어 있다. 모르면 줄이 없다. */}
+      {nextRate ? (
+        <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: INK2 }} data-pass-next-rate={nextRate.rule}>
+          다음 수업 수업료 <b style={{ color: INK }}>₩{won(nextRate.unitPrice)}</b>{" · "}{labelOf(PRICING_RULE_LABELS, nextRate.rule)}
+          {nextRate.later ? (
+            <span className="block" data-pass-later-rate>
+              {nextRate.later.afterSessions}회 더 하면 ₩{won(nextRate.later.unitPrice)} ({labelOf(PRICING_RULE_LABELS, nextRate.later.rule)})
+            </span>
+          ) : null}
+        </p>
+      ) : null}
       {/* 세션업 기간. 버튼이 있든 없든 적는다 -- 누를 수 없는 사람도 회원에게
           "언제까지 늘릴 수 있다" 를 말할 수 있어야 한다. */}
       {pass.status === "active" ? (
@@ -23512,6 +23525,8 @@ function ClientDetail({
   onDeleteClient, onClientDeleted,
   /* 회원 앱 취소 횟수 (2026-11-07). runtimeConfig/scheduleSync 문서 그대로 -- memberCancel 칸. */
   memberCancelConfig = null,
+  /* 강사-회원 누적 (instructorClientTotals). 못 읽었으면 null -- 다음 수업 수업료 줄을 그리지 않는다 (지어내지 않는다). */
+  totals = null,
 }) {
   const at = now();
   const [nameEdit, setNameEdit] = useState(initialNameEdit);
@@ -23986,6 +24001,7 @@ function ClientDetail({
               ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}>발급된 회원권이 없습니다.</p>
               : passes.map((pass) => (
                 <ClientPassRow key={pass.id} pass={pass} nameOfInstructor={nameOfInstructor}
+                  nextRate={passNextLessonRate({ pass, instructors, totals, now: at })}
                   nameOfClient={nameOfClient} clientId={client?.id || ""} now={at}
                   /* 기간이 지난 뒤에도 여는 사람. 서버가 소속 문서의 역할로
                      같은 것을 다시 본다 -- 여기는 버튼을 잠글지만 정한다. */
@@ -35437,6 +35453,8 @@ export function createAppScreenSmokeCases() {
         now={() => new Date(2026, 8, 17)} onClose={noop} onRetry={noop} />
     )) },
     { name: "센터 회원 상세 · 이력 · FC매니저", element: managerClientDetail() },
+    /* 다음 수업 수업료 (2026-12-15). 팀장(u1)이 이 회원과 30회 -- 재등록(이벤트) 기준 30,000 이 아니라 31,000. */
+    { name: "센터 회원 상세 · 다음 수업 수업료", element: ownerClientDetail({ totals: [{ id: "u1_smoke-client-a", sessions: 30 }] }) },
     /* 이름 수정 · 보관 (2026-11-04). 회원권이 끝난 회원만 보관할 수 있다 -- 쓸 수
        있는 회원권이 남은 smokeHistory 는 "보관 불가" 가 뜨고, 다 끝난 이력은 버튼이
        뜬다. 보관된 회원은 배지와 되살리기. */
@@ -36930,6 +36948,8 @@ export default function App() {
   const [rosterPasses, setRosterPasses] = useState([]);
   const [rosterError, setRosterError] = useState("");
   const [rosterTotals, setRosterTotals] = useState([]);
+  /* 누적을 읽었는가. 못 읽으면 빈 목록이라 모든 회원권이 "신규 단가" 로 계산된다 -- 회원 상세의 다음 수업 수업료는 그때 그리지 않는다. */
+  const [rosterTotalsOk, setRosterTotalsOk] = useState(false);
   /* 회원권 카드의 제목이 쓴다. 발급 때 이름을 박기 전에 팔린 옛 회원권은
      productId 밖에 없고, 그것을 제목으로 쓰면 긴 식별자가 뜬다. */
   const [rosterProducts, setRosterProducts] = useState([]);
@@ -36956,7 +36976,7 @@ export default function App() {
   const rosterRefreshState = useRef({ lastAt: null, loadedAt: null, inFlight: false });
 
   useEffect(() => {
-    if (!organizationRoster) { setRosterClients([]); setRosterPasses([]); setRosterTotals([]); setRosterProducts([]); setRosterLocations([]); setRosterInstructors([]); setRosterError(""); return undefined; }
+    if (!organizationRoster) { setRosterTotalsOk(false); setRosterClients([]); setRosterPasses([]); setRosterTotals([]); setRosterProducts([]); setRosterLocations([]); setRosterInstructors([]); setRosterError(""); return undefined; }
     let alive = true;
     /* 회원권도 함께 읽는다. 잔여와 담당 강사가 거기서 오고, 둘 다 없으면 목록이
        "잔여 0회"와 "담당 없음"으로 가득 찬다 -- 강사는 그것을 고장으로 읽는다.
@@ -36990,6 +37010,7 @@ export default function App() {
       setRosterClients(clients);
       setRosterPasses(passes);
       setRosterTotals(totalsResult.items);
+      setRosterTotalsOk(!totalsResult.failed);
       setRosterProducts(productResult.items);
       setRosterLocations(locationResult.items);
       setRosterInstructors(instructorResult.items);
@@ -42299,7 +42320,7 @@ export default function App() {
               clients={(roster?.roster || [])
                 .filter((item) => item.orgClientId)
                 .map((item) => ({ id: item.orgClientId, name: item.name, phone: item.phone }))}
-              instructors={detailInstructors}
+              instructors={detailInstructors} totals={rosterTotalsOk ? rosterTotals : null}
               currentUserId={account?.id || ""} onToast={setToast}
               memberCancelConfig={scheduleSyncConfig}
               /* 규칙이 clients.phone 을 잠그고 있어 이 통로가 유일한 문이다. */

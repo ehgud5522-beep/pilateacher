@@ -310,6 +310,7 @@ import {
   expiryOrderByClient, expiryOrderWarning, nextPurchaseRound,
 } from "./features/membership/purchase-round.js";
 import { previewLessonRates } from "./features/schedule/lesson-rate-preview.js";
+import { passNextLessonRate } from "./features/membership/pass-next-rate.js";
 import {
   issueReportCsv, loadOrganizationMonthlyIssues,
 } from "./data/repositories/issue-report-repository.js";
@@ -23093,7 +23094,7 @@ function PassSessionUpSheet({
 function ClientPassRow({
   pass, nameOfInstructor, nameOfClient = () => "", clientId = "", now,
   onCancel, cancellable = false, onTransfer, onAdjust, onExpiry, onSessionUp,
-  onHandover, canOverrideSessionUp = false,
+  onHandover, canOverrideSessionUp = false, nextRate = null,
 }) {
   const usable = isDeductablePass(pass, now);
   const held = isPassHeld(pass, now);
@@ -23133,6 +23134,18 @@ function ClientPassRow({
         {pass.expiresAt ? `${dayLabel(pass.expiresAt)} 만료${expired ? " (지남)" : ""}` : "만료일 없음"}
         {" · 담당 "}{nameOfInstructor(pass.instructorId)}
       </p>
+      {/* 다음 수업 수업료 (2026-12-14 대표: "문구 말고 이 수강권에 실제 차감되는 수업료를 자동으로"). 차감과 같은 판정
+          (pass-next-rate.js) -- 기준 단가가 아니다. 점장 · 팀장 단가처럼 차감 때 붙는 것까지 들어 있다. 모르면 줄이 없다. */}
+      {nextRate ? (
+        <p className="mt-0.5 tabular-nums" style={{ fontSize: TYPE.caption, color: INK2 }} data-pass-next-rate={nextRate.rule}>
+          다음 수업 수업료 <b style={{ color: INK }}>₩{won(nextRate.unitPrice)}</b>{" · "}{labelOf(PRICING_RULE_LABELS, nextRate.rule)}
+          {nextRate.later ? (
+            <span className="block" data-pass-later-rate>
+              {nextRate.later.afterSessions}회 더 하면 ₩{won(nextRate.later.unitPrice)} ({labelOf(PRICING_RULE_LABELS, nextRate.later.rule)})
+            </span>
+          ) : null}
+        </p>
+      ) : null}
       {/* 세션업 기간. 버튼이 있든 없든 적는다 -- 누를 수 없는 사람도 회원에게
           "언제까지 늘릴 수 있다" 를 말할 수 있어야 한다. */}
       {pass.status === "active" ? (
@@ -23512,6 +23525,8 @@ function ClientDetail({
   onDeleteClient, onClientDeleted,
   /* 회원 앱 취소 횟수 (2026-11-07). runtimeConfig/scheduleSync 문서 그대로 -- memberCancel 칸. */
   memberCancelConfig = null,
+  /* 강사-회원 누적 (instructorClientTotals). 못 읽었으면 null -- 다음 수업 수업료 줄을 그리지 않는다 (지어내지 않는다). */
+  totals = null,
 }) {
   const at = now();
   const [nameEdit, setNameEdit] = useState(initialNameEdit);
@@ -23986,6 +24001,7 @@ function ClientDetail({
               ? <p className="mt-1" style={{ fontSize: TYPE.caption, color: SUB }}>발급된 회원권이 없습니다.</p>
               : passes.map((pass) => (
                 <ClientPassRow key={pass.id} pass={pass} nameOfInstructor={nameOfInstructor}
+                  nextRate={passNextLessonRate({ pass, instructors, totals, now: at })}
                   nameOfClient={nameOfClient} clientId={client?.id || ""} now={at}
                   /* 기간이 지난 뒤에도 여는 사람. 서버가 소속 문서의 역할로
                      같은 것을 다시 본다 -- 여기는 버튼을 잠글지만 정한다. */
@@ -25692,7 +25708,7 @@ function PayrollInstructorRow({
   row, name, badge, flagged = false, open, onToggle, extras = null, statementSlot = null, review = null,
   nameOfClient = (id) => id, nameOfPass = (passId, category) => category || passId,
   onDownload, nameOfLocation = (id) => id, initialView = PAYROLL_VIEW.PRICE, initialOpenClient = "", progressOf = () => "",
-  settleKey = "", initialSettle = false,
+  settleKey = "", initialSettle = false, net = null,
 }) {
   const [view, setView] = useState(initialView);
   /* 정산 모드 (2026-12-02 대표 "세션지와 이 화면을 비교"): 회원별 줄마다 체크, 확인 수, 전체 해제. 이 브라우저에만 남는다 (settle-checks.js). */
@@ -25739,8 +25755,20 @@ function PayrollInstructorRow({
           {row.sessions}회
         </span>
         <span className="shrink-0 text-right tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 600, color: INK }}>
-          ₩{won(row.total)}
-          {extras?.confirmedTotal ? <span className="block" style={{ fontSize: TYPE.caption, fontWeight: 700, color: BRAND_D }} data-payroll-row-extras>+ 인센 ₩{won(extras.confirmedTotal)}</span> : null}
+          {/* 실수령 (2026-12-14 대표: "세후금액으로 보이게 · 최종 지급해야 하는 금액으로"). 수업료만 보이면 열었을 때의 실수령과 안 맞았다.
+              명세를 만들지 못한 줄(확정 명세에 없음 · 지점 기록 없는 예전 확정)만 예전처럼 수업료 -- 그때는 "수업료" 라고 붙인다. */}
+          {net !== null ? (
+            <>
+              ₩{won(net)}
+              <span className="block" style={{ fontSize: TYPE.caption, fontWeight: 600, color: SUB }} data-payroll-row-net>실수령</span>
+            </>
+          ) : (
+            <>
+              ₩{won(row.total)}
+              <span className="block" style={{ fontSize: TYPE.caption, fontWeight: 600, color: SUB }}>수업료</span>
+              {extras?.confirmedTotal ? <span className="block" style={{ fontSize: TYPE.caption, fontWeight: 700, color: BRAND_D }} data-payroll-row-extras>+ 인센 ₩{won(extras.confirmedTotal)}</span> : null}
+            </>
+          )}
         </span>
       </button>
       {open ? (
@@ -26952,6 +26980,30 @@ function PayrollSummary({
   const statements = new Map(allInstructorRows.map((row) => [row.instructorId, statementOf(row)]));
   const statementTotals = [...statements.values()].filter(Boolean).reduce((sum, item) => ({ gross: sum.gross + item.gross, tax: sum.tax + item.tax.total, net: sum.net + item.net }), { gross: 0, tax: 0, net: 0 });
   const missingStatements = [...statements.values()].filter((item) => !item).length;
+  /* 목록 줄의 실수령 (2026-12-14). 지점 묶음에서는 그 지점 명세 한 장의 실수령 -- 입금이 지점마다라서. 지점 기록이 없는 예전 확정 명세는
+     합친 한 장뿐이라 지점 몫을 모른다 → null (줄은 수업료로 남는다). */
+  const netOf = (instructorId, locationId = "") => {
+    const statement = statements.get(instructorId);
+    if (!statement) return null;
+    if (!locationId) return statement.net;
+    if (!Array.isArray(statement.branches)) return null;
+    const branch = statement.branches.find((item) => String(item.locationId) === String(locationId));
+    return branch ? branch.net : null;
+  };
+  /* 지점 묶음의 줄: 그 지점에서 수업한 강사 + 수업은 없지만 그 지점 명세가 있는 강사(그 지점 매출 인센 · 조정만 있는 경우).
+     뒤엣것을 빼면 지점 합계가 실제로 보낼 돈보다 작다. */
+  const locationRowsOf = (location) => {
+    const ids = new Set(location.byInstructor.map((row) => row.instructorId));
+    const more = allInstructorRows.filter((row) => !ids.has(row.instructorId)
+      && (statements.get(row.instructorId)?.branches || []).some((item) => String(item.locationId) === String(location.locationId)))
+      .map((row) => emptyRow(row.instructorId));
+    return [...location.byInstructor, ...more];
+  };
+  /* 지점 합계 = 그 지점 줄들의 실수령 합. 한 줄이라도 실수령을 모르면 null (예전처럼 수업료 합). */
+  const locationNetOf = (location) => {
+    const nets = locationRowsOf(location).map((row) => netOf(row.instructorId, location.locationId));
+    return nets.some((value) => value === null) ? null : nets.reduce((sum, value) => sum + value, 0);
+  };
   /* 확정을 막는 것: 금액에 들어가는 자료를 하나라도 못 읽었으면 (2026-11-22 검토 지적: 못 읽은 자료를 빈 값으로 두고 확정됐다). */
   const closeBlockers = [
     extraDocs.errorCode ? `매출 인센 · FC 수업료를 읽지 못했어요 (코드 ${extraDocs.errorCode})` : "",
@@ -27192,7 +27244,7 @@ function PayrollSummary({
     { id: "all", name: multiLocation ? "전 지점 합계" : "강사별", rows: allInstructorRows, sessions: summary.sessions, total: summary.total },
     ...(multiLocation ? summary.byLocation.map((location) => ({
       id: location.locationId || "none", locationId: location.locationId, name: nameOfLocation(location.locationId),
-      rows: location.byInstructor, sessions: location.sessions, total: location.total,
+      rows: locationRowsOf(location), sessions: location.sessions, total: location.total,
     })) : []),
   ] : [];
   const payGroup = payGroups.find((group) => group.id === payBranch) || payGroups[0] || null;
@@ -27229,7 +27281,7 @@ function PayrollSummary({
       ) : null}
       <AggregateSplit wide detail={payRow ? (
         <div data-payroll-detail={payRow.instructorId}>
-          <PayrollInstructorRow key={`${payGroup.id}/${payRow.instructorId}`} row={payRow} extras={allGroup ? extras.get(payRow.instructorId) || null : null}
+          <PayrollInstructorRow key={`${payGroup.id}/${payRow.instructorId}`} row={payRow} net={netOf(payRow.instructorId, allGroup ? "" : payGroup.locationId)} extras={allGroup ? extras.get(payRow.instructorId) || null : null}
             statementSlot={statementSlotFor(payRow, allGroup ? "" : payGroup.locationId)} review={reviewOf(payRow.instructorId)}
             name={nameOfInstructor(payRow.instructorId)} badge={badgeOfInstructor(payRow.instructorId)} flagged={Boolean(payAccountNote(accounts.get(payRow.instructorId)))}
             nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation} progressOf={progressOf} settleKey={settleKeyOf(payRow.instructorId)} initialSettle={Boolean(initialState?.settle)}
@@ -27258,6 +27310,11 @@ function PayrollSummary({
             return value ? <span style={{ color: value < 0 ? BAD : INK }}>{value < 0 ? "−" : "+"}₩{won(Math.abs(value))}</span> : <span style={{ color: FAINT }}>—</span>;
           } }]),
           { key: "total", label: allGroup ? "수업료" : "금액", align: "right", sortValue: (row) => row.total, render: (row) => <span className="font-bold">₩{won(row.total)}</span> },
+          /* 그 지점에서 보낼 실수령 (2026-12-14 대표 "최종 지급해야 하는 금액으로"). 전 지점 합계는 아래 실수령 칸. */
+          ...(allGroup ? [] : [{ key: "branch_net", label: "실수령", align: "right", sortValue: (row) => netOf(row.instructorId, payGroup.locationId), render: (row) => {
+            const value = netOf(row.instructorId, payGroup.locationId);
+            return value === null ? <span style={{ color: FAINT }}>—</span> : <span className="font-extrabold" data-pay-branch-net>₩{won(value)}</span>;
+          } }]),
           ...(allGroup ? [
             { key: "extras", label: "수업료 외", align: "right", sortValue: (row) => extras.get(row.instructorId)?.confirmedTotal ?? null, render: (row) => {
               const extra = extras.get(row.instructorId);
@@ -27410,13 +27467,15 @@ function PayrollSummary({
                 <span className="shrink-0 tabular-nums" style={{ fontSize: TYPE.caption, color: SUB }}>
                   {location.sessions}회
                 </span>
-                <span className="shrink-0 tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }}>
-                  ₩{won(location.total)}
+                {/* 지점 합계도 실수령 합 -- 그 지점에서 보낼 돈 (2026-12-14). */}
+                <span className="shrink-0 text-right tabular-nums" style={{ fontSize: TYPE.body, fontWeight: 700, color: INK }} data-payroll-location-net={locationNetOf(location) !== null ? "true" : undefined}>
+                  ₩{won(locationNetOf(location) ?? location.total)}
+                  <span className="block" style={{ fontSize: TYPE.caption, fontWeight: 600, color: SUB }}>{locationNetOf(location) !== null ? "실수령" : "수업료"}</span>
                 </span>
               </div>
               <div className="mt-1">
-                {location.byInstructor.map((row) => (
-                  <PayrollInstructorRow key={row.instructorId} row={row}
+                {locationRowsOf(location).map((row) => (
+                  <PayrollInstructorRow key={row.instructorId} row={row} net={netOf(row.instructorId, location.locationId)}
                     statementSlot={statementSlotFor(row, location.locationId)} review={reviewOf(row.instructorId)}
                     name={nameOfInstructor(row.instructorId)} flagged={Boolean(payAccountNote(accounts.get(row.instructorId)))}
                     badge={badgeOfInstructor(row.instructorId)}
@@ -27451,7 +27510,7 @@ function PayrollSummary({
               ) : null}
               <div className="mt-1">
                 {allInstructorRows.map((row) => (
-                  <PayrollInstructorRow key={row.instructorId} row={row} extras={extras.get(row.instructorId) || null} statementSlot={statementSlotFor(row)} review={reviewOf(row.instructorId)}
+                  <PayrollInstructorRow key={row.instructorId} row={row} net={netOf(row.instructorId)} extras={extras.get(row.instructorId) || null} statementSlot={statementSlotFor(row)} review={reviewOf(row.instructorId)}
                     name={nameOfInstructor(row.instructorId)} flagged={Boolean(payAccountNote(accounts.get(row.instructorId)))}
                     badge={badgeOfInstructor(row.instructorId)}
                     nameOfClient={nameOfClient} nameOfPass={nameOfPass} nameOfLocation={nameOfLocation} progressOf={progressOf} settleKey={settleKeyOf(row.instructorId)}
@@ -35394,6 +35453,8 @@ export function createAppScreenSmokeCases() {
         now={() => new Date(2026, 8, 17)} onClose={noop} onRetry={noop} />
     )) },
     { name: "센터 회원 상세 · 이력 · FC매니저", element: managerClientDetail() },
+    /* 다음 수업 수업료 (2026-12-15). 팀장(u1)이 이 회원과 30회 -- 재등록(이벤트) 기준 30,000 이 아니라 31,000. */
+    { name: "센터 회원 상세 · 다음 수업 수업료", element: ownerClientDetail({ totals: [{ id: "u1_smoke-client-a", sessions: 30 }] }) },
     /* 이름 수정 · 보관 (2026-11-04). 회원권이 끝난 회원만 보관할 수 있다 -- 쓸 수
        있는 회원권이 남은 smokeHistory 는 "보관 불가" 가 뜨고, 다 끝난 이력은 버튼이
        뜬다. 보관된 회원은 배지와 되살리기. */
@@ -36887,6 +36948,8 @@ export default function App() {
   const [rosterPasses, setRosterPasses] = useState([]);
   const [rosterError, setRosterError] = useState("");
   const [rosterTotals, setRosterTotals] = useState([]);
+  /* 누적을 읽었는가. 못 읽으면 빈 목록이라 모든 회원권이 "신규 단가" 로 계산된다 -- 회원 상세의 다음 수업 수업료는 그때 그리지 않는다. */
+  const [rosterTotalsOk, setRosterTotalsOk] = useState(false);
   /* 회원권 카드의 제목이 쓴다. 발급 때 이름을 박기 전에 팔린 옛 회원권은
      productId 밖에 없고, 그것을 제목으로 쓰면 긴 식별자가 뜬다. */
   const [rosterProducts, setRosterProducts] = useState([]);
@@ -36913,7 +36976,7 @@ export default function App() {
   const rosterRefreshState = useRef({ lastAt: null, loadedAt: null, inFlight: false });
 
   useEffect(() => {
-    if (!organizationRoster) { setRosterClients([]); setRosterPasses([]); setRosterTotals([]); setRosterProducts([]); setRosterLocations([]); setRosterInstructors([]); setRosterError(""); return undefined; }
+    if (!organizationRoster) { setRosterTotalsOk(false); setRosterClients([]); setRosterPasses([]); setRosterTotals([]); setRosterProducts([]); setRosterLocations([]); setRosterInstructors([]); setRosterError(""); return undefined; }
     let alive = true;
     /* 회원권도 함께 읽는다. 잔여와 담당 강사가 거기서 오고, 둘 다 없으면 목록이
        "잔여 0회"와 "담당 없음"으로 가득 찬다 -- 강사는 그것을 고장으로 읽는다.
@@ -36947,6 +37010,7 @@ export default function App() {
       setRosterClients(clients);
       setRosterPasses(passes);
       setRosterTotals(totalsResult.items);
+      setRosterTotalsOk(!totalsResult.failed);
       setRosterProducts(productResult.items);
       setRosterLocations(locationResult.items);
       setRosterInstructors(instructorResult.items);
@@ -42256,7 +42320,7 @@ export default function App() {
               clients={(roster?.roster || [])
                 .filter((item) => item.orgClientId)
                 .map((item) => ({ id: item.orgClientId, name: item.name, phone: item.phone }))}
-              instructors={detailInstructors}
+              instructors={detailInstructors} totals={rosterTotalsOk ? rosterTotals : null}
               currentUserId={account?.id || ""} onToast={setToast}
               memberCancelConfig={scheduleSyncConfig}
               /* 규칙이 clients.phone 을 잠그고 있어 이 통로가 유일한 문이다. */

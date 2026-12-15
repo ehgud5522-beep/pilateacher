@@ -1,3 +1,9 @@
+## 2026-12-15 — release/1-2-04 (강사 1.2.04 · versionCode 97 · 보니따 1.1.12 그대로)
+
+- 강사 iOS 1.2.03 업로드를 Apple 이 거절: "CFBundleShortVersionString … must contain a higher version than that of the previously approved version" (1.2.03 이 이미 승인돼 있던 것으로 보임).
+- 대표: "1.2.04 로 올려서 다시". release/1-2-03(e7ed6e5, main 7314bd2 까지) + 강사 1.2.04 · versionCode 97 · 허용 브랜치 release/1-2-04. 코드 변경 없음.
+- 남은 일(대표): Codemagic 에서 release/1-2-04 로 ios-testflight · instructor-android-production. 보니따 두 워크플로는 1.2.03 때 결과를 보고 필요하면 이 브랜치로.
+
 ## 2026-12-15 — 회원 상세: 회원권마다 "다음 수업 수업료" (웹 · 다음 앱 버전)
 
 - 반송 점장 제보: "재등록e 가 3.0 으로 설정돼 있다, 3.1 이었는데". 확인: 실제 차감은 점장 단가 31,000(10월 14 · 11월 71 · 12월 28건), 30,000 차감 0건.

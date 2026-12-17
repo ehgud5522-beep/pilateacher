@@ -21666,7 +21666,8 @@ function InstructorAdmin({
       }, { store: rateStore });
       onToast?.({
         ok: true,
-        msg: role === ROLES.AREA_MANAGER ? "총괄매니저로 지정했습니다." : "강사로 되돌렸습니다.",
+        msg: role === ROLES.AREA_MANAGER ? "총괄매니저로 지정했습니다."
+          : role === ROLES.MANAGER ? "FC매니저로 되돌렸습니다." : "강사로 되돌렸습니다.",
       });
       close();
       await reload();
@@ -22004,14 +22005,29 @@ function InstructorAdmin({
             {editing.role === ROLES.AREA_MANAGER ? (
               <>
                 <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
-                  지금 <b style={{ color: INK }}>총괄매니저</b>입니다. 되돌리면 강사로 돌아갑니다 —
+                  지금 <b style={{ color: INK }}>총괄매니저</b>입니다. 강사나 FC매니저로 되돌릴 수 있습니다 —
                   {" "}<b>퇴사가 아닙니다.</b> 담당 회원과 급여는 그대로입니다.
                 </p>
-                <button type="button" disabled={saving} onClick={() => changeRole(ROLES.INSTRUCTOR)}
-                  className="mt-2 h-11 w-full font-bold" style={{
-                    borderRadius: 10, fontSize: TYPE.caption, backgroundColor: CANVAS, color: SUB,
-                    opacity: saving ? 0.6 : 1,
-                  }}>강사로 되돌리기</button>
+                {/* 되돌릴 자리를 고른다 (2026-12-17 대표: FC매니저 → 총괄 → 해제 하니 강사로 떨어졌고,
+                    강사를 FC매니저로 올리는 문이 없어 앱에서 되돌릴 수 없었다). 규칙도 총괄매니저에서
+                    instructor · manager 둘 다로 내려가는 것을 허락한다. FC매니저는 고른 지점의 회원만
+                    보므로 지점이 있을 때만 내놓는다 -- 없으면 첫 화면이 빈 목록이다. */}
+                <div className="mt-2 flex gap-2">
+                  <button type="button" disabled={saving} onClick={() => changeRole(ROLES.INSTRUCTOR)}
+                    data-role-revert="instructor"
+                    className="h-11 flex-1 font-bold" style={{
+                      borderRadius: 10, fontSize: TYPE.caption, backgroundColor: CANVAS, color: SUB,
+                      opacity: saving ? 0.6 : 1,
+                    }}>강사로 되돌리기</button>
+                  {(editing.locationIds || []).length || editing.locationId ? (
+                    <button type="button" disabled={saving} onClick={() => changeRole(ROLES.MANAGER)}
+                      data-role-revert="manager"
+                      className="h-11 flex-1 font-bold" style={{
+                        borderRadius: 10, fontSize: TYPE.caption, backgroundColor: TINT, color: BRAND_D,
+                        opacity: saving ? 0.6 : 1,
+                      }}>FC매니저로 되돌리기</button>
+                  ) : null}
+                </div>
               </>
             ) : (
               <>

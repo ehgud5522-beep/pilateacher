@@ -414,7 +414,7 @@ export async function setMembershipStatus(organizationId, userId, input, options
  *
  * @param {string} organizationId
  * @param {string} userId
- * @param {{ role: string, locationId?: string, changedBy: string, actorRole: string }} input
+ * @param {{ role: string, locationId?: string, locationIds?: Array<string>, changedBy: string, actorRole: string }} input
  * @param {{ store?: InstructorRateStore }} [options]
  */
 export async function setMembershipRole(organizationId, userId, input, options = {}) {
@@ -435,6 +435,10 @@ export async function setMembershipRole(organizationId, userId, input, options =
   }
 
   const locationId = String(input?.locationId ?? "").trim();
+  /* FC매니저로 올릴 때 볼 지점들. 역할과 한 번에 쓴다 (규칙 머리말). */
+  const locationIds = role === ROLES.MANAGER && Array.isArray(input?.locationIds)
+    ? [...new Set(input.locationIds.map((id) => String(id || "").trim()).filter(Boolean))]
+    : null;
   const stampedAt = await store.serverTimestamp();
   const audit = auditEntry(organization, {
     action: AUDIT_ACTION.AREA_MANAGER_SET,
@@ -443,6 +447,8 @@ export async function setMembershipRole(organizationId, userId, input, options =
     targetId: target,
     // 지정인가 해제인가. 한 동작에 두 방향이 있어 이 칸이 없으면 읽을 수 없다.
     enabled: role === ROLES.AREA_MANAGER,
+    // 어느 역할로 갔는가. 강사 ↔ FC매니저도 이 기록을 쓴다 (enabled 는 false).
+    stage: role,
     ...(locationId ? { locationId } : {}),
     stampedAt,
   });
@@ -450,7 +456,7 @@ export async function setMembershipRole(organizationId, userId, input, options =
   await store.commit([
     {
       path: paths.orgMembership(organization, target),
-      data: locationId ? { role, locationId } : { role },
+      data: { role, ...(locationId ? { locationId } : {}), ...(locationIds ? { locationIds } : {}) },
       operation: "update",
     },
     {

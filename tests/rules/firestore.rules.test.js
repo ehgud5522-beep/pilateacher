@@ -4791,6 +4791,25 @@ describe("the area manager stands where the owner stands, minus four doors", () 
     }));
   });
 
+  test("the owner moves an instructor to FC manager with branches, and back", async () => {
+    /* 2026-12-17: FC매니저를 강사 추가 때만 고를 수 있어, 총괄 해제로 강사가 된
+       사람을 되돌릴 문이 없었다. 같은 대표 전용 문으로 연다. */
+    const target = `${ORG_A}_${users.instructor}`;
+    await assertSucceeds(updateDoc(membershipRef(users.owner, target), {
+      role: "manager", locationId: "location-a", locationIds: ["location-a"],
+    }));
+    await assertSucceeds(updateDoc(membershipRef(users.owner, target), { role: "instructor" }));
+  });
+
+  test("only the owner moves someone between instructor and FC manager", async () => {
+    const target = `${ORG_A}_${users.instructor}`;
+    for (const userId of [users.area_manager, users.manager, users.instructor]) {
+      await assertFails(updateDoc(membershipRef(userId, target), {
+        role: "manager", locationIds: ["location-a"],
+      }), `${userId} 는 FC매니저를 세우지 못한다`);
+    }
+  });
+
   test("the owner cannot change their own role through that door", async () => {
     await assertFails(updateDoc(
       membershipRef(users.owner, `${ORG_A}_${users.owner}`),

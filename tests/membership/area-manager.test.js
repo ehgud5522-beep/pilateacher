@@ -147,6 +147,21 @@ test("releasing leaves the default location alone", async () => {
   assert.equal("locationId" in audit.data, false);
 });
 
+test("promoting an instructor to FC manager brings the branches it will see", async () => {
+  /* 2026-12-17: FC매니저는 고른 지점의 회원만 본다. 역할만 바뀌고 지점이
+     따로 오면 지점 없는 FC매니저가 잠깐 생긴다. */
+  const store = recordingStore();
+  await setMembershipRole("bonita", "u1", {
+    role: ROLES.MANAGER, locationId: "samgye", locationIds: ["samgye", " ", "samgye"],
+    changedBy: "owner-uid", actorRole: ROLES.OWNER,
+  }, { store });
+
+  const [patch, audit] = store.writes;
+  assert.deepEqual(patch.data, { role: "manager", locationId: "samgye", locationIds: ["samgye"] });
+  assert.equal(audit.data.enabled, false);
+  assert.equal(audit.data.stage, "manager");
+});
+
 test("the audit entry fits the closed field list the rules enforce", () => {
   /* 규칙의 hasOnly 와 어긋나면 그 기록이 통째로 거부되고, 거부는 조용하다 --
      역할은 바뀌었는데 누가 바꿨는지가 없는 상태가 남는다. */

@@ -21660,14 +21660,20 @@ function InstructorAdmin({
         role,
         /* 기본 지점. 지정할 때만 보낸다 -- 해제하면서 지점을 지우면 그 사람이
            강사로 돌아간 뒤 어느 지점 소속인지가 사라진다. */
-        locationId: role === ROLES.AREA_MANAGER ? (draft.locationId || editing.locationId || "") : "",
+        locationId: role === ROLES.AREA_MANAGER || role === ROLES.MANAGER ? (draft.locationId || editing.locationId || "") : "",
+        /* FC매니저는 고른 지점의 회원만 본다. 이미 맡은 지점이 있으면 그것, 없으면 기본 지점 하나. */
+        ...(role === ROLES.MANAGER ? {
+          locationIds: (editing.locationIds || []).length ? editing.locationIds
+            : [draft.locationId || editing.locationId].filter(Boolean),
+        } : {}),
         changedBy: currentUserId,
         actorRole: organization?.role || "",
       }, { store: rateStore });
       onToast?.({
         ok: true,
         msg: role === ROLES.AREA_MANAGER ? "총괄매니저로 지정했습니다."
-          : role === ROLES.MANAGER ? "FC매니저로 되돌렸습니다." : "강사로 되돌렸습니다.",
+          : role === ROLES.MANAGER ? (editing.role === ROLES.AREA_MANAGER ? "FC매니저로 되돌렸습니다." : "FC매니저로 지정했습니다.")
+            : "강사로 되돌렸습니다.",
       });
       close();
       await reload();
@@ -22069,6 +22075,46 @@ function InstructorAdmin({
                     borderRadius: 10, fontSize: TYPE.caption, backgroundColor: TINT, color: BRAND_D,
                     opacity: saving ? 0.6 : 1,
                   }}>총괄매니저로 지정</button>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* ── 강사 ↔ FC매니저 (2026-12-17 대표) ─────────────────────────────
+            전에는 FC매니저를 강사 추가 때만 고를 수 있었다. 대표만이고(규칙의 역할 문),
+            FC매니저는 고른 지점의 회원만 보므로 지점이 있어야 올린다. */}
+        {self || organization?.role !== ROLES.OWNER || !isActiveMembership(editing)
+          || ![ROLES.INSTRUCTOR, ROLES.MANAGER].includes(editing.role || ROLES.INSTRUCTOR) ? null : (
+          <div className="mt-3" style={{ borderTop: `1px solid ${LINE}`, paddingTop: 12 }}>
+            {editing.role === ROLES.MANAGER ? (
+              <>
+                <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
+                  지금 <b style={{ color: INK }}>FC매니저</b>입니다. 강사로 되돌려도 <b>퇴사가 아닙니다</b> —
+                  {" "}담당 회원과 급여는 그대로이고, 회원 등록·발급 같은 매니저 일만 못 하게 됩니다.
+                </p>
+                <button type="button" disabled={saving} onClick={() => changeRole(ROLES.INSTRUCTOR)}
+                  data-fc-role="instructor"
+                  className="mt-2 h-11 w-full font-bold" style={{
+                    borderRadius: 10, fontSize: TYPE.caption, backgroundColor: CANVAS, color: SUB,
+                    opacity: saving ? 0.6 : 1,
+                  }}>FC매니저 → 강사로 되돌리기</button>
+              </>
+            ) : (
+              <>
+                <p style={{ fontSize: TYPE.caption, lineHeight: 1.5, color: SUB }}>
+                  <b style={{ color: INK }}>FC매니저</b>는 맡은 지점의 회원 등록 · 회원권 발급 · 담당 변경을 합니다.
+                  {" "}급여 집계는 보지 못합니다. 위에서 고른 지점을 맡습니다.
+                </p>
+                <button type="button" disabled={saving || !(draft.locationId || editing.locationId)}
+                  onClick={() => changeRole(ROLES.MANAGER)}
+                  data-fc-role="manager"
+                  className="mt-2 h-11 w-full font-bold disabled:opacity-40" style={{
+                    borderRadius: 10, fontSize: TYPE.caption, backgroundColor: TINT, color: BRAND_D,
+                    opacity: saving ? 0.6 : 1,
+                  }}>FC매니저로 지정</button>
+                {draft.locationId || editing.locationId ? null : (
+                  <p className="mt-1.5" style={{ fontSize: TYPE.caption, color: BAD }}>먼저 위에서 지점을 고르고 저장해 주세요.</p>
+                )}
               </>
             )}
           </div>

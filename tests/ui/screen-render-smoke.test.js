@@ -3149,6 +3149,16 @@ test("releasing an area manager is not a dismissal", async (t) => {
   assert.doesNotMatch(sheet, /총괄매니저로 지정<\/button>/);
 });
 
+test("releasing an area manager can go back to FC manager, not only instructor", async (t) => {
+  /* 2026-12-17: FC매니저 → 총괄 → 해제 하니 강사로 떨어졌고, 앱에는 강사를
+     FC매니저로 올리는 문이 없어 되돌릴 수 없었다. 해제할 때 고르게 한다. */
+  const markupOf = await issueScreens(t);
+  const sheet = markupOf("강사 관리 · 총괄매니저 해제");
+
+  assert.match(sheet, /data-role-revert="instructor"/);
+  assert.match(sheet, /data-role-revert="manager"[^>]*>FC매니저로 되돌리기<\/button>/);
+});
+
 test("an area manager never sees the button that would make another one", async (t) => {
   /* 열리면 대표가 모르는 사이에 그 자리가 늘고, 되돌리는 문은 없다.
      규칙도 막지만 눌러도 거부되는 버튼은 고장으로 보인다. */

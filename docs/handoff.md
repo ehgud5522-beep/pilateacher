@@ -1,3 +1,11 @@
+## 2026-12-17 — 총괄매니저 해제 때 FC매니저로도 되돌리기 (웹 · 다음 앱 버전)
+
+- 대표: 황라연이 FC매니저 → 총괄 → 해제 하니 강사로 바뀌었고, 강사 관리에 FC매니저 지정이 없다.
+- 원인: 해제 버튼은 늘 instructor 로 내린다. FC매니저는 강사 추가 때만 고를 수 있다. 규칙도 role 은 area_manager ↔ instructor·manager 사이만 허락 (instructor ↔ manager 직접은 막힘).
+- 운영 데이터(대표 승인): memberships/bonita_oOfeiF6… role manager · locationId/locationIds 삼계점, auditLogs 에 area_manager_set(enabled false) 한 줄.
+- 앱: 해제 자리에 "강사로 되돌리기" · "FC매니저로 되돌리기" 두 버튼(지점이 있을 때만 FC). 규칙 변경 없음.
+- 남은 일: 이미 강사인 사람을 FC매니저로 올리는 문 -- 규칙(instructor ↔ manager) 수정 · 규칙 배포가 필요해 대표 결정 대기.
+
 ## 2026-12-15 — 회원 상세: 회원권마다 "다음 수업 수업료" (웹 · 다음 앱 버전)
 
 - 반송 점장 제보: "재등록e 가 3.0 으로 설정돼 있다, 3.1 이었는데". 확인: 실제 차감은 점장 단가 31,000(10월 14 · 11월 71 · 12월 28건), 30,000 차감 0건.
